@@ -20,6 +20,36 @@ final class SoundTests: XCTestCase {
       id: name, name: name, artist: "", album: "", art: "", duration: seconds, url: url,
       source: "local")
   }
+  func testKeyConflicts() {
+    XCTAssertTrue(KeyChord.valid(KeyChord.defaults))
+    var keys = KeyChord.defaults
+    keys[0] = keys[1]
+    keys[0].key = "alternate name"
+    XCTAssertFalse(KeyChord.valid(keys))
+    keys[0].modifiers = 0
+    XCTAssertFalse(KeyChord.valid(keys))
+  }
+  @MainActor func testSpeedAndDisconnect() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let player = Player(Library(root: folder), system: false)
+    defer { player.shutdown() }
+    let song = try track("mute", 8, folder)
+    player.speed = 1.75
+    player.play([song])
+    try await Task.sleep(for: .milliseconds(1300))
+    XCTAssertGreaterThan(player.progress.elapsed, 1.55)
+    let position = player.progress.elapsed
+    player.chooseOutput("missing")
+    XCTAssertFalse(player.playing)
+    XCTAssertNotNil(player.failure)
+    XCTAssertEqual(player.progress.elapsed, position, accuracy: 0.1)
+    player.chooseOutput("")
+    XCTAssertFalse(player.playing)
+    player.toggle()
+    try await Task.sleep(for: .milliseconds(500))
+    XCTAssertGreaterThan(player.progress.elapsed, position)
+  }
   func testGainAndFade() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

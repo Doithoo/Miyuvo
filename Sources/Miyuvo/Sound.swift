@@ -57,6 +57,11 @@ struct Sound: Codable, Equatable {
 
 @MainActor final class LocalAudio {
   private let engine = AVAudioEngine()
+  private let pitch = AVAudioUnitTimePitch()
+  func setSpeed(_ speed: Double) {
+    pitch.rate = Float(speed)
+    pitch.bypass = speed == 1
+  }
   private let node = AVAudioPlayerNode()
   private let eq = AVAudioUnitEQ(numberOfBands: 5)
   private var file: AVAudioFile
@@ -88,14 +93,27 @@ struct Sound: Codable, Equatable {
     else { return nil }
     return f
   }
-  init(_ file: AVAudioFile, sound: Sound, volume: Float) throws {
+  init(
+    _ file: AVAudioFile, sound: Sound, volume: Float, device: AudioDeviceID? = nil,
+    speed: Double = 1
+  ) throws {
     self.file = file
     self.volume = volume
     options = sound
+    if var device {
+      guard let unit = engine.outputNode.audioUnit,
+        AudioUnitSetProperty(
+          unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
+          UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr
+      else { throw Problem("无法连接所选音频设备。") }
+    }
+    engine.attach(pitch)
+    setSpeed(speed)
     engine.attach(node)
     engine.attach(eq)
     engine.connect(node, to: eq, format: file.processingFormat)
-    engine.connect(eq, to: engine.mainMixerNode, format: file.processingFormat)
+    engine.connect(eq, to: pitch, format: file.processingFormat)
+    engine.connect(pitch, to: engine.mainMixerNode, format: file.processingFormat)
     guard engine.outputNode.outputFormat(forBus: 0).channelCount > 0 else {
       throw Problem("没有音频输出")
     }
@@ -213,6 +231,25 @@ struct SoundPane: View {
   var body: some View {
     @Bindable var player = player
     return Form {
+      Section("播放输出") {
+        Picker(
+          "音频设备",
+          selection: Binding(get: { player.outputs.selection }, set: { player.chooseOutput($0) })
+        ) {
+          Text("跟随系统").tag("")
+          if !player.outputs.selection.isEmpty && player.outputs.selected == nil {
+            Text("设备未连接").tag(player.outputs.selection)
+          }
+          ForEach(player.outputs.devices) { device in Text(device.name).tag(device.id) }
+        }
+        Picker("播放速度", selection: $player.speed) {
+          ForEach(Player.speeds, id: \.self) { speed in
+            Text(String(format: "%g×", speed)).tag(speed)
+          }
+        }.pickerStyle(.segmented)
+        Text("仅影响 Miyuvo。切换设备会从当前位置重新载入，指定设备断开时暂停。变速保持音调，直播始终以原速播放。").font(.callout)
+          .foregroundStyle(.secondary)
+      }
       Section {
         Picker("曲目衔接", selection: $player.sound.transition) {
           ForEach(Sound.Transition.allCases, id: \.self) { Text($0.rawValue) }

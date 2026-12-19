@@ -7,6 +7,31 @@ import SwiftUI
   @ObservationIgnored private var keys = [EventHotKeyRef]()
   @ObservationIgnored private var handler: EventHandlerRef?
   var issue: String?
+  var chords = KeyChord.defaults
+  func restore() {
+    if let bytes = UserDefaults.standard.data(forKey: "keyChords"),
+      let saved = try? JSONDecoder().decode([KeyChord].self, from: bytes), KeyChord.valid(saved)
+    {
+      chords = saved
+    }
+  }
+  func apply(_ next: [KeyChord], player: Player, enabled: Bool) {
+    let old = chords
+    guard KeyChord.valid(next) else {
+      setup(player, enabled: enabled)
+      issue = issue ?? "组合键重复，已保留原设置。"
+      return
+    }
+    chords = next
+    setup(player, enabled: enabled)
+    if enabled && !self.enabled {
+      chords = old
+      setup(player, enabled: true)
+      if self.enabled { issue = "组合键已被占用，已恢复原设置。" }
+      return
+    }
+    UserDefaults.standard.set(try? JSONEncoder().encode(chords), forKey: "keyChords")
+  }
   private(set) var enabled = false
   func setup(_ player: Player, enabled: Bool) {
     stop()
@@ -35,12 +60,12 @@ import SwiftUI
       issue = "无法注册系统快捷键"
       return
     }
-    for (i, code) in [kVK_Space, kVK_LeftArrow, kVK_RightArrow].enumerated() {
+    for (i, chord) in chords.enumerated() {
       var ref: EventHotKeyRef?
       let key = EventHotKeyID(signature: Self.signature, id: UInt32(i))
       guard
         RegisterEventHotKey(
-          UInt32(code), UInt32(controlKey | optionKey), key, GetApplicationEventTarget(), 0, &ref)
+          UInt32(chord.code), UInt32(chord.modifiers), key, GetApplicationEventTarget(), 0, &ref)
           == noErr, let ref
       else {
         stop()

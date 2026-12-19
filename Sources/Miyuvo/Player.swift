@@ -62,6 +62,35 @@ struct Line: Identifiable, Equatable {
 @MainActor @Observable final class Player {
   let library: Library
   let outputs = OutputMonitor()
+  static let speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+  var speed = 1.0 {
+    didSet {
+      if system { UserDefaults.standard.set(speed, forKey: "speed") }
+      local?.setSpeed(speed)
+      if av.rate != 0 && current?.live != true { av.rate = Float(speed) }
+      syncSystem()
+    }
+  }
+  private var playbackRate: Double { current?.live == true ? 1 : speed }
+  func chooseOutput(_ uid: String) {
+    guard uid != outputs.selection else { return }
+    let resume = playing
+    reset()
+    outputs.selection = uid
+    outputs.refresh()
+    if system { UserDefaults.standard.set(uid, forKey: "outputDevice") }
+    if resume { start(index, from: progress.elapsed, resuming: true) }
+    syncSystem()
+  }
+  private func checkOutput() -> Bool {
+    guard outputs.selection.isEmpty || outputs.selected != nil else {
+      reset()
+      failure = "所选输出设备不可用，请在「设置 → 音效」中切换。"
+      syncSystem()
+      return false
+    }
+    return true
+  }
   var skipErrors = true {
     didSet { if system { UserDefaults.standard.set(skipErrors, forKey: "skipErrors") } }
   }
@@ -234,6 +263,9 @@ struct Line: Identifiable, Equatable {
         blocks = saved
       }
       outputs.start(self)
+      shortcuts.restore()
+      let savedRate = UserDefaults.standard.double(forKey: "speed")
+      if Self.speeds.contains(savedRate) { speed = savedRate }
       commands()
       if UserDefaults.standard.bool(forKey: "globalKeys") { enableKeys(true) }
     }
@@ -442,6 +474,7 @@ struct Line: Identifiable, Equatable {
     progress.duration = song.duration
     recorded = false
     lyrics = []
+    guard checkOutput() else { return }
     waiting = true
     playing = true
     work = Task {
@@ -520,6 +553,7 @@ struct Line: Identifiable, Equatable {
   }
 
   private func loadNext(mismatch: Unverified? = nil) {
+    guard checkOutput() else { return }
     if alternatives.isEmpty, let resolver = fallback {
       reset()
       waiting = true
@@ -565,7 +599,9 @@ struct Line: Identifiable, Equatable {
       !song.needsSource
         || Self.matchesDuration(
           Double(file.length) / file.processingFormat.sampleRate, expected: song.duration),
-      let audio = try? LocalAudio(file, sound: sound, volume: system ? Float(volume) : 0)
+      let audio = try? LocalAudio(
+        file, sound: sound, volume: system ? Float(volume) : 0, device: outputs.selected?.number,
+        speed: speed)
     {
       local = audio
       progress.duration = audio.duration
@@ -675,6 +711,9 @@ struct Line: Identifiable, Equatable {
 
   private func install(_ item: AVPlayerItem, remote: URL? = nil) {
     prepared = false
+    guard checkOutput() else { return }
+    av.audioOutputDeviceUniqueID = outputs.selected?.id
+    if current?.live != true { item.audioTimePitchAlgorithm = .timeDomain }
     av.replaceCurrentItem(with: item)
     status = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
       Task { @MainActor in
@@ -704,7 +743,7 @@ struct Line: Identifiable, Equatable {
           }
         }
         self.prepared = true
-        self.av.play()
+        self.av.rate = Float(self.playbackRate)
       }
     }
     endObserver = NotificationCenter.default.addObserver(
@@ -797,7 +836,7 @@ struct Line: Identifiable, Equatable {
     } else if av.currentItem == nil {
       start(index, from: progress.elapsed, resuming: true)
     } else {
-      av.play()
+      av.rate = Float(playbackRate)
       playing = true
     }
     syncSystem()
@@ -875,7 +914,7 @@ struct Line: Identifiable, Equatable {
       MPMediaItemPropertyTitle: song.name, MPMediaItemPropertyArtist: song.artist,
       MPMediaItemPropertyAlbumTitle: song.album, MPNowPlayingInfoPropertyIsLiveStream: song.live,
       MPNowPlayingInfoPropertyElapsedPlaybackTime: progress.elapsed,
-      MPNowPlayingInfoPropertyPlaybackRate: playing ? 1.0 : 0.0,
+      MPNowPlayingInfoPropertyPlaybackRate: playing ? playbackRate : 0.0,
     ]
     if !song.live { fields[MPMediaItemPropertyPlaybackDuration] = progress.duration }
     if let artwork { fields[MPMediaItemPropertyArtwork] = artwork }

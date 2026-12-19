@@ -107,12 +107,8 @@ struct Preferences: View {
         }
         Section("快捷控制") {
           Toggle("在菜单栏显示播放器", isOn: $showStatusPlayer)
-          Toggle(
-            "全局快捷键",
-            isOn: Binding(get: { player.shortcuts.enabled }, set: { player.enableKeys($0) }))
-          Text(player.shortcuts.issue ?? "⌃⌥空格 播放或暂停     ⌃⌥← 上一首     ⌃⌥→ 下一首").font(.callout)
-            .foregroundStyle(.secondary)
         }
+        KeySettings()
         Section("搜索") {
           Toggle("在本机保留最近 12 次搜索", isOn: $library.rememberSearch)
           if !library.history.isEmpty { Button("清空历史") { library.history = [] } }
