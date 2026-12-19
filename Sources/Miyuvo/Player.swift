@@ -19,6 +19,7 @@ struct Line: Identifiable, Equatable {
     var offset = 0.0
     for raw in text.components(separatedBy: .newlines) {
       var rest = raw.trimmingCharacters(in: .whitespaces)
+      if let timed = WordCue.convert(rest) { rest = timed }
       var stamps = [Double]()
       while rest.first == "[", let end = rest.firstIndex(of: "]") {
         let tag = rest[rest.index(after: rest.startIndex)..<end]
@@ -130,9 +131,16 @@ struct Line: Identifiable, Equatable {
   }
   let progress = Transport()
   private(set) var pulse = PlaybackPulse()
+  var visualsVisible = true {
+    didSet { if oldValue != visualsVisible { pulse.reset(enabled:showPulse && visualsVisible) } }
+  }
+  var preciseTime:Double {
+    let time = av.currentTime().seconds
+    return local == nil && av.currentItem != nil && time.isFinite ? time : progress.elapsed
+  }
   var showPulse = true {
     didSet {
-      pulse.reset(enabled: showPulse)
+      pulse.reset(enabled: showPulse && visualsVisible)
       if system { UserDefaults.standard.set(showPulse, forKey: "showPulse") }
     }
   }
@@ -884,7 +892,7 @@ struct Line: Identifiable, Equatable {
     loader = nil
     radioStream?.stop()
     radioStream = nil
-    pulse = PlaybackPulse(enabled: showPulse)
+    pulse = PlaybackPulse(enabled: showPulse && visualsVisible)
     if url.isFileURL, let song = current, !song.live, let file = LocalAudio.read(url),
       !song.needsSource
         || Self.matchesDuration(
@@ -985,7 +993,7 @@ struct Line: Identifiable, Equatable {
     upcoming = (i, plan)
   }
   private func didJoin(_ position: Int, order next: PlaybackOrder, audio: LocalAudio) {
-    pulse.reset(enabled: showPulse)
+    pulse.reset(enabled: showPulse && visualsVisible)
     work?.cancel()
     coverTask?.cancel()
     artwork = nil
@@ -1239,7 +1247,7 @@ struct Line: Identifiable, Equatable {
   }
   func seek(_ value: Double) {
     guard current?.live == false, progress.duration > 0, value.isFinite else { return }
-    pulse.reset(enabled: showPulse)
+    pulse.reset(enabled: showPulse && visualsVisible)
     canSuggestQueue = false
     clearPrefetch()
     progress.elapsed = min(progress.duration, max(0, value))

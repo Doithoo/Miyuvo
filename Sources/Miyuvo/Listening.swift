@@ -125,8 +125,7 @@ struct ListeningView: View {
   @Environment(Player.self) private var player
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var reduce
-  @State private var idle = false
-  @State private var activity = 0
+  private var idle:Bool { lib.controlsIdle && !reduce && !NSWorkspace.shared.isVoiceOverEnabled }
   @State private var palette = CoverPalette()
   var body: some View {
     let hasLyrics = player.hasLyrics
@@ -138,19 +137,16 @@ struct ListeningView: View {
           if hasLyrics {
             Lyrics(height: layout.lineHeight, fontSize: layout.lyricSize * player.words.size)
               .frame(width: layout.lines, height: layout.lineHeight)
+              .id(song.id).transition(.opacity)
           }
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduce ? nil : .easeInOut(duration: 0.28), value: hasLyrics)
     }.clipped().onContinuousHover { phase in
-      if case .active = phase {
-        idle = false
-        activity &+= 1
-      }
-    }.task(id: activity) {
-      try? await Task.sleep(for: .seconds(5))
-      if !Task.isCancelled && !reduce { idle = true }
-    }.background {
+      if case .active = phase { lib.wakeControls() }
+    }.onChange(of: player.playing) { lib.wakeControls() }
+      .animation(reduce ? nil : .easeInOut(duration:0.32),value:player.current?.id)
+      .background {
       let dark = scheme == .dark
       ZStack {
         Color(nsColor: .windowBackgroundColor)
@@ -222,7 +218,7 @@ struct ListeningView: View {
       }.frame(maxWidth: .infinity)
         .overlay(alignment: .leading) { if !lyrics { download(song) } }
         .overlay(alignment: .trailing) { if !lyrics { favorite(song) } }
-        .opacity(idle && player.playing ? 0.22 : 1).animation(
+        .opacity(idle && player.playing ? 0.045 : 1).animation(
           reduce ? nil : .easeOut(duration: 0.3), value: idle
         )
         .padding(.top, compact ? 12 : 20)

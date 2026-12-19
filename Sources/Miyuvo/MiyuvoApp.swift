@@ -707,6 +707,7 @@ struct Shell: View {
       }
     }
     .background(WindowInput(library: lib).frame(width: 0, height: 0))
+    .background(VisibilityReader(player:player, reduce:reduceMotion))
     .onChange(of: AppNetwork.shared.offline, initial: true) { _, offline in
       if offline {
         if !lib.downloads.jobs.isEmpty { lib.downloads.pauseAll() }
@@ -909,10 +910,14 @@ struct Shell: View {
       ).padding(.bottom, 110)
     }
   }
+  private var toolOpacity:Double {
+    lib.controlsIdle && player.playing && !reduceMotion && !NSWorkspace.shared.isVoiceOverEnabled ? 0.045 : 1
+  }
   private var toolbarTools: some View {
     Group {
       if lib.listening {
         PlaybackTools(immersive: true).padding(.horizontal, 8).frame(height: 34).miyuvoGlass(18)
+          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover,value:toolOpacity)
       } else {
         tools
       }
@@ -925,6 +930,7 @@ struct Shell: View {
       if lib.listening {
         Glyph("chevron.down", "收起正在播放", 14, shortcut: "Esc") { lib.listening = false }
           .frame(width: 34, height: 34).miyuvoGlass(17)
+          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover,value:toolOpacity)
       } else {
         HStack(spacing: 0) {
           Glyph("chevron.left", "返回", 14, shortcut: "⌘[") { lib.back() }.disabled(lib.past.isEmpty)
@@ -965,6 +971,7 @@ struct Shell: View {
           }
           .hoverHint(player.route.isEmpty ? status : player.route)
           .frame(width: Layout.listeningTitleWidth, height: 34)
+          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover,value:toolOpacity)
       } else {
         ToolbarSearch(width: width, editing: $editingSearch).environment(lib)
           .onAppear { if lib.focusWhenReady { DispatchQueue.main.async { lib.focusSearch() } } }

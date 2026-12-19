@@ -8,7 +8,7 @@ private struct AudioCanvas: View {
 
   var body: some View {
     let active =
-      player.showPulse && !reduce && player.playing && !player.waiting
+      player.showPulse && player.visualsVisible && !reduce && player.playing && !player.waiting
       && player.current?.live == false
     Group {
       if active {
@@ -18,9 +18,9 @@ private struct AudioCanvas: View {
           Canvas { context, size in
             draw(&context, size, sample)
           }
-        }
+        }.id(player.current?.id).transition(.opacity)
       }
-    }.animation(reduce ? nil : .easeOut(duration: 0.32), value: active)
+    }.animation(reduce ? nil : .easeInOut(duration:0.35),value:player.current?.id).animation(reduce ? nil : .easeOut(duration: 0.32), value: active)
       .allowsHitTesting(false).accessibilityHidden(true)
   }
 }

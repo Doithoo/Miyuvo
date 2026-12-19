@@ -12,11 +12,12 @@ struct WindowInput: NSViewRepresentable {
   func makeNSView(context: Context) -> NSView {
     let view = NSView()
     let state = context.coordinator
-    state.monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .swipe, .keyDown]) {
+    state.monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel,.swipe,.keyDown,.mouseMoved,.leftMouseDown,.leftMouseDragged,.rightMouseDown]) {
       [weak state, weak view, weak library] e in
       guard let state, let library, let w = view?.window, w == e.window, w.attachedSheet == nil,
         !(w.firstResponder is NSTextView)
       else { return e }
+      if library.listening { library.wakeControls() }
       if e.type == .keyDown {
         if e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
           e.charactersIgnoringModifiers == "z", library.undoLists != nil
@@ -29,7 +30,7 @@ struct WindowInput: NSViewRepresentable {
       guard !library.listening, !library.showSources else { return e }
       if e.type == .swipe {
         if e.deltaX > 0 { library.back() } else if e.deltaX < 0 { library.forward() }
-      } else if e.hasPreciseScrollingDeltas && e.momentumPhase.isEmpty {
+      } else if e.type == .scrollWheel && e.hasPreciseScrollingDeltas && e.momentumPhase.isEmpty {
         if e.phase == .began {
           state.x = 0
           state.y = 0

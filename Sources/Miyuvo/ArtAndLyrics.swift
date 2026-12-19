@@ -40,6 +40,30 @@ struct AlbumPrint: View {
 struct WordCue: Equatable {
   var time: Double
   var text: String
+  // YRC absolute and decoded KRC relative word timings. Ignore incomplete markup.
+  static func convert(_ raw:String) -> String? {
+    guard raw.hasPrefix("["), let end = raw.firstIndex(of:"]") else { return nil }
+    let parts = raw.dropFirst().prefix(while:{$0 != "]"}).split(separator:",")
+    guard parts.count == 2, let start = Int(parts[0]),(0...86400000).contains(start),Int(parts[1]) != nil else { return nil }
+    let body = raw[raw.index(after:end)...]
+    let relative = body.first == "<"
+    guard relative || body.first == "(" else { return nil }
+    func stamp(_ ms:Int)->String {
+      String(format:"%02d:%02d.%03d",ms/60000,(ms/1000)%60,ms%1000)
+    }
+    var result = "["+stamp(start)+"]"
+    var last = start
+    for fragment in body.split(separator:relative ? "<" : "(") {
+      guard let split = fragment.firstIndex(of:relative ? ">" : ")") else { return nil }
+      let nums = fragment[..<split].split(separator:",")
+      guard nums.count == 3,let ms = Int(nums[0]),(0...86400000).contains(ms), Int(nums[1]) != nil else { return nil }
+      let absolute = ms + (relative ? start : 0)
+      guard absolute >= last else { return nil }
+      last = absolute
+      result += "<"+stamp(absolute)+">"+String(fragment[fragment.index(after:split)...])
+    }
+    return result
+  }
   static func parse(_ text: String, offset: Double) -> [WordCue] {
     guard text.contains("<") else { return [] }
     var result = [WordCue]()
@@ -67,9 +91,11 @@ struct LyricText: View {
   @Environment(Player.self) var player
   var body: some View {
     if active && !line.cues.isEmpty {
-      let time = player.progress.elapsed - player.delay
-      line.cues.reduce(Text("")) {
-        $0 + Text($1.text).foregroundColor(time >= $1.time ? .primary : .secondary)
+      TimelineView(.animation(minimumInterval:0.04,paused:!player.playing || !player.visualsVisible)) { _ in
+        let time = player.preciseTime - player.delay
+        line.cues.reduce(Text("")) {
+          $0 + Text($1.text).foregroundColor(time >= $1.time ? .primary : .secondary)
+        }
       }
     } else {
       Text(line.original)

@@ -105,6 +105,11 @@ import XCTest
       }
     }
   }
+  func testWordTimings() async {
+    let lines = Line.parse("[1200,300](1200,100,0)你(1300,200,0)好\n[2400,600]<0,300,0>月<300,300,0>亮")
+    XCTAssertEqual(lines.map(\.text),["你好","月亮"])
+    XCTAssertEqual(lines.flatMap(\.cues).map(\.time),[1.2,1.3,2.4,2.7])
+  }
   func testQueueTargets() async {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
