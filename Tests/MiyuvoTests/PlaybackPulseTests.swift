@@ -40,6 +40,54 @@ final class PlaybackPulseTests: XCTestCase {
     XCTAssertGreaterThan(sample(0.5), 0)
   }
 
+  func testColumnsSeparateFrequenciesAndStereoChannels() throws {
+    for interleaved in [false, true] {
+      let pulse = PlaybackPulse()
+      let format = try XCTUnwrap(
+        AVAudioFormat(
+          commonFormat: .pcmFormatFloat32,
+          sampleRate: 48000, channels: 2, interleaved: interleaved))
+      let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
+      buffer.frameLength = 1024
+      let channels = try XCTUnwrap(buffer.floatChannelData)
+      for block in 0..<8 {
+        for i in 0..<1024 {
+          let phase = Float(block * 1024 + i) * 2 * .pi / 48000
+          channels[0][i * buffer.stride] = 0.1 * sin(phase * 110)
+          channels[1][i * buffer.stride] = 0.1 * sin(phase * 3800)
+        }
+        pulse.measure(buffer.audioBufferList, frames: 1024, rate: 48000)
+      }
+      let sample = pulse.frame(smooth: false)
+      XCTAssertGreaterThan(sample.left[2], 0.5)
+      XCTAssertGreaterThan(sample.right[12], 0.5)
+      XCTAssertLessThan(sample.right[2], 0.1)
+      XCTAssertLessThan(sample.left[12], 0.1)
+      XCTAssertEqual(pulse.frame(at: CACurrentMediaTime() + 1).left, .zero)
+      pulse.reset(enabled: false)
+      pulse.measure(buffer.audioBufferList, frames: 1024, rate: 48000)
+      XCTAssertEqual(pulse.frame(smooth: false).right, .zero)
+    }
+  }
+
+  func testMonoColumnsMirrorAndSettleAfterSilence() throws {
+    let pulse = PlaybackPulse()
+    let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 1))
+    let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
+    buffer.frameLength = 1024
+    let samples = try XCTUnwrap(buffer.floatChannelData)[0]
+    for i in 0..<1024 { samples[i] = 0.1 * sin(Float(i) * 2 * .pi * 440 / 44100) }
+    pulse.measure(buffer.audioBufferList, frames: 1024, rate: 44100)
+    let sample = pulse.frame(smooth: false)
+    XCTAssertEqual(sample.left, sample.right)
+    XCTAssertGreaterThan(sample.left.max(), 0.4)
+    samples.update(repeating: 0, count: 1024)
+    for _ in 0..<32 { pulse.measure(buffer.audioBufferList, frames: 1024, rate: 44100) }
+    XCTAssertLessThan(pulse.frame(smooth: false).left.max(), 0.005)
+    pulse.reset()
+    XCTAssertEqual(pulse.frame().left, .zero)
+  }
+
   private func tone(_ url: URL) throws {
     let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2))
     let file = try AVAudioFile(forWriting: url, settings: format.settings)
@@ -71,6 +119,7 @@ final class PlaybackPulseTests: XCTestCase {
       try await Task.sleep(for: .milliseconds(50))
     }
     XCTAssertGreaterThan(player.pulse.levels().max(), 0.1)
+    XCTAssertGreaterThan(player.pulse.frame(smooth: false).left.max(), 0.05)
     player.toggle()
     XCTAssertFalse(player.playing)
     player.showPulse = false
@@ -102,11 +151,14 @@ final class PlaybackPulseTests: XCTestCase {
     XCTAssertNotNil(item.audioMix)
     player.play()
     var maximum: Float = 0
+    var bandPeak: Float = 0
     for _ in 0..<25 {
       try await Task.sleep(for: .milliseconds(50))
       maximum = max(maximum, pulse.levels().max())
+      bandPeak = max(bandPeak, pulse.frame(smooth: false).left.max())
     }
     XCTAssertGreaterThan(player.currentTime().seconds, 0.3)
     XCTAssertGreaterThan(maximum, 0.1)
+    XCTAssertGreaterThan(bandPeak, 0.1)
   }
 }

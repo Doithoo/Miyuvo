@@ -179,9 +179,9 @@ struct ListeningView: View {
           y: layout.cover * 0.032
         )
         .background {
-          let span = lyrics ? layout.cover * 1.62 : width
-          CoverMotion(palette: palette, side: layout.cover, strings: !lyrics)
-            .frame(width: span, height: layout.cover * 1.62)
+          let span = lyrics ? (layout.controls - layout.cover) / 2 + layout.gap * 0.81 : nil
+          CoverMotion(palette: palette, side: layout.cover, lyricSpan: span)
+            .frame(width: lyrics ? layout.cover * 1.62 : width, height: layout.cover * 1.62)
         }
         .padding(.bottom, compact ? 20 : 32)
       VStack(alignment: lyrics ? .leading : .center, spacing: 6) {

@@ -4,7 +4,7 @@ import SwiftUI
 private struct AudioCanvas: View {
   @Environment(Player.self) var player
   @Environment(\.accessibilityReduceMotion) var reduce
-  var draw: (inout GraphicsContext, CGSize, SIMD32<Float>, Double) -> Void
+  var draw: (inout GraphicsContext, CGSize, PulseFrame) -> Void
 
   var body: some View {
     let active =
@@ -16,7 +16,7 @@ private struct AudioCanvas: View {
         TimelineView(.animation(minimumInterval: 1.0 / 24)) { _ in
           let sample = pulse.frame()
           Canvas { context, size in
-            draw(&context, size, sample.levels, sample.travel)
+            draw(&context, size, sample)
           }
         }
       }
@@ -35,9 +35,14 @@ struct PlayingMark: View {
     {
       Image(systemName: player.playing ? "speaker.wave.2.fill" : "pause.fill").foregroundStyle(tint)
     } else {
-      AudioCanvas { context, size, levels, _ in
+      AudioCanvas { context, size, sample in
         for i in 0..<4 {
-          let height = 3 + CGFloat(levels[(3 - i) * 4]) * (i == 0 || i == 3 ? 8 : 13)
+          let start = i * 4
+          var peak: Float = 0
+          for band in start..<(start + 4) {
+            peak = max(peak, sample.left[band], sample.right[band])
+          }
+          let height = 3 + CGFloat(peak) * 13
           let rect = CGRect(
             x: 1 + 4 * CGFloat(i), y: (size.height - height) / 2, width: 2.4, height: height)
           context.fill(Path(roundedRect: rect, cornerRadius: 1.2), with: .color(tint))
@@ -63,16 +68,21 @@ struct PlayingCover: View {
   }
 }
 
-// Keep the contours outside the artwork. One end travels slowly with the phrase,
-// the inner fold follows shorter notes. The two sides use different delays.
+enum PulseStyle: String {
+  case columns, strings
+}
+
 struct CoverMotion: View {
   @Environment(\.colorScheme) private var scheme
   let palette: CoverPalette
   let side: CGFloat
-  var strings = false
+  @AppStorage("pulseStyle") private var style = PulseStyle.columns
+  var lyricSpan: CGFloat?
   var body: some View {
     let dark = scheme == .dark
-    AudioCanvas { context, size, levels, travel in
+    AudioCanvas { context, size, sample in
+      let levels = sample.levels
+      let travel = sample.travel
       let energy = CGFloat(levels.sum()) / 32
       guard energy > 0.001, side > 0 else { return }
       let small = side < 100
@@ -94,7 +104,13 @@ struct CoverMotion: View {
           startRadius: side * 0.23, endRadius: radius)
         context.fill(Path(CGRect(origin: .zero, size: size)), with: fill)
       }
-      guard strings, span > 0 else { return }
+      guard !small, span > 0 else { return }
+      if style == .columns {
+        LightColumns(palette: palette, dark: dark, lyricSpan: lyricSpan)
+          .draw(in: &context, size: size, side: side, sample: sample)
+        return
+      }
+      guard lyricSpan == nil else { return }
       for right in [false, true] {
         let start = right ? size.width : 0
         let direction: CGFloat = right ? -1 : 1
@@ -127,6 +143,69 @@ struct CoverMotion: View {
           context.opacity = strength * (edge ? 0.64 : 0.14 + 0.26 * f)
           context.stroke(path, with: shading, lineWidth: edge ? 1.1 : 0.65)
         }
+      }
+    }
+  }
+}
+
+private struct LightColumns {
+  let palette: CoverPalette
+  let dark: Bool
+  let lyricSpan: CGFloat?
+
+  func draw(in context: inout GraphicsContext, size: CGSize, side: CGFloat, sample: PulseFrame) {
+    let compact = lyricSpan != nil
+    let span = min((size.width - side) / 2, lyricSpan ?? side * 0.92)
+    guard span >= 24 else { return }
+    let count = min(16, max(4, Int(span / (compact ? 8 : 12))))
+    let step = span / CGFloat(count + 1)
+    let width = min(compact ? 3.5 : 7, step * 0.39)
+    let reach = min(side * 0.43, span * (compact ? 1.24 : 0.8))
+    let baseline = size.height / 2 + reach * 0.22
+    let tint = dark ? palette.light : palette.ink
+    let cap = dark ? Color.white : Color.white.opacity(0.85)
+    let gradient = Gradient(stops: [
+      .init(color: cap, location: 0),
+      .init(color: tint, location: dark ? 0.27 : 0.11),
+      .init(color: tint.opacity(0.65), location: 0.61),
+      .init(color: tint.opacity(0.14), location: 1),
+    ])
+    let glow = Gradient(colors: [tint, tint.opacity(0.32), tint.opacity(0)])
+    let reflection = Gradient(colors: [tint.opacity(0.34), tint.opacity(0.10), tint.opacity(0)])
+    for sign: CGFloat in [-1, 1] {
+      let bands = sign < 0 ? sample.left : sample.right
+      for i in 0..<count {
+        // Fold adjacent bands together when the space beside the lyrics is narrow.
+        var peak: Float = 0
+        for index in (i * 16 / count)..<((i + 1) * 16 / count) {
+          peak = max(peak, bands[index])
+        }
+        guard peak > 0.005 else { continue }
+        let position = (CGFloat(i) + 0.5) / CGFloat(count)
+        let taper = sin(.pi * (0.14 + position * 0.86))
+        let level = CGFloat(peak)
+        let height = width + reach * taper * pow(level, 1.46)
+        let x = size.width / 2 + sign * (side / 2 + step * CGFloat(i + 1))
+        let tip = CGPoint(x: x, y: baseline - height)
+        let foot = CGPoint(x: x, y: baseline)
+        let alpha = min(1, level * 4) * (0.2 + 0.8 * taper) * (compact ? 0.74 : 1)
+        let radius = step * 1.8
+        context.opacity = alpha * (dark ? 0.42 : 0.26)
+        context.fill(
+          Path(CGRect(x: x - radius, y: tip.y - radius, width: 2 * radius, height: 2 * radius)),
+          with: .radialGradient(
+            glow, center: tip, startRadius: 0, endRadius: radius))
+        context.opacity = alpha * (dark ? 0.96 : 0.86)
+        let shaft = CGRect(x: x - width / 2, y: tip.y, width: width, height: height)
+        context.fill(
+          Path(roundedRect: shaft, cornerRadius: width / 2),
+          with: .linearGradient(gradient, startPoint: tip, endPoint: foot))
+        let tail = CGRect(
+          x: shaft.minX, y: baseline + width * 0.4, width: width, height: height * 0.56)
+        context.fill(
+          Path(roundedRect: tail, cornerRadius: width / 2),
+          with: .linearGradient(reflection, startPoint: foot, endPoint: CGPoint(x: x, y: tail.maxY))
+        )
       }
     }
   }

@@ -4,16 +4,71 @@ import MediaToolbox
 import SwiftUI
 import os
 
-// Store only short-term loudness. Each playback source owns its own history, so
-// callbacks from a replaced item can never draw over the next song.
+// Sixteen parallel constant-Q bandpass filters. Keep only filter state and
+// envelopes between callbacks, never a copy of the playback buffers.
+private struct FrequencyBands {
+  typealias Bands = SIMD16<Float>
+  private var rate = 0.0
+  private var gain = Bands.zero
+  private var a1 = Bands.zero
+  private var a2 = Bands.zero
+  private var z1 = Bands.zero
+  private var z2 = Bands.zero
+  private var envelope = Bands.zero
+
+  mutating func measure(_ input: UnsafePointer<Float>, stride: Int, count: Int, rate: Double)
+    -> Bands
+  {
+    if rate != self.rate {
+      self = FrequencyBands()
+      self.rate = rate
+      let top = min(11000, rate * 0.42)
+      for i in 0..<16 {
+        let frequency = 55 * pow(top / 55, Double(i) / 15)
+        let angle = 2 * Double.pi * frequency / rate
+        let alpha = sin(angle) / (2 * 4.5)
+        gain[i] = Float(alpha / (1 + alpha))
+        a1[i] = Float(-2 * cos(angle) / (1 + alpha))
+        a2[i] = Float((1 - alpha) / (1 + alpha))
+      }
+    }
+    var power = Bands.zero
+    for i in 0..<count {
+      let x = input[i * stride]
+      let drive = gain * (x.isFinite ? x : 0)
+      let y = drive + z1
+      z1 = z2 - a1 * y
+      z2 = -drive - a2 * y
+      power += y * y
+    }
+    let seconds = Float(Double(count) / rate)
+    let attack = 1 - exp(-seconds / 0.013)
+    let release = 1 - exp(-seconds / 0.092)
+    for i in 0..<16 {
+      let rms = sqrt(power[i] / Float(count))
+      let level = min(1, max(0, sqrt(rms) * (2.55 + Float(i) * 0.115) - 0.045))
+      envelope[i] += (level - envelope[i]) * (level > envelope[i] ? attack : release)
+    }
+    return envelope
+  }
+}
+
+struct PulseFrame {
+  var levels = SIMD32<Float>.zero
+  var travel = 0.0
+  var left = SIMD16<Float>.zero
+  var right = SIMD16<Float>.zero
+}
+
+// Each playback source owns its history, so late callbacks cannot affect the next song.
 final class PlaybackPulse: Sendable {
   private struct History: Sendable {
-    var values = SIMD32<Float>(repeating: 0)
-    var previous = SIMD32<Float>(repeating: 0)
+    var current = PulseFrame()
+    var previous = PulseFrame()
+    var left = FrequencyBands()
+    var right = FrequencyBands()
     var last = 0.0
     var interval = 0.0
-    var travel = 0.0
-    var previousTravel = 0.0
     var enabled = true
   }
   private let history: OSAllocatedUnfairLock<History>
@@ -33,12 +88,12 @@ final class PlaybackPulse: Sendable {
     let step = (frames + windows - 1) / windows
     _ = history.withLockIfAvailable { state in
       guard state.enabled else { return }
-      state.previous = state.values
-      state.previousTravel = state.travel
+      state.previous = state.current
       state.interval = min(0.1, Double(frames) / rate)
       for start in stride(from: 0, to: frames, by: step) {
         let length = min(step, frames - start)
         var rms: Float = 0
+        var measured = 0
         for buffer in audio {
           let channels = Int(buffer.mNumberChannels)
           guard channels > 0, let data = buffer.mData,
@@ -48,15 +103,27 @@ final class PlaybackPulse: Sendable {
           var level: Float = 0
           vDSP_rmsqv(samples, 1, &level, vDSP_Length(length * channels))
           if level.isFinite { rms = max(rms, level) }
+          for channel in 0..<min(2 - measured, channels) {
+            if measured == 0 {
+              state.current.left = state.left.measure(
+                samples + channel, stride: channels, count: length, rate: rate)
+            } else {
+              state.current.right = state.right.measure(
+                samples + channel, stride: channels, count: length, rate: rate)
+            }
+            measured += 1
+          }
         }
+        if measured == 0 { state.current.left = .zero }
+        if measured < 2 { state.current.right = state.current.left }
         // Compress peaks, keep silence flat, soften the falling edge.
         let value = min(1, max(0, sqrt(rms) * 1.85 - 0.025))
-        let previous = state.values[0]
+        let previous = state.current.levels[0]
         let amount = min(1, Float(Double(length) / rate) * (value > previous ? 65 : 20))
-        for i in (1..<32).reversed() { state.values[i] = state.values[i - 1] }
-        state.values[0] = previous + (value - previous) * amount
+        for i in (1..<32).reversed() { state.current.levels[i] = state.current.levels[i - 1] }
+        state.current.levels[0] = previous + (value - previous) * amount
         // Advance the folds by audio energy, never wall time. Silence holds the shape.
-        state.travel += Double(state.values[0]) * Double(length) / rate
+        state.current.travel += Double(state.current.levels[0]) * Double(length) / rate
       }
       state.last = CACurrentMediaTime()
     }
@@ -67,17 +134,24 @@ final class PlaybackPulse: Sendable {
   }
 
   func frame(at time: Double = CACurrentMediaTime(), smooth: Bool = true)
-    -> (levels: SIMD32<Float>, travel: Double)
+    -> PulseFrame
   {
-    let snapshot = history.withLock { $0 }
-    let age = max(0, time - snapshot.last)
+    let (previous, current, last, interval) = history.withLock {
+      ($0.previous, $0.current, $0.last, $0.interval)
+    }
+    let age = max(0, time - last)
+    if smooth, age < interval {
+      let t = Float(age / interval)
+      return PulseFrame(
+        levels: previous.levels + (current.levels - previous.levels) * t,
+        travel: previous.travel + (current.travel - previous.travel) * Double(t),
+        left: previous.left + (current.left - previous.left) * t,
+        right: previous.right + (current.right - previous.right) * t)
+    }
     let fade = Float(max(0, min(1, (0.4 - age) / 0.22)))
-    guard smooth, age < snapshot.interval else { return (snapshot.values * fade, snapshot.travel) }
-    let t = age / snapshot.interval
-    return (
-      snapshot.previous + (snapshot.values - snapshot.previous) * Float(t),
-      snapshot.previousTravel + (snapshot.travel - snapshot.previousTravel) * t
-    )
+    return PulseFrame(
+      levels: current.levels * fade, travel: current.travel,
+      left: current.left * fade, right: current.right * fade)
   }
 
   func observe(_ node: AVAudioNode) {
