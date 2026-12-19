@@ -20,6 +20,7 @@ struct Preferences: View {
   @Environment(Library.self) private var library
   @Environment(Player.self) private var player
   @AppStorage("appearance") private var appearance = Appearance.system
+  @AppStorage("showStatusPlayer") private var showStatusPlayer = true
   @AppStorage("showAlbums") private var albums = false
   @AppStorage("settingsTab") private var tab = SettingsTab.network
 
@@ -36,6 +37,14 @@ struct Preferences: View {
             Text("歌曲列表").tag(false)
             Text("专辑封面").tag(true)
           }
+        }
+        Section("快捷控制") {
+          Toggle("在菜单栏显示播放器", isOn: $showStatusPlayer)
+          Toggle(
+            "全局快捷键",
+            isOn: Binding(get: { player.shortcuts.enabled }, set: { player.enableKeys($0) }))
+          Text(player.shortcuts.issue ?? "⌃⌥空格 播放或暂停     ⌃⌥← 上一首     ⌃⌥→ 下一首").font(.callout)
+            .foregroundStyle(.secondary)
         }
         Section("搜索") {
           Picker("搜索曲库", selection: $library.provider) {

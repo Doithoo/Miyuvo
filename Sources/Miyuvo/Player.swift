@@ -61,6 +61,11 @@ struct Line: Identifiable, Equatable {
 @MainActor @Observable final class Player {
   let library: Library
   let panels = FloatingPanels()
+  let shortcuts = Shortcuts()
+  func enableKeys(_ enabled: Bool) {
+    shortcuts.setup(self, enabled: enabled)
+    if system { UserDefaults.standard.set(shortcuts.enabled, forKey: "globalKeys") }
+  }
   let progress = Transport()
   var queue: [Song] = []
   private(set) var canSuggestQueue = true
@@ -168,7 +173,10 @@ struct Line: Identifiable, Equatable {
     ) { [weak self] time in
       Task { @MainActor in self?.tick(time.seconds) }
     }
-    if system { commands() }
+    if system {
+      commands()
+      if UserDefaults.standard.bool(forKey: "globalKeys") { enableKeys(true) }
+    }
   }
 
   private(set) var sleepEnd: Date?
@@ -210,6 +218,7 @@ struct Line: Identifiable, Equatable {
         elapsed: accepted ? 0 : progress.elapsed, order: order, shuffle: shuffle))
   }
   func shutdown() {
+    shortcuts.stop()
     saveQueue()
     setSleep(minutes: nil)
     reset()

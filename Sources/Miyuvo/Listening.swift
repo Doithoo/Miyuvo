@@ -3,6 +3,20 @@ import SwiftUI
 @MainActor @Observable final class FloatingPanels {
   private(set) var lyricsVisible = false
   @ObservationIgnored private var lyrics: NSPanel?
+  private(set) var miniVisible = false
+  @ObservationIgnored private var mini: NSPanel?
+  func toggleMini(_ player: Player) {
+    miniVisible.toggle()
+    if miniVisible {
+      mini = panel(
+        "MiniPlayer", size: NSSize(width: 320, height: 176),
+        content: CompactPlayer(floating: true).environment(player))
+    } else {
+      mini?.orderOut(nil)
+      mini?.contentView = nil
+      mini = nil
+    }
+  }
   private func panel<V: View>(_ key: String, size: NSSize, content: V) -> NSPanel {
     let p = NSPanel(
       contentRect: NSRect(origin: .zero, size: size),

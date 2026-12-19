@@ -7,8 +7,15 @@ import SwiftUI
   }
 }
 
+@MainActor final class Lifecycle: NSObject, NSApplicationDelegate {
+  weak var player: Player?
+  func applicationWillTerminate(_ notification: Notification) { player?.shutdown() }
+}
+
 @MainActor struct MiyuvoApp: App {
+  @NSApplicationDelegateAdaptor(Lifecycle.self) private var lifecycle
   @AppStorage("appearance") private var appearance = Appearance.system
+  @AppStorage("showStatusPlayer") private var showStatusPlayer = true
   @State private var library: Library
   @State private var player: Player
   init() {
@@ -94,9 +101,7 @@ import SwiftUI
               : (ProcessInfo.processInfo.environment["MIYUVO_THEME"] == "light" ? .light : .dark))
         #endif
         .frame(minWidth: 890, minHeight: 558)
-        .onReceive(
-          NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
-        ) { _ in player.shutdown() }
+        .onAppear { lifecycle.player = player }
     }
     .windowToolbarStyle(.unified(showsTitle: false))
     .defaultSize(width: 1180, height: 815)
@@ -123,6 +128,8 @@ import SwiftUI
         Button("播放队列") { library.go(.queue) }.keyboardShortcut("4")
       }
       CommandMenu("播放") {
+        Button(player.panels.miniVisible ? "关闭迷你播放器" : "迷你播放器") { player.panels.toggleMini(player) }
+          .keyboardShortcut("m", modifiers: [.command, .shift])
         Button(player.panels.lyricsVisible ? "隐藏桌面歌词" : "显示桌面歌词") {
           player.panels.toggleLyrics(player)
         }.keyboardShortcut("l", modifiers: [.command, .shift])
@@ -140,6 +147,9 @@ import SwiftUI
           .disabled(player.current?.live != false || player.progress.duration <= 0)
       }
     }
+    MenuBarExtra("Miyuvo", systemImage: "waveform", isInserted: $showStatusPlayer) {
+      CompactPlayer(floating: false).environment(player)
+    }.menuBarExtraStyle(.window)
     Settings {
       Preferences().environment(library).environment(player)
     }
@@ -571,6 +581,11 @@ struct Shell: View {
           player.seek(31)
           details = true
         }
+        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+          ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "mini"
+        {
+          player.panels.toggleMini(player)
+        }
         capturePreview()
       #endif
     }
@@ -635,7 +650,9 @@ struct Shell: View {
             window.contentLayoutRect)
         }
         let key = ProcessInfo.processInfo.environment["MIYUVO_THEME"] ?? "dark"
-        let canvas = view.window?.attachedSheet?.contentView ?? view.superview ?? view
+        let canvas =
+          NSApp.windows.first(where: { $0.isVisible && $0 is NSPanel && $0.frame.width == 320 })?
+          .contentView ?? view.window?.attachedSheet?.contentView ?? view.superview ?? view
         if let rep = canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds) {
           canvas.cacheDisplay(in: canvas.bounds, to: rep)
           try? rep.representation(using: .png, properties: [:])?.write(
