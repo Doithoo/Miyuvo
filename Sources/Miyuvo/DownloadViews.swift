@@ -57,7 +57,8 @@ struct DownloadSettings: View {
               }, countStyle: .file)
           }.value
         }
-        LabeledContent("已下载 \(store.records.count) 首", value: store.size)
+        LabeledContent("音频 · \(store.records.filter(\.available).count) 首", value: store.size)
+        LabeledContent("歌词与附带封面", value: ByteCountFormatter.string(fromByteCount: store.diskUsage.extras, countStyle: .file))
         Text("仅保存可获取的歌词与封面。同名文件自动编号，更改目录不会移动已有文件。可在「已下载」中管理文件。").font(.callout).foregroundStyle(
           .secondary)
       }

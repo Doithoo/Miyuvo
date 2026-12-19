@@ -15,7 +15,7 @@ enum Page: Hashable {
   var requiresNetwork: Bool {
     switch self {
     case .search(_, .library): return false
-    case .discover, .charts, .browse, .shelf, .mix, .radio, .search: return true
+    case .charts, .browse, .shelf, .mix, .radio, .search: return true
     default: return false
     }
   }
@@ -184,7 +184,7 @@ struct CollectionData: Codable {
   func saveShelf(_ shelf: Shelf, songs: [Song]) {
     guard !songs.isEmpty else { return }
     if !data.lists.contains(where: { $0.id == shelf.id }) {
-      data.lists.append(Playlist(id: shelf.id, name: shelf.title, songs: songs))
+      data.lists.append(Playlist(id: shelf.id, name: shelf.title, songs: songs, remoteIDs: Set(songs.map(\.id))))
     }
     go(.list(shelf.id))
   }
@@ -193,6 +193,7 @@ struct CollectionData: Codable {
       return []
     }
     var known = Set(saved.songs.map(\.id))
+    if saved.following != nil { known.formUnion(saved.remoteIDs ?? []) }
     return songs.filter { known.insert($0.id).inserted }
   }
 

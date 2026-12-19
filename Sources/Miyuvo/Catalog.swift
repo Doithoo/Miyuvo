@@ -23,6 +23,7 @@ struct Song: Identifiable, Codable, Equatable {
   var url: URL?
   var source: String
   var meta: String? = nil
+  var coverSeed: String { album.isEmpty ? name : album }
   var live: Bool { source == "radio" }
   var local: Bool { source == "local" }
   var needsSource: Bool { meta != nil }

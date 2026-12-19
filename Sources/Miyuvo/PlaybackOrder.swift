@@ -27,6 +27,14 @@ struct PlaybackOrder: Codable {
   mutating func remove(_ position: Int) {
     remap { $0 == position ? nil : ($0 > position ? $0 - 1 : $0) }
   }
+  mutating func schedule(_ new: [Int], before target: Int, in slots: [Int], at index: Int) {
+    if let i = priority.firstIndex(of: target) { priority.insert(contentsOf: new, at:i) }
+    else {
+      let prefix = Array(slots.prefix(index))
+      priority = prefix + new + slots.dropFirst(index) + priority.filter { !slots.contains($0) }
+      forward.removeAll { slots.contains($0) }
+    }
+  }
   mutating func consume(_ position: Int) {
     priority.removeAll { $0 == position }
   }

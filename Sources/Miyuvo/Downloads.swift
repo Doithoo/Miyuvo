@@ -238,10 +238,19 @@ enum DownloadFile {
   var skipped = 0
   var group: String?
   var saved: [Song] { records.map(\.song) }
+  var diskUsage: (audio: Int64, extras: Int64) {
+    var seen = Set<URL>()
+    func size(_ file: URL) -> Int64 {
+      guard seen.insert(file).inserted else { return 0 }
+      return Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+    }
+    return (records.reduce(0) { $0 + size($1.file) },
+      records.flatMap(\.extra).reduce(0) { $0 + size($1) })
+  }
   var size: String {
     if records.isEmpty { return "0 KB" }
     return ByteCountFormatter.string(
-      fromByteCount: records.reduce(0) { $0 + $1.bytes }, countStyle: .file)
+      fromByteCount: diskUsage.audio, countStyle: .file)
   }
   init(root: URL) {
     tasksFile = root.appending(path: "PendingDownloads.json")
@@ -274,7 +283,11 @@ enum DownloadFile {
   }
   func record(_ id: String) -> OfflineTrack? { records.first { $0.id == id } }
   func file(_ song: Song) -> URL? {
-    if song.local { return song.url }
+    if song.local {
+      guard let url = song.url, url.isFileURL, FileManager.default.isReadableFile(atPath: url.path),
+        (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+      return url
+    }
     guard let item = record(song.id), item.available else { return nil }
     return item.file
   }
@@ -284,8 +297,9 @@ enum DownloadFile {
       return
     }
     self.group = group
+    let local = library?.data.local.filter { file($0) != nil } ?? []
     var known = Dictionary(
-      grouping: records.filter(\.available).map(\.song) + jobs.map(\.song), by: Recording.init)
+      grouping: records.filter(\.available).map(\.song) + jobs.map(\.song) + local, by: Recording.init)
     var seen = Set(records.filter(\.available).map(\.id) + jobs.map(\.id))
     pending = songs.filter {
       guard $0.supportsDownload, seen.insert($0.id).inserted else { return false }

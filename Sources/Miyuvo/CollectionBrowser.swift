@@ -144,6 +144,9 @@ struct FollowButton: View {
   @Environment(Library.self) var lib
   @State private var pending = [Song]()
   @State private var busy = false
+  @State private var selection = Set<String>()
+  @State private var baseline = Set<String>()
+  @State private var firstReview = false
   var body: some View {
     Button(busy ? "检查中…" : "检查更新") {
       busy = true
@@ -151,22 +154,51 @@ struct FollowButton: View {
         defer { busy = false }
         do {
           let result = try await Catalog.loadShelf(shelf)
+          guard let list = lib.data.lists.first(where: { $0.id == shelf.id && $0.following != nil }) else { return }
+          firstReview = list.remoteIDs == nil
+          baseline = Set(result.songs.map(\.id)).union(list.remoteIDs ?? [])
           pending = lib.missingFromSavedShelf(shelf, songs: result.songs)
+          selection = firstReview ? [] : Set(pending.map(\.id))
           if pending.isEmpty {
+            lib.editList(shelf.id) { $0.remoteIDs = baseline }
             lib.notice = result.songs.count == result.total ? "歌单已是最新。" : "平台只返回部分歌曲，请稍后重试。"
           }
         } catch { lib.notice = error.localizedDescription }
       }
     }.buttonStyle(ListActionStyle()).disabled(busy || AppNetwork.shared.offline)
-      .alert(
-        "发现 \(pending.count) 首新歌",
-        isPresented: Binding(get: { !pending.isEmpty }, set: { if !$0 { pending = [] } }),
-        presenting: pending
-      ) { songs in
-        Button("追加到末尾") { lib.completeSavedShelf(shelf, songs: songs) }
-        Button("取消", role: .cancel) {}
-      } message: { songs in
-        Text(songs.prefix(6).map { $0.name + " · " + $0.artist }.joined(separator: "\n"))
+      .sheet(isPresented: Binding(get: { !pending.isEmpty }, set: { if !$0 { pending = [] } })) {
+        VStack(alignment: .leading, spacing: 14) {
+          HStack {
+            Text(firstReview ? "核对已有歌单" : "发现 \(pending.count) 首新歌").font(.title2.bold())
+            Spacer()
+            Button(selection.count == pending.count ? "取消全选" : "全选") {
+              selection = selection.count == pending.count ? [] : Set(pending.map(\.id))
+            }
+          }
+          Text(firstReview ? "旧歌单没有上次的更新记录，请勾选需要补入的歌曲。" : "已删除的旧曲不会自动恢复。确认后，未勾选的歌曲也将标为已查看。")
+            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+          List(pending) { song in
+            Toggle(isOn: Binding(get: { selection.contains(song.id) }, set: { on in
+              if on { selection.insert(song.id) } else { selection.remove(song.id) }
+            })) {
+              HStack { Text(song.name); Spacer(); Text(song.artist).foregroundStyle(.secondary) }.lineLimit(1)
+            }
+          }
+          HStack {
+            Spacer()
+            Button("取消") { pending = [] }.keyboardShortcut(.cancelAction)
+            Button(selection.isEmpty ? "全部标为已查看" : "追加 \(selection.count) 首") {
+              let chosen = pending.filter { selection.contains($0.id) }
+              lib.editList(shelf.id) { list in
+                guard list.following != nil else { return }
+                var ids = Set(list.songs.map(\.id))
+                list.songs += chosen.filter { ids.insert($0.id).inserted }
+                list.remoteIDs = baseline
+              }
+              pending = []
+            }.keyboardShortcut(.defaultAction)
+          }
+        }.padding(22).frame(width: 480, height: 460)
       }
   }
 }

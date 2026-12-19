@@ -162,7 +162,9 @@ struct Content: View {
       default: break
       }
     } catch {
-      if !Task.isCancelled { self.error = error.localizedDescription }
+      if !Task.isCancelled { self.error = error.localizedDescription
+        if !fetched.isEmpty { lib.notice = "刷新失败，已保留上次载入的曲目。" }
+      }
     }
   }
   var body: some View {
@@ -613,10 +615,12 @@ struct Content: View {
                   }
                   Button("关注更新…") {
                     lib.saveShelf(item, songs: fetched)
-                    lib.editList(item.id) { $0.following = item }
+                    lib.editList(item.id) {
+                      $0.following = item
+                      $0.remoteIDs = Set(fetched.map(\.id))
+                    }
                   }
                   Button("刷新曲目") {
-                    fetched = []
                     retry += 1
                   }
                 } label: {

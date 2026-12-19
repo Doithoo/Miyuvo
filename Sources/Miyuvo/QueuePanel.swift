@@ -25,7 +25,10 @@ struct QueuePanel: View {
         Glyph("xmark", "收起队列", 12) { lib.toggleQueue() }
       }
       if let song = player.current {
-        item(song).onTapGesture { lib.listening.toggle() }
+        VStack(alignment: .leading, spacing: 4) {
+          item(song).onTapGesture { lib.listening.toggle() }
+          Text(player.origin).font(.caption).foregroundStyle(.secondary).lineLimit(1).hoverHint(player.origin)
+        }
       }
       Picker("队列", selection: $history) {
         Text("接下来").tag(false)
@@ -55,10 +58,11 @@ struct QueuePanel: View {
                     target == i ? Color.accentColor.opacity(0.12) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 8)
                   )
+                  .overlay(alignment: .top) { if target == i { Rectangle().fill(Color.accentColor).frame(height:2) } }
                   .dropDestination(for: String.self) { keys, _ in
                     guard let key = keys.first else { return false }
                     if key == lib.dragKey {
-                      player.append(lib.dragged)
+                      player.insert(lib.dragged, before: i)
                       return true
                     }
                     guard key.hasPrefix(token), let n = Int(key.dropFirst(token.count)) else {
@@ -86,7 +90,7 @@ struct QueuePanel: View {
   }
   func item(_ song: Song) -> some View {
     HStack(spacing: 10) {
-      Cover(song.art, 6).frame(width: 38, height: 38)
+      Cover(song.art, 6, seed: song.coverSeed).frame(width: 38, height: 38)
       VStack(alignment: .leading, spacing: 3) {
         Text(song.name).fontWeight(.medium)
         Text(song.artist).font(.callout).foregroundStyle(.secondary)

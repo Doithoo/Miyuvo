@@ -11,6 +11,7 @@ struct Playlist: Identifiable, Codable, Equatable {
   var folder: String?
   var artwork: String?
   var following: Shelf?
+  var remoteIDs: Set<String>?
 }
 
 struct Script: Codable, Identifiable {

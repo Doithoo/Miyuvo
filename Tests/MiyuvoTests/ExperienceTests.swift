@@ -59,7 +59,10 @@ final class ExperienceTests: XCTestCase {
     XCTAssertEqual(month.top, a)
     XCTAssertEqual(month.events.count, 3)
     XCTAssertEqual(month.days.count, 1)
-    XCTAssertEqual(data.selected(.rediscover, downloads: []), [b])
+    XCTAssertTrue(data.selected(.rediscover, downloads: []).isEmpty)
+    var history = data
+    history.listens = [Listen(date: now.addingTimeInterval(-40 * 86400), song: b)]
+    XCTAssertEqual(history.selected(.rediscover, downloads: []), [b])
     XCTAssertEqual(
       data.selected(.daily, downloads: [], day: now), data.selected(.daily, downloads: [], day: now)
     )

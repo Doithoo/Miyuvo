@@ -34,8 +34,18 @@ struct ExploreView: View {
       ScrollViewReader { scroll in
         ScrollView {
           VStack(alignment: .leading, spacing: 30) {
-            let parts = home ? HomePart.ordered(sections) : [.lists, .charts]
-            if home && parts.allSatisfy({ $0 == .listening || $0 == .personal })
+            let offline = AppNetwork.shared.offline
+            let parts: [HomePart] = offline ? [.listening, .personal] : home ? HomePart.ordered(sections) : [.lists, .charts]
+            if offline {
+              HStack {
+                Label("离线收听", systemImage:"wifi.slash").font(Design.pageTitle)
+                Spacer()
+                Button("已下载") { lib.go(.downloads) }
+                Button("本地音乐") { lib.go(.local) }
+                Button("恢复在线") { AppNetwork.shared.offline = false }
+              }.buttonStyle(ListActionStyle())
+            }
+            if home && !offline && parts.allSatisfy({ $0 == .listening || $0 == .personal })
               && (!parts.contains(.listening) || player.current == nil || player.canSuggestQueue)
               && (!parts.contains(.personal) || lib.collectionSongs.isEmpty)
             {
@@ -169,7 +179,8 @@ struct ExploreView: View {
         player.play(result.songs)
       } catch { if !Task.isCancelled { lib.notice = error.localizedDescription } }
     }
-    .task(id: feed.query + sections) {
+    .task(id: feed.query + sections + String(AppNetwork.shared.offline)) {
+      guard !AppNetwork.shared.offline else { return }
       if page == .browse {
         await feed.loadLists(home: false)
       } else {

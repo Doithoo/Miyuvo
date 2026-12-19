@@ -187,6 +187,13 @@ struct Line: Identifiable, Equatable {
   @ObservationIgnored private var requested: Resolution?
   private var usedScript: String?
   private var declared = ""
+  var origin: String {
+    guard let song = current else { return "暂无播放" }
+    if song.local { return "本地文件" }
+    if library.downloads.file(song) != nil && (route == "已下载" || route.isEmpty) { return "已下载 · " + Provider.platform(of:song).rawValue }
+    if song.live { return "网络电台" }
+    return route.isEmpty ? Provider.platform(of:song).rawValue : route
+  }
   var playbackDetails: [String] {
     var info = [
       route.isEmpty
@@ -430,7 +437,28 @@ struct Line: Identifiable, Equatable {
     }
     return positions
   }
-  func reorder(_ from: Int, before target: Int) {
+  func insert(_ songs: [Song], before target: Int) {
+    let slots = nextPositions
+    guard !songs.isEmpty, let position = slots.firstIndex(of: target) else { return }
+    rememberPrevious()
+    let insertAt = queue.count
+    queue.append(contentsOf: songs)
+    if shuffle || loop == .one {
+      order.schedule(Array(insertAt..<queue.count), before: target, in: slots, at: position)
+    } else {
+      // Preserve the playing occurrence when the queue wraps around.
+      var items = queue
+      items.removeLast(songs.count)
+      items.insert(contentsOf: songs, at: target)
+      for _ in songs { order.insert(at: target) }
+      if target <= index { index += songs.count }
+      if priority.contains(target + songs.count) {
+        order.schedule(Array(target..<(target+songs.count)), before: target + songs.count, in: [], at: 0)
+      }
+      queue = items
+    }
+  }
+  func reorder(_ from: Int, before target: Int, after: Bool = false) {
     let slots = nextPositions
     guard let a = slots.firstIndex(of: from), let b = slots.firstIndex(of: target), a != b else {
       return
@@ -438,7 +466,7 @@ struct Line: Identifiable, Equatable {
     rememberPrevious()
     var items = slots.map { queue[$0] }
     let moved = items.remove(at: a)
-    items.insert(moved, at: b)
+    items.insert(moved, at: b + (after ? 1 : 0) - (a < b ? 1 : 0))
     var updated = queue
     for (slot, song) in zip(slots, items) { updated[slot] = song }
     queue = updated

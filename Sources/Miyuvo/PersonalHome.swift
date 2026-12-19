@@ -12,9 +12,11 @@ extension CollectionData {
     case .frequent:
       return recent.filter { !$0.live }.sorted { plays($0) > plays($1) }
     case .rediscover:
-      return likes.filter { !recentIDs.contains($0.id) && !$0.live }.sorted {
-        plays($0) > plays($1)
-      }
+      let last = Dictionary((listens ?? []).map { ($0.song.id, $0.date) }, uniquingKeysWith: max)
+      let cutoff = Calendar.current.date(byAdding: .day, value: -30, to: day) ?? day
+      return likes.filter { song in
+        !song.live && last[song.id].map { $0 < cutoff } == true
+      }.sorted { (last[$0.id] ?? day) < (last[$1.id] ?? day) }
     case .daily:
       let eligible = tracks(in: Playlist(name: "", rule: SmartRule()), downloads: downloads).filter
       { !$0.live }
@@ -88,7 +90,7 @@ struct PersonalRow: View {
   @Environment(Player.self) var player
   let part: HomePart
   var body: some View {
-    if part == .listening, let song = player.current, !player.canSuggestQueue {
+    if part == .listening, let song = player.current, !player.canSuggestQueue, !AppNetwork.shared.offline || lib.downloads.file(song) != nil {
       HStack(spacing: 16) {
         Button {
           lib.listening = true
@@ -112,7 +114,7 @@ struct PersonalRow: View {
         Text(part.rawValue).font(.system(size: 17, weight: .semibold))
         LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 16)], spacing: 12) {
           ForEach(SelectionMix.allCases, id: \.self) { mix in
-            let songs = lib.data.selected(mix, downloads: lib.downloads.saved)
+            let songs = lib.data.selected(mix, downloads: lib.downloads.saved).filter { !AppNetwork.shared.offline || lib.downloads.file($0) != nil }
             if let first = songs.first {
               Button {
                 lib.go(.selection(mix))
