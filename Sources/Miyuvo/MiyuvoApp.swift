@@ -909,6 +909,12 @@ struct Shell: View {
             lib.scripts = ["主音源", "山谷", "海岸", "山谷", "远方"].enumerated().map { i, name in
               Script(id: "demo-\(i)", name: name, script: "// preview \(i)")
             }
+            lib.scripts[0].origin = .online(host: "music.example", link: "https://music.example/demo.js")
+            lib.scripts[1].origin = .list(path: lib.root.appending(path: "user_api.json").path)
+            lib.scripts[2].script = lib.scripts[1].script
+            let sample = lib.root.appending(path: "山谷.js")
+            try? lib.scripts[3].script.write(to: sample, atomically: true, encoding: .utf8)
+            lib.scripts[3].origin = .local(path: sample.path, identity: SourceOrigin.Identity(sample))
             lib.activeID = "demo-0"
             lib.fallbackIDs = ["demo-2", "demo-1"]
           }

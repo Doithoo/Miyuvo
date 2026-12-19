@@ -14,10 +14,11 @@ struct Playlist: Identifiable, Codable, Equatable {
   var remoteIDs: Set<String>?
 }
 
-struct Script: Codable, Identifiable {
+struct Script: Codable, Identifiable, Equatable {
   var id: String
   var name: String
   var script: String
+  var origin: SourceOrigin?
 
   func scriptInfo(_ code: String) -> [String: String] {
     var info = [
@@ -52,21 +53,38 @@ struct Script: Codable, Identifiable {
 
 enum LX {
   static let directory = URL.applicationSupportDirectory.appending(path: "lx-music-desktop/LxDatas")
-  static func sources(at url: URL = directory.appending(path: "user_api.json")) throws -> [Script] {
+  static let sourceFile = directory.appending(path: "user_api.json")
+  static func sources(at url: URL = sourceFile) throws -> [Script] {
+    guard url.isFileURL else { throw Problem("请选择本地音源文件。") }
+    let identity = SourceOrigin.Identity(url)
     let data = try Data(contentsOf: url)
     if url.pathExtension.lowercased() == "js", let script = String(data: data, encoding: .utf8) {
       return [
         Script(
-          id: UUID().uuidString, name: url.deletingPathExtension().lastPathComponent, script: script
+          id: UUID().uuidString, name: url.deletingPathExtension().lastPathComponent,
+          script: script,
+          origin: .local(path: url.path, identity: identity)
         )
       ]
     }
-    return try sourceList(data)
+    return try sourceList(data).map { entry in
+      guard !entry.id.hasPrefix("link-") else { throw Problem("列表包含保留的在线音源标识。") }
+      var entry = entry
+      entry.origin = .list(path: url.path)
+      return entry
+    }
   }
 
   static func sourceList(_ data: Data) throws -> [Script] {
-    struct File: Decodable { var userApis: [Script] }
-    return try JSONDecoder().decode(File.self, from: data).userApis
+    struct Entry: Decodable {
+      let id: String
+      let name: String
+      let script: String
+    }
+    struct File: Decodable { var userApis: [Entry] }
+    return try JSONDecoder().decode(File.self, from: data).userApis.map {
+      Script(id: $0.id, name: $0.name, script: $0.script)
+    }
   }
 
   static func song(source: String, name: String, artist: String, duration: Double, meta: Fields)

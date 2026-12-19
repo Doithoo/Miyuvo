@@ -7,6 +7,27 @@ struct SourceDownload {
   let host: String
   let scripts: [Script]
 
+  static func rememberByDefault(_ link: String) -> Bool {
+    guard let parts = URLComponents(string: link) else { return false }
+    return parts.query == nil && parts.fragment == nil
+  }
+
+  func selected(for target: Script?) throws -> Self {
+    guard let target else { return self }
+    guard let item = scripts.first(where: { $0.id == target.id }) else {
+      throw Problem("链接中找不到原音源。请核对原链接或通过「从链接导入」另行添加。")
+    }
+    return Self(host: host, scripts: [item])
+  }
+
+  func entries(remembering link: String?) -> [Script] {
+    scripts.map { source in
+      var source = source
+      source.origin = .online(host: host, link: link)
+      return source
+    }
+  }
+
   static func allowed(_ url: URL) -> Bool {
     url.scheme?.lowercased() == "https" && url.host?.isEmpty == false
       && url.user == nil && url.password == nil

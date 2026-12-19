@@ -7,19 +7,19 @@ struct SourceSettings: View {
   @State private var importing = false
   @State private var status = ""
   @State private var error = false
+  @State private var inspecting: Script?
+  @State private var duplicates: Set<String> = []
   @State private var removing: Script?
-  #if DEBUG
-    @State private var expanded =
-      ProcessInfo.processInfo.environment["MIYUVO_SOURCE_FIXTURE"] == "1"
-  #else
-    @State private var expanded = false
-  #endif
+  @State private var expanded = false
   private func report(_ message: String, failed: Bool = false) {
     status = message
     error = failed
   }
   private func read(_ file: URL? = nil) {
-    do { report("已读取 \(try lib.importSources(from:file)) 个音源。") } catch {
+    do {
+      let merge = try lib.importSourceBatch(from: file)
+      report(merge.message)
+    } catch {
       report("无法导入音源。" + error.localizedDescription, failed: true)
     }
   }
@@ -29,7 +29,7 @@ struct SourceSettings: View {
       HStack(spacing: 8) {
         Button("从链接导入…") { link = true }
           .sheet(isPresented: $link) {
-            SourceLinkSheet { count in report("已导入 \(count) 个音源。请选择要启用的音源。") }
+            SourceLinkSheet { report($0) }
           }
         Button("选择脚本…") {
           let panel = NSOpenPanel()
@@ -61,19 +61,32 @@ struct SourceSettings: View {
         Text("已导入 \(lib.scripts.count) 个音源").foregroundStyle(.secondary)
         Spacer()
         if let active = lib.active {
+          Button("查看来源…") { inspecting = active }
           Button("移除当前音源…") { removing = active }
         }
       }
       if let active = lib.active {
-        Text(lib.health(active.id)).foregroundStyle(.secondary)
+        Text(lib.health(active.id) + (duplicates.contains(active.id) ? " · 存在重复脚本" : ""))
+          .foregroundStyle(.secondary)
         if lib.successes[active.id] == nil {
           Text("在「设置 → 网络」测试取址，再双击一首歌。实际起播后这里会显示成功时间。").font(.callout).foregroundStyle(.secondary)
         }
       }
       if !otherSources.isEmpty {
-        DisclosureGroup(
-          lib.active == nil ? "管理已导入的音源" : "备用音源 · \(enabledIDs.count)", isExpanded: $expanded
-        ) {
+        let heading = lib.active == nil ? "管理已导入的音源" : "备用音源 · \(enabledIDs.count)"
+        Button {
+          expanded.toggle()
+        } label: {
+          HStack(spacing: 6) {
+            Image(systemName: expanded ? "chevron.down" : "chevron.right")
+              .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+              .frame(width: 10).accessibilityHidden(true)
+            Text(heading)
+            Spacer(minLength: 0)
+          }.frame(minHeight: 24).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(heading)
+          .accessibilityValue(expanded ? "已展开" : "已收起")
+        if expanded {
           if lib.active != nil {
             Text("只勾选你信任的音源。取址失败时会按顺序向它们发送歌曲信息。取消勾选会保留音源。")
               .font(.callout).foregroundStyle(.secondary)
@@ -91,23 +104,38 @@ struct SourceSettings: View {
         .font(.callout)
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
+    .onChange(of: lib.scripts, initial: true) {
+      duplicates = Script.duplicateIDs(in: lib.scripts)
+    }
+    .sheet(item: $inspecting) { source in
+      SourceDetails(source: source) { report($0) }
+    }
     .alert(
       removing?.id == lib.active?.id ? "移除当前音源？" : "移除已导入的音源？",
       isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
       presenting: removing
     ) { source in
       Button("取消", role: .cancel) {}
-      Button("移除", role: .destructive) {
-        let label = lib.sourceLabel(source)
-        do {
-          try lib.removeSource(source)
-          report("已移除「\(label)」。")
-        } catch { report(error.localizedDescription, failed: true) }
+      let local = source.trashCandidate(in: lib.scripts) != nil
+      if local {
+        Button("仅移除音源") { remove(source) }
+        Button("移除并将原文件移入废纸篓", role: .destructive) { remove(source, trash: true) }
+      } else {
+        Button("移除", role: .destructive) { remove(source) }
       }
     } message: { source in
-      Text("将从 Miyuvo 移除「\(lib.sourceLabel(source))」。原始文件会保留。")
+      Text("将从 Miyuvo 移除「\(lib.sourceLabel(source))」。" + source.removalNote(in: lib.scripts))
     }
   }
+
+  private func remove(_ source: Script, trash: Bool = false) {
+    let label = lib.sourceLabel(source)
+    do {
+      if trash { try lib.removeAndTrash(source) } else { try lib.removeSource(source) }
+      report("已移除「\(label)」。" + (trash ? "原文件已移入废纸篓。" : ""))
+    } catch { report(error.localizedDescription, failed: true) }
+  }
+
   private var enabledIDs: [String] {
     lib.fallbackIDs.filter { $0 != lib.activeID }
   }
@@ -138,6 +166,10 @@ struct SourceSettings: View {
         Text(label).lineLimit(2).layoutPriority(1).hoverHint(label)
       }
       Spacer(minLength: 0)
+      if duplicates.contains(script.id) {
+        Image(systemName: "square.on.square").foregroundStyle(.secondary)
+          .accessibilityLabel("脚本内容重复").hoverHint("脚本内容重复，可在来源详情中核对")
+      }
       Text(health).font(.caption).foregroundStyle(.secondary).lineLimit(1).hoverHint(health)
       if lib.active != nil, lib.fallbackIDs.contains(script.id), enabledIDs.first != script.id {
         Button("置顶") {
@@ -145,6 +177,8 @@ struct SourceSettings: View {
           lib.fallbackIDs.insert(script.id, at: 0)
         }.fixedSize()
       }
+      Glyph("info.circle", "查看来源「\(label)」", 13) { inspecting = script }
+        .foregroundStyle(.secondary).fixedSize()
       Glyph("trash", "移除音源「\(label)」", 12) { removing = script }
         .foregroundStyle(.secondary).fixedSize()
     }
@@ -154,16 +188,20 @@ struct SourceSettings: View {
 private struct SourceLinkSheet: View {
   @Environment(Library.self) private var library
   @Environment(\.dismiss) private var dismiss
-  let imported: (Int) -> Void
+  var target: Script? = nil
+  let imported: (String) -> Void
+  @State private var editing = false
+  @State private var remember = false
   @State private var link = ""
   @State private var preview: SourceDownload?
   @State private var problem: String?
   @State private var task: Task<Void, Never>?
   @FocusState private var focused: Bool
+  @State private var badges: [String: String] = [:]
 
   var body: some View {
     VStack(alignment: .leading, spacing: 14) {
-      Text("从链接导入音源").font(.title2.bold())
+      Text(target == nil ? "从链接导入音源" : "重新加载音源").font(.title2.bold())
       if let preview {
         LabeledContent("下载自", value: preview.host).textSelection(.enabled)
         ScrollView {
@@ -172,8 +210,8 @@ private struct SourceLinkSheet: View {
               let info = script.scriptInfo(script.script)
               HStack {
                 Text(script.name).fontWeight(.medium).lineLimit(2)
-                if library.scripts.contains(where: { $0.id == script.id }) {
-                  Text("已导入").font(.caption).foregroundStyle(.secondary)
+                if let badge = badges[script.id] {
+                  Text(badge).font(.caption).foregroundStyle(.secondary).fixedSize()
                 }
               }
               let detail = ["version", "author"].compactMap { info[$0] }.filter { !$0.isEmpty }
@@ -185,12 +223,25 @@ private struct SourceLinkSheet: View {
         }.frame(height: min(195, CGFloat(preview.scripts.count) * 65 + 12))
           .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
         Text("仅导入你信任的脚本。启用后，脚本可联网并发送曲目信息。").font(.callout).foregroundStyle(.secondary)
-        if let active = library.active,
-          preview.scripts.contains(where: { $0.id == active.id && $0.script != active.script })
-        {
-          Text("当前音源有变更，更新后需重新启用。").foregroundStyle(.orange)
-        } else {
-          Text("新音源默认停用。导入后可在「自定义音源」中选择。").font(.callout).foregroundStyle(.secondary)
+        Toggle("在本机保存完整链接，方便复制和重新加载", isOn: $remember).toggleStyle(.checkbox)
+        if !SourceDownload.rememberByDefault(link) {
+          Text("链接可能包含私人凭据。勾选后，完整链接会以明文保存在本机资料库中。").font(.callout).foregroundStyle(.secondary)
+        }
+        if preview.scripts.contains(where: {
+          ($0.id == library.activeID || library.fallbackIDs.contains($0.id))
+            && badges[$0.id] == "将更新"
+        }) {
+          Text("已启用的脚本有变更，更新后需重新启用。").foregroundStyle(.orange)
+        } else if target == nil {
+          Text("新增音源默认停用，重复的脚本将跳过。").font(.callout).foregroundStyle(.secondary)
+        }
+      } else if !editing, let saved = target?.savedLink {
+        LabeledContent("来源", value: URL(string: saved)?.host ?? "已保存链接")
+        if task == nil {
+          Button("编辑链接") {
+            editing = true
+            focused = true
+          }
         }
       } else {
         HStack {
@@ -213,8 +264,9 @@ private struct SourceLinkSheet: View {
       }
       HStack {
         if preview != nil {
-          Button("更换链接") {
+          Button(target == nil ? "更换链接" : "编辑链接") {
             preview = nil
+            editing = true
             problem = nil
             focused = true
           }
@@ -227,13 +279,18 @@ private struct SourceLinkSheet: View {
           task?.cancel()
           dismiss()
         }.keyboardShortcut(.cancelAction)
-        Button(preview.map { "导入 \($0.scripts.count) 个音源" } ?? "预览") {
+        Button(preview == nil ? "预览" : (target == nil ? "确认导入" : "确认更新")) {
           if let preview {
             do {
-              try library.mergeSources(preview.scripts)
-              imported(preview.scripts.count)
+              let entries = preview.entries(remembering: remember ? link : nil)
+              let enabledBeforePreview = Set(library.fallbackIDs + [library.activeID])
+              let merge = try library.mergeSources(entries, replacing: target)
+              let disabled = badges.contains {
+                $0.value == "将更新" && enabledBeforePreview.contains($0.key)
+              }
+              imported(merge.message + (disabled ? "已更新的音源需重新启用。" : ""))
               dismiss()
-            } catch { problem = "保存失败，请检查资料库是否可写。" }
+            } catch { problem = error.localizedDescription }
           } else {
             load()
           }
@@ -241,22 +298,149 @@ private struct SourceLinkSheet: View {
           task != nil || link.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
       }.padding(.top, 6)
     }.padding(24).frame(width: 460).fixedSize(horizontal: false, vertical: true)
-      .onAppear { focused = true }
+      .onAppear {
+        if let saved = target?.savedLink {
+          link = saved
+          load()
+        } else {
+          focused = true
+        }
+      }
       .onDisappear { task?.cancel() }
   }
 
   private func load() {
     problem = nil
+    link = link.trimmingCharacters(in: .whitespacesAndNewlines)
     task = Task {
       defer { task = nil }
       do {
         let result = try await SourceDownload.fetch(
           link, configuration: AppNetwork.shared.route.configuration())
         try Task.checkCancellation()
-        preview = result
+        let selection = try result.selected(for: target)
+        remember = target?.savedLink == link || SourceDownload.rememberByDefault(link)
+        let plan = try SourceMerge(existing: library.scripts, incoming: selection.scripts)
+        badges = plan.badges
+        preview = selection
       } catch  where Task.isCancelled { return } catch let error as Problem {
         problem = error.localizedDescription
       } catch { problem = "无法下载音源，请检查网络、代理和链接后重试。" }
     }
+  }
+}
+
+private struct SourceDetails: View {
+  @Environment(Library.self) private var library
+  @Environment(\.dismiss) private var dismiss
+  let source: Script
+  let report: (String) -> Void
+  @State private var reloading = false
+  @State private var revealLink = false
+  @State private var note = ""
+  @State private var matches: [String] = []
+  private var current: Script { library.scripts.first { $0.id == source.id } ?? source }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      HStack(spacing: 12) {
+        Image(systemName: current.isOnline ? "link" : "doc.text")
+          .font(.title2).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 3) {
+          Text(library.sourceLabel(current)).font(.title2.bold()).lineLimit(2)
+          Text(current.originLabel).foregroundStyle(.secondary)
+        }
+      }
+      Divider()
+      if current.isOnline {
+        online
+      } else if let file = current.origin?.file {
+        let exists = FileManager.default.fileExists(atPath: file.path)
+        pathBox(file.path)
+        if !exists {
+          hint("原文件已移动、已删除或无法访问。Miyuvo 中的副本仍可使用。")
+        } else if case .list = current.origin {
+          hint("这是共用列表。移除音源不会改动列表或其他应用中的数据。")
+        } else if current.trashCandidate(in: library.scripts) != nil {
+          hint("原文件与导入时一致。移除音源时，可选择将它移入废纸篓。")
+        } else {
+          hint("无法确认文件独立且未变更。移除音源时会保留原文件。")
+        }
+        Button("在访达中显示") {
+          NSWorkspace.shared.activateFileViewerSelecting([file])
+        }.disabled(!exists)
+      } else {
+        hint("旧版未记录来源。可选择当初导入的脚本或列表，核对一致后补记位置。")
+        HStack {
+          Button("选择原文件…") {
+            let panel = NSOpenPanel()
+            panel.allowedContentTypes = [.javaScript, .json]
+            if panel.runModal() == .OK, let file = panel.url { bind(file) }
+          }
+          Button("核对 LX 来源") { bind(LX.sourceFile) }
+        }
+      }
+      if !matches.isEmpty {
+        Label("脚本内容相同", systemImage: "square.on.square").font(.headline)
+        Text(matches.joined(separator: "、")).foregroundStyle(.secondary).lineLimit(4)
+          .textSelection(.enabled)
+      }
+      if !note.isEmpty { hint(note) }
+      HStack {
+        Spacer()
+        Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
+      }
+    }
+    .padding(22).frame(width: 430, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+    .onChange(of: library.scripts, initial: true) {
+      matches = library.duplicateLabels(for: current)
+    }
+    .sheet(isPresented: $reloading) {
+      SourceLinkSheet(target: current) { message in
+        note = message
+        report(message)
+        revealLink = false
+      }
+    }
+  }
+
+  @ViewBuilder private var online: some View {
+    if case .online(let host, _) = current.origin {
+      LabeledContent("下载自", value: host).lineLimit(1)
+    }
+    if let link = current.savedLink {
+      if revealLink { pathBox(link) }
+      HStack {
+        Button(revealLink ? "隐藏链接" : "显示链接") { revealLink.toggle() }
+        Button("复制链接") {
+          NSPasteboard.general.clearContents()
+          note = NSPasteboard.general.setString(link, forType: .string) ? "已复制完整链接。" : "复制失败。"
+        }
+        Button("重新加载…") { reloading = true }
+      }
+      hint("重新加载会联网预览，确认后只更新这一个音源。")
+    } else {
+      hint("未保存原链接。粘贴原链接后可核对并补记，只会更新这一项。")
+      Button("补充原链接…") { reloading = true }
+    }
+  }
+
+  private func hint(_ text: String) -> some View {
+    Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(
+      horizontal: false, vertical: true)
+  }
+
+  private func pathBox(_ text: String) -> some View {
+    ScrollView {
+      Text(verbatim: text).textSelection(.enabled).font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading).padding(10)
+    }.frame(height: 78).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 9))
+  }
+
+  private func bind(_ file: URL) {
+    do {
+      try library.confirmOrigin(for: current, file: file)
+      note = "已核对并记录文件位置。"
+    } catch { note = error.localizedDescription }
   }
 }

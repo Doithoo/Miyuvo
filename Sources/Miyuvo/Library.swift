@@ -769,7 +769,7 @@ struct CollectionData: Codable {
 
   func removeSource(_ source: Script) throws {
     guard let index = scripts.firstIndex(where: { $0.id == source.id }),
-      scripts[index].script == source.script, scripts[index].name == source.name
+      scripts[index] == source, scripts[index].script.utf8.elementsEqual(source.script.utf8)
     else { throw Problem("音源已更改，请重新选择要移除的音源。") }
     var remaining = scripts
     remaining.remove(at: index)
@@ -777,27 +777,44 @@ struct CollectionData: Codable {
   }
 
   func changeScripts(_ new: [Script]) throws {
-    try JSONEncoder().encode(new).write(to: scriptsFile, options: .atomic)
-    let previous = active
-    fallbackIDs = fallbackIDs.filter { id in
-      new.contains { $0.id == id && $0.script == scripts.first(where: { $0.id == id })?.script }
+    let bytes = try JSONEncoder().encode(new)
+    let staged = root.appending(path: ".sources-" + UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: staged) }
+    guard
+      FileManager.default.createFile(
+        atPath: staged.path, contents: bytes, attributes: [.posixPermissions: 0o600]),
+      rename(staged.path, scriptsFile.path) == 0
+    else {
+      throw Problem("保存失败，请检查资料库是否可写。")
     }
+    let previous = active
     let kept = Set(
-      new.filter { s in scripts.contains { $0.id == s.id && $0.script == s.script } }.map(\.id))
+      new.filter { s in
+        scripts.contains { $0.id == s.id && $0.script.utf8.elementsEqual(s.script.utf8) }
+      }.map(\.id))
+    fallbackIDs = fallbackIDs.filter(kept.contains)
     sourceStatus = sourceStatus.filter { kept.contains($0.key) }
     successes = successes.filter { kept.contains($0.key) }
     capabilities = capabilities.filter { kept.contains($0.key) }
     scripts = new
-    if active?.script != previous?.script || active == nil { activeID = "" }
+    if previous == nil || !kept.contains(activeID) { activeID = "" }
   }
-  func mergeSources(_ incoming: [Script]) throws {
-    let ids = Set(incoming.map(\.id))
-    guard !ids.isEmpty, ids.count == incoming.count else { throw Problem("音源列表为空或标识重复。") }
-    try changeScripts(scripts.filter { !ids.contains($0.id) } + incoming)
+  @discardableResult
+  func mergeSources(_ incoming: [Script], replacing target: Script? = nil) throws -> SourceMerge {
+    if let target {
+      guard scripts.contains(target), incoming.count == 1, incoming.first?.id == target.id
+      else { throw Problem("音源已更改，请重新打开来源详情。") }
+    }
+    let merge = try SourceMerge(existing: scripts, incoming: incoming)
+    if merge.added + merge.updated > 0 { try changeScripts(merge.result) }
+    return merge
   }
+  func importSourceBatch(from url: URL?) throws -> SourceMerge {
+    try mergeSources(LX.sources(at: url ?? LX.sourceFile))
+  }
+
   func importSources(from url: URL? = nil) throws -> Int {
-    let incoming = try url.map { try LX.sources(at: $0) } ?? LX.sources()
-    try mergeSources(incoming)
-    return incoming.count
+    let merge = try importSourceBatch(from: url)
+    return merge.added + merge.updated
   }
 }
