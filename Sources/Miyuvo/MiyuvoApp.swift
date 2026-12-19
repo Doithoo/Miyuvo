@@ -537,7 +537,6 @@ struct Sidebar: View {
 
 struct Shell: View {
   let width: CGFloat
-  @AppStorage("shelfSource") private var saved = ""
   var exploring: Bool { [.discover, .browse, .charts].contains(lib.page) }
   @Environment(\.openSettings) private var openSettings
   @AppStorage("settingsTab") private var settingsTab = SettingsTab.general
@@ -566,6 +565,14 @@ struct Shell: View {
         .overlay(alignment: .bottom) {
           BottomBar().frame(maxWidth: Layout.playerWidth)
             .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
+        }
+        .overlay(alignment: .top) {
+          if editingSearch && !lib.listening {
+            SearchPanel(editing: $editingSearch)
+              .frame(
+                width: width < Layout.compactThreshold ? Layout.compactSearch : Layout.regularSearch
+              )
+          }
         }
         .opacity(lib.listening ? 0 : 1)
         .allowsHitTesting(!lib.listening)
@@ -757,21 +764,7 @@ struct Shell: View {
   }
   @ViewBuilder var tools: some View {
     if exploring {
-      HStack(spacing: 0) {
-        ForEach(ShelfSource.allCases, id: \.self) { source in
-          let selected = source == lib.discovery.source
-          Button {
-            saved = source.rawValue
-            lib.discovery.select(source)
-          } label: {
-            Text(source.rawValue).font(.system(size: 12, weight: selected ? .semibold : .regular))
-              .frame(width: 70, height: 28)
-              .background(selected ? Color.primary.opacity(0.09) : Color.clear, in: Capsule())
-              .contentShape(Capsule())
-          }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).hoverHint(
-            (selected ? "当前平台为" : "切换到") + source.rawValue)
-        }
-      }.padding(3).miyuvoGlass(18).padding(.trailing, 4)
+      Color.clear.frame(height: 1).allowsHitTesting(false)
     } else {
       Button {
         lib.chooseFiles()
@@ -832,131 +825,4 @@ struct Shell: View {
       }
     }
   #endif
-}
-
-private struct ToolbarSearch: View {
-  @Environment(\.activeAccent) private var accent
-  @Environment(Library.self) var lib
-  let width: CGFloat
-  @Binding var editing: Bool
-  var body: some View {
-    HStack(spacing: 8) {
-      Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(
-        .secondary)
-      SearchInput(library: lib, editing: $editing).frame(maxWidth: .infinity).frame(height: 17)
-      if lib.rememberSearch && !lib.history.isEmpty && lib.query.isEmpty {
-        Menu {
-          ForEach(lib.history, id: \.self) { term in
-            Button(term) {
-              lib.query = term
-              lib.search()
-            }
-          }
-          Divider()
-          Button("清空搜索历史") { lib.history = [] }
-        } label: {
-          Image(systemName: "clock.arrow.circlepath").frame(width: 22, height: 22)
-        }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.secondary).fixedSize()
-        .controlHint("最近搜索")
-      }
-      if !lib.query.isEmpty {
-        Button {
-          lib.query = ""
-          lib.focusSearch()
-        } label: {
-          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain).controlHint("清除搜索")
-      }
-      Divider().frame(height: 14)
-      Menu {
-        ForEach(Provider.allCases) { provider in
-          Button {
-            lib.provider = provider
-            if case .search = lib.page { lib.search() } else { lib.focusSearch() }
-          } label: {
-            if provider == lib.provider {
-              Label(provider.rawValue, systemImage: "checkmark")
-            } else {
-              Text(provider.rawValue)
-            }
-          }
-        }
-      } label: {
-        Text(lib.provider.rawValue).font(.system(size: 12, weight: .medium))
-      }.menuStyle(.borderlessButton).tint(.primary).fixedSize().hoverHint("切换搜索曲库")
-    }.padding(.horizontal, 13).frame(width: width, height: 34)
-      .onChange(of: lib.page) { _, _ in
-        if let field = lib.searchField, field.currentEditor() != nil {
-          field.window?.makeFirstResponder(nil)
-        }
-        editing = false
-      }
-      .onDisappear { editing = false }
-      .miyuvoGlass(18)
-      .overlay {
-        Capsule().strokeBorder(
-          editing ? accent.opacity(0.6) : Color.primary.opacity(0.065),
-          lineWidth: editing ? 2.5 : 1)
-      }
-  }
-}
-
-// Keep the field editor in the title bar reachable from the app menu.
-private struct SearchInput: NSViewRepresentable {
-  let library: Library
-  @Binding var editing: Bool
-
-  func makeCoordinator() -> Coordinator { Coordinator(self) }
-  func makeNSView(context: Context) -> NSTextField {
-    let field = NSTextField()
-    field.placeholderString = "搜索歌曲或艺人"
-    field.setAccessibilityLabel("搜索歌曲或艺人")
-    field.isBezeled = false
-    field.drawsBackground = false
-    field.focusRingType = .none
-    field.font = .systemFont(ofSize: 13)
-    field.usesSingleLineMode = true
-    field.lineBreakMode = .byTruncatingTail
-    field.setContentHuggingPriority(.defaultLow, for: .horizontal)
-    field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-    field.delegate = context.coordinator
-    field.target = context.coordinator
-    field.action = #selector(Coordinator.submit(_:))
-    library.searchField = field
-    return field
-  }
-  func updateNSView(_ field: NSTextField, context: Context) {
-    context.coordinator.input = self
-    if field.stringValue != library.query
-      && (field.currentEditor() as? NSTextView)?.hasMarkedText() != true
-    {
-      field.stringValue = library.query
-    }
-  }
-
-  @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
-    var input: SearchInput
-    init(_ input: SearchInput) { self.input = input }
-    func controlTextDidBeginEditing(_ notification: Notification) { input.editing = true }
-    func controlTextDidEndEditing(_ notification: Notification) { input.editing = false }
-    func controlTextDidChange(_ notification: Notification) {
-      guard let field = notification.object as? NSTextField else { return }
-      input.library.query = field.stringValue
-    }
-    @objc func submit(_ field: NSTextField) {
-      input.library.query = field.stringValue
-      field.window?.makeFirstResponder(nil)
-      input.library.search()
-    }
-    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool
-    {
-      guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
-      input.library.query = ""
-      control.window?.makeFirstResponder(nil)
-      input.editing = false
-      return true
-    }
-  }
 }

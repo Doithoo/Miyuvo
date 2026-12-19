@@ -45,9 +45,9 @@ struct Mix: Identifiable, Hashable {
 }
 
 enum Provider: String, CaseIterable, Identifiable {
-  case audius = "Audius"
-  case kw = "酷我"
   case wy = "网易云"
+  case kw = "酷我"
+  case audius = "Audius"
   case library = "我的音乐"
   var id: Self { self }
 }

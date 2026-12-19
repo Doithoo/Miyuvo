@@ -404,18 +404,10 @@ struct Content: View {
   @ViewBuilder func listHeader(_ tracks: [Song], original: [Song], pages: TrackPages) -> some View {
     if case .search(let term, let selected) = page {
       HStack(spacing: 6) {
-        ForEach(Provider.allCases) { provider in
-          Button {
-            lib.provider = provider
-            lib.query = term
-            lib.go(.search(term, provider))
-          } label: {
-            Text(provider.rawValue).fontWeight(selected == provider ? .semibold : .regular)
-              .padding(.horizontal, 15).padding(.vertical, 7)
-              .background(
-                selected == provider ? Color.primary.opacity(0.09) : .clear, in: Capsule())
-          }.buttonStyle(.plain)
-        }
+        SearchScopes(selection: selected) { provider in
+          lib.provider = provider
+          lib.go(.search(term, provider))
+        }.frame(width: 328)
         Spacer()
         Text("“\(term)”").foregroundStyle(.secondary).lineLimit(1)
       }.padding(.bottom, 14)

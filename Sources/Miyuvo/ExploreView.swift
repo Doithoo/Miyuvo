@@ -16,6 +16,7 @@ extension View {
 
 struct ExploreView: View {
   @Environment(\.activeAccent) private var accent
+  @Environment(\.colorScheme) private var scheme
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
   let page: Page
@@ -40,6 +41,7 @@ struct ExploreView: View {
                     Text("排行榜").font(.system(size: 21, weight: .bold))
                   }
                   Spacer()
+                  browsePicker
                   refresh
                 }.id("top")
                 HStack(spacing: 20) {
@@ -57,6 +59,7 @@ struct ExploreView: View {
                   HStack {
                     Text("歌单广场").font(.system(size: 21, weight: .bold))
                     Spacer()
+                    browsePicker
                     Picker("排序", selection: $discovery.sortByPlays) {
                       Text("推荐").tag(false)
                       Text("本页播放量").tag(true)
@@ -172,6 +175,36 @@ struct ExploreView: View {
         }
       }
     }
+  }
+
+  private var browsePicker: some View {
+    HStack(spacing: 9) {
+      Text("浏览").font(.callout).foregroundStyle(.secondary)
+      HStack(spacing: 0) {
+        ForEach(ShelfSource.allCases, id: \.self) { source in
+          let active = source == lib.browseSource
+          Button {
+            lib.browseSource = source
+          } label: {
+            Text(source.rawValue).font(.system(size: 12, weight: active ? .semibold : .regular))
+              .foregroundStyle(active ? Color.primary : .secondary)
+              .frame(width: 64, height: 24)
+              .background {
+                if active {
+                  Capsule().fill(
+                    scheme == .dark
+                      ? Color.white.opacity(0.16) : Color(nsColor: .controlBackgroundColor)
+                  )
+                  .shadow(color: .black.opacity(0.13), radius: 2, y: 1)
+                }
+              }
+              .contentShape(Capsule())
+          }.buttonStyle(.plain)
+            .accessibilityAddTraits(active ? .isSelected : [])
+            .hoverHint((active ? "当前浏览平台为" : "切换浏览平台到") + source.rawValue)
+        }
+      }.padding(2).background(.primary.opacity(0.065), in: Capsule())
+    }.fixedSize()
   }
 
   private var refresh: some View {

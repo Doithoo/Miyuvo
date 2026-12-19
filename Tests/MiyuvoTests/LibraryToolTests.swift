@@ -51,3 +51,69 @@ final class LibraryToolTests: XCTestCase {
     XCTAssertTrue(lib.history.isEmpty)
   }
 }
+
+extension LibraryToolTests {
+  @MainActor func testSearchAndBrowsePreferencesRemainIndependent() async throws {
+    let suite = "MiyuvoTests." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let dir = FileManager.default.temporaryDirectory.appending(path: suite)
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    defaults.set("酷我", forKey: "catalog")
+    defaults.set("网易云", forKey: "shelfSource")
+    let lib = Library(root: dir, searchDefaults: defaults)
+    XCTAssertEqual(Provider.allCases, [.wy, .kw, .audius, .library])
+    XCTAssertEqual(lib.provider, .kw)
+    XCTAssertEqual(lib.browseSource, .wy)
+    lib.go(.browse)
+    lib.discovery.selectTopic(5)
+    lib.query = "  Morning Light  "
+    lib.provider = .library
+    XCTAssertEqual(lib.discovery.topic, 5)
+    XCTAssertEqual(lib.page, .browse)
+    lib.browseSource = .audius
+    XCTAssertEqual(lib.discovery.topic, 0)
+    XCTAssertEqual(lib.query, "  Morning Light  ")
+    XCTAssertEqual(lib.provider, .library)
+    XCTAssertTrue(lib.history.isEmpty)
+    lib.search()
+    XCTAssertEqual(lib.page, .search("Morning Light", .library))
+    XCTAssertTrue(lib.history.isEmpty)
+    lib.go(.shelf(Shelf.highlights(.wy)[0]))
+    XCTAssertEqual(lib.browseSource, .audius)
+    let restored = Library(root: dir, searchDefaults: defaults)
+    XCTAssertEqual(restored.provider, .library)
+    XCTAssertEqual(restored.browseSource, .audius)
+  }
+
+  @MainActor func testSearchClearsOnlyAfterSubmissionAndRespectsHistorySetting() async throws {
+    let suite = "MiyuvoTests." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let dir = FileManager.default.temporaryDirectory.appending(path: suite)
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    defaults.set(true, forKey: "clearSearch")
+    let lib = Library(root: dir, searchDefaults: defaults)
+    lib.rememberSearch = true
+    let original = lib.page
+    lib.query = "  "
+    lib.search()
+    XCTAssertEqual(lib.page, original)
+    XCTAssertTrue(lib.history.isEmpty)
+    lib.query = " 夜曲 "
+    lib.provider = .kw
+    XCTAssertEqual(lib.searchTerm, "夜曲")
+    lib.search()
+    XCTAssertEqual(lib.page, .search("夜曲", .kw))
+    XCTAssertEqual(lib.query, "")
+    let restored = Library(root: dir, searchDefaults: defaults)
+    XCTAssertEqual(restored.history, ["夜曲"])
+    restored.rememberSearch = false
+    XCTAssertTrue(Library(root: dir, searchDefaults: defaults).history.isEmpty)
+    XCTAssertEqual(defaults.stringArray(forKey: "searchHistory"), [])
+  }
+}

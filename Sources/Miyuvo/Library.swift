@@ -142,12 +142,11 @@ struct CollectionData: Codable {
     listening = false
     page = target
     if case .search(let term, let catalog) = target {
-      query = UserDefaults.standard.bool(forKey: "clearSearch") ? "" : term
+      query = searchDefaults?.bool(forKey: "clearSearch") == true ? "" : term
       provider = catalog
     } else {
       query = ""
     }
-    if case .shelf(let shelf) = target { discovery.select(shelf.source) }
   }
   func saveShelf(_ shelf: Shelf, songs: [Song]) {
     guard !songs.isEmpty else { return }
@@ -187,28 +186,27 @@ struct CollectionData: Codable {
     field.selectText(nil)
   }
   @ObservationIgnored var positions = [Page: ListPosition]()
+  private let searchDefaults: UserDefaults?
   var history = [String]() {
-    didSet {
-      if file.deletingLastPathComponent().standardizedFileURL == LocalFiles.root.standardizedFileURL
-      {
-        UserDefaults.standard.set(history, forKey: "searchHistory")
-      }
-    }
+    didSet { searchDefaults?.set(history, forKey: "searchHistory") }
   }
   var rememberSearch = false {
     didSet {
       if !rememberSearch { history = [] }
-      if file.deletingLastPathComponent().standardizedFileURL == LocalFiles.root.standardizedFileURL
-      {
-        UserDefaults.standard.set(rememberSearch, forKey: "rememberSearch")
-      }
+      searchDefaults?.set(rememberSearch, forKey: "rememberSearch")
     }
   }
   var query = ""
-  var provider =
-    Provider(rawValue: UserDefaults.standard.string(forKey: "catalog") ?? "") ?? .audius
-  {
-    didSet { UserDefaults.standard.set(provider.rawValue, forKey: "catalog") }
+  var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+  var provider: Provider = .audius {
+    didSet { searchDefaults?.set(provider.rawValue, forKey: "catalog") }
+  }
+  var browseSource: ShelfSource {
+    get { discovery.source }
+    set {
+      discovery.select(newValue)
+      searchDefaults?.set(newValue.rawValue, forKey: "shelfSource")
+    }
   }
   var matchCatalogs = UserDefaults.standard.object(forKey: "matchCatalogs") as? Bool ?? true {
     didSet { UserDefaults.standard.set(matchCatalogs, forKey: "matchCatalogs") }
@@ -264,22 +262,22 @@ struct CollectionData: Codable {
       }
     }
   }
-  init(root: URL = LocalFiles.root) {
+  init(root: URL = LocalFiles.root, searchDefaults defaults: UserDefaults? = nil) {
+    searchDefaults = defaults ?? (root == LocalFiles.root ? .standard : nil)
     downloads = Downloads(root: root)
     file = root.appending(path: "Library.json")
     scriptsFile = root.appending(path: "Sources.json")
     data = CollectionData()
+    rememberSearch = searchDefaults?.bool(forKey: "rememberSearch") ?? false
+    if rememberSearch {
+      history = searchDefaults?.stringArray(forKey: "searchHistory") ?? []
+    }
+    provider = Provider(rawValue: searchDefaults?.string(forKey: "catalog") ?? "") ?? .audius
     do {
       if root == LocalFiles.root {
-        rememberSearch = UserDefaults.standard.bool(forKey: "rememberSearch")
-        if rememberSearch {
-          history = UserDefaults.standard.stringArray(forKey: "searchHistory") ?? []
-        }
         try Self.migrate(from: URL.applicationSupportDirectory.appending(path: "Sonora"), to: root)
         activeID = UserDefaults.standard.string(forKey: "source") ?? ""
         quality = UserDefaults.standard.string(forKey: "quality") ?? "320k"
-        provider =
-          Provider(rawValue: UserDefaults.standard.string(forKey: "catalog") ?? "") ?? .audius
       }
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
       if FileManager.default.fileExists(atPath: file.path) {
@@ -293,7 +291,7 @@ struct CollectionData: Codable {
       scripts = (try? JSONDecoder().decode([Script].self, from: bytes)) ?? []
     }
     downloads.library = self
-    let saved = UserDefaults.standard.string(forKey: "shelfSource").flatMap(
+    let saved = searchDefaults?.string(forKey: "shelfSource").flatMap(
       ShelfSource.init(rawValue:))
     discovery.select(saved ?? (active == nil ? .audius : .wy))
   }
@@ -377,11 +375,11 @@ struct CollectionData: Codable {
     }
   }
   func search() {
-    let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    let text = searchTerm
     if !text.isEmpty {
       if rememberSearch { history = Array(([text] + history.filter { $0 != text }).prefix(12)) }
       go(.search(text, provider))
-      if UserDefaults.standard.bool(forKey: "clearSearch") { query = "" }
+      if searchDefaults?.bool(forKey: "clearSearch") == true { query = "" }
     }
   }
   func like(_ song: Song) {
