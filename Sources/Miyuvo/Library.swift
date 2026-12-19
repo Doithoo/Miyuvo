@@ -55,6 +55,7 @@ struct CollectionData: Codable {
   var aliases: [String: String]?
   var moments: [Moment]?
   var listens: [Listen]?
+  var skipped:[String:Int]?
   func plays(_ song: Song) -> Int { max(0, playCounts?[song.id] ?? 0) }
   mutating func countPlay(_ song: Song) {
     guard !song.live else { return }
@@ -235,6 +236,8 @@ struct CollectionData: Codable {
     window.makeFirstResponder(field)
     field.selectText(nil)
   }
+  var scene = Mix.byTime(Date())
+  var revision = 0
   var selectedSongs = [Song]()
   @ObservationIgnored var positions = [Page: ListPosition]()
   private func positionKey(_ page:Page)->String? {
@@ -372,6 +375,7 @@ struct CollectionData: Codable {
   }
   var data: CollectionData {
     didSet {
+      revision &+= 1
       if !applying {
         var edit = Edit()
         if oldValue.lists != data.lists { edit.lists = oldValue.lists }
@@ -561,7 +565,7 @@ struct CollectionData: Codable {
     }
   }
   func liked(_ song: Song) -> Bool { data.likes.contains { $0.id == song.id } }
-  func record(_ song: Song, newPlay: Bool = true) {
+  func record(_ song: Song, newPlay: Bool = true, playlistID:String? = nil) {
     var copy = data
     copy.recent.removeAll { $0.id == song.id }
     copy.recent.insert(song, at: 0)
@@ -571,7 +575,7 @@ struct CollectionData: Codable {
       copy.countPlay(song)
       if !song.live && (searchDefaults?.object(forKey: "keepJournal") as? Bool) != false {
         if copy.listens == nil { copy.listens = [] }
-        copy.listens?.append(Listen(song: song))
+        copy.listens?.append(Listen(song: song,playlistID:playlistID))
         if let count = copy.listens?.count, count > 10000 {
           copy.listens?.removeFirst(count - 10000)
         }
@@ -587,6 +591,13 @@ struct CollectionData: Codable {
     applying = true
     data = copy
     applying = false
+  }
+  func markSkipped(_ song:Song) {
+    guard !song.live,(searchDefaults?.object(forKey:"keepJournal") as? Bool) != false else { return }
+    var count = data.skipped ?? [:]
+    if count.count > 10000 { count.removeAll() }
+    count[song.id] = min(10,max(0,count[song.id] ?? 0))+1
+    data.skipped = count
   }
   func create(_ name: String) {
     let list = Playlist(name: name, songs: creatingWith)

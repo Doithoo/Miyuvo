@@ -135,6 +135,7 @@ struct Line: Identifiable, Equatable {
     didSet { if oldValue != visualsVisible { pulse.reset(enabled:showPulse && visualsVisible) } }
   }
   var preciseTime:Double {
+    if let local { return local.elapsed }
     let time = av.currentTime().seconds
     return local == nil && av.currentItem != nil && time.isFinite ? time : progress.elapsed
   }
@@ -502,14 +503,17 @@ struct Line: Identifiable, Equatable {
     queue = updated
   }
   func jump(to moment: Moment) {
+    playlistID = nil
     rememberPrevious()
     canSuggestQueue = false
     queue = [moment.song]
     order = PlaybackOrder()
     start(0, from: moment.time)
   }
-  func play(_ songs: [Song], at position: Int = 0) {
+  @ObservationIgnored private var playlistID:String?
+  func play(_ songs: [Song], at position: Int = 0, playlistID:String? = nil) {
     guard songs.indices.contains(position) else { return }
+    self.playlistID = playlistID
     canSuggestQueue = false
     if songs != queue { rememberPrevious() }
     queue = songs
@@ -583,6 +587,7 @@ struct Line: Identifiable, Equatable {
   }
 
   func clearQueue() {
+    playlistID = nil
     rememberPrevious()
     countedPlay = false
     canSuggestQueue = false
@@ -1126,7 +1131,7 @@ struct Line: Identifiable, Equatable {
     failures = 0
     fallback = nil
     if !accepted {
-      library.record(song, newPlay: !countedPlay)
+      library.record(song, newPlay: !countedPlay,playlistID:playlistID)
       countedPlay = !song.live
     }
     syncSystem()
@@ -1219,6 +1224,7 @@ struct Line: Identifiable, Equatable {
   }
   func next(automatic: Bool = false) {
     guard !queue.isEmpty else { return }
+    if !automatic, recorded,playing,progress.elapsed < 15,let current { library.markSkipped(current) }
     if automatic && stopAfterTrack {
       stopAfterTrack = false
       reset()

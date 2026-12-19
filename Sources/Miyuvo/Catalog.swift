@@ -53,6 +53,7 @@ struct Mix: Identifiable, Hashable {
     Mix(id: "jazz", name: "咖啡", label: "松弛的午后", genre: "Jazz"),
     Mix(id: "sunset", name: "雨天", label: "舒缓节拍", genre: "Chill"),
     Mix(id: "moon", name: "深夜", label: "电子漫游", genre: "Electronic"),
+    Mix(id:"sleep",name:"睡眠",label:"放松与安静",genre:"Ambient"),
   ]
   static let sunset = Mix(id: "sunset", name: "日落之后", label: "舒缓节拍，陪你从黄昏听到入夜", genre: "Chill")
   static let all = [

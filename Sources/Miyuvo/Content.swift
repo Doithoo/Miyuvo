@@ -142,7 +142,7 @@ struct Content: View {
           shelfTotal = result.total
           if fetched.count == shelfTotal { lib.discovery.updatePreview(item, songs: fetched) }
         }
-      case .selection(let mix): fetched = lib.data.selected(mix, downloads: lib.downloads.saved)
+      case .selection(let mix): fetched = await lib.recommend([mix])[mix] ?? []
       case .mix(let mix): fetched = try await Catalog.audius(mix: mix)
       case .search(let term, .library):
         let data = lib.data
@@ -363,7 +363,7 @@ struct Content: View {
                       lib.notice = "下载文件已移动或删除。请从歌曲菜单重新下载。"
                     }
                   } else {
-                    player.play(tracks, at: i)
+                    player.play(tracks, at: i,playlistID:playlist?.id)
                   }
                 }.draggable(
                   lib.drag(
@@ -382,7 +382,7 @@ struct Content: View {
               }
               if key.key == .return {
                 guard let i else { return .ignored }
-                if page == .queue { player.select(i) } else { player.play(tracks, at: i) }
+                if page == .queue { player.select(i) } else { player.play(tracks, at: i,playlistID:playlist?.id) }
               } else {
                 let j =
                   i.map { min(tracks.count - 1, max(0, $0 + (key.key == .upArrow ? -1 : 1))) }
@@ -890,7 +890,7 @@ struct Content: View {
   func playAll(_ tracks: [Song]) -> some View {
     Button {
       let playable = page == .downloads ? tracks.filter { lib.downloads.file($0) != nil } : tracks
-      if playable.isEmpty { lib.notice = "没有找到下载文件，请重新下载。" } else { player.play(playable) }
+      if playable.isEmpty { lib.notice = "没有找到下载文件，请重新下载。" } else { player.play(playable,playlistID:playlist?.id) }
     } label: {
       Label(page == .radio ? "收听" : "播放全部", systemImage: "play.fill").padding(.horizontal, 8)
     }.buttonStyle(.bordered).controlSize(.large).disabled(tracks.isEmpty)

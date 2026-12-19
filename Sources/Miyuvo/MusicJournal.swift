@@ -11,6 +11,7 @@ struct Listen: Identifiable, Codable {
   var id = UUID()
   var date = Date()
   var song: Song
+  var playlistID:String?
 }
 extension Library {
   func bookmark(_ song: Song, time: Double, text: String? = nil) {
@@ -38,6 +39,7 @@ struct ListeningMonth {
   }
   var leading: Int { (calendar.component(.weekday, from: month) - calendar.firstWeekday + 7) % 7 }
   var count: Int { calendar.range(of: .day, in: .month, for: month)?.count ?? 30 }
+  var topArtist:String? { Dictionary(grouping:events,by:{ $0.song.artist }).max { $0.value.count < $1.value.count }?.key }
   var top: Song? {
     let counts = Dictionary(grouping: events, by: { $0.song.id }).mapValues(\.count)
     return events.max { (counts[$0.song.id] ?? 0) < (counts[$1.song.id] ?? 0) }?.song
@@ -51,6 +53,7 @@ struct MonthlyCard: View {
       VStack(alignment: .leading, spacing: 9) {
         Text(stats.month.formatted(.dateTime.year().month(.wide)) + "  /  Miyuvo").font(.callout)
         Text("听歌 \(stats.days.count) 天 · 播放 \(stats.events.count) 次").font(.title.bold())
+        if let artist = stats.topArtist { Text("常听艺人  " + artist).lineLimit(1) }
         if let song = stats.top { Text("最常听  " + song.name + "  ·  " + song.artist).lineLimit(1) }
       }
       Spacer()
@@ -176,6 +179,7 @@ struct MusicJournal: View {
       Button("取消", role: .cancel) {}
       Button("清空", role: .destructive) {
         lib.data.listens = nil
+        lib.data.skipped = nil
         day = nil
       }
     } message: {

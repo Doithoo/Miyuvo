@@ -181,6 +181,17 @@ import XCTest
   private final class RangeDelegate:NSObject,URLSessionDownloadDelegate,@unchecked Sendable {
     func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didFinishDownloadingTo location:URL) {}
   }
+  func testLocalMoodAndAvailability() async {
+    var data = CollectionData()
+    var song = track("piano");song.genre = "Classical"
+    let others = (0..<80).map { track(String($0)) }
+    data.likes = others + [song]
+    let result = data.selected(.mood,downloads:[],scene:Mix.scenes[2])
+    XCTAssertEqual(result.first,song)
+    XCTAssertEqual(data.selected(.daily,downloads:[],available:[song.id]),[song])
+    XCTAssertTrue(data.selected(.rediscover,downloads:[]).isEmpty)
+    XCTAssertEqual(data.selected(.new,downloads:[]).count,81)
+  }
   func testQueueTargets() async {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

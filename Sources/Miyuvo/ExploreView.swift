@@ -148,7 +148,7 @@ struct ExploreView: View {
                       Button {
                         lib.go(.mix(mix))
                       } label: {
-                        CaptionedCover(art: mix.id, title: mix.name, subtitle: mix.label)
+                        CaptionedCover(art: mix.id == "sleep" ? "mist" : mix.id, title: mix.name, subtitle: mix.label)
                       }.buttonStyle(ArtworkButton()).hoverHint("查看 " + mix.name + " · " + mix.label)
                     }
                   }
