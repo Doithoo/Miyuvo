@@ -39,37 +39,140 @@ struct ListeningMonth {
   }
   var leading: Int { (calendar.component(.weekday, from: month) - calendar.firstWeekday + 7) % 7 }
   var count: Int { calendar.range(of: .day, in: .month, for: month)?.count ?? 30 }
-  var topArtist: String? {
-    Dictionary(grouping: events, by: { $0.song.artist }).max { $0.value.count < $1.value.count }?
-      .key
+  // In a tie, use the latest listen so the card and its export always agree.
+  private func favorite(by key: KeyPath<Song, String>) -> Song? {
+    var totals = [String: Int]()
+    for event in events { totals[event.song[keyPath: key], default: 0] += 1 }
+    return events.max {
+      let lhs = totals[$0.song[keyPath: key], default: 0]
+      let rhs = totals[$1.song[keyPath: key], default: 0]
+      return lhs == rhs ? $0.date < $1.date : lhs < rhs
+    }?.song
   }
-  var top: Song? {
-    let counts = Dictionary(grouping: events, by: { $0.song.id }).mapValues(\.count)
-    return events.max { (counts[$0.song.id] ?? 0) < (counts[$1.song.id] ?? 0) }?.song
-  }
+  var topArtist: String? { favorite(by: \.artist)?.artist }
+  var top: Song? { favorite(by: \.id) }
 }
 
 struct MonthlyCard: View {
   let stats: ListeningMonth
-  var body: some View {
-    HStack {
-      VStack(alignment: .leading, spacing: 9) {
-        Text(stats.month.formatted(.dateTime.year().month(.wide)) + "  /  Miyuvo").font(.callout)
-        Text("听歌 \(stats.days.count) 天 · 播放 \(stats.events.count) 次").font(.title.bold())
-        if let artist = stats.topArtist { Text("常听艺人  " + artist).lineLimit(1) }
-        if let song = stats.top { Text("最常听  " + song.name + "  ·  " + song.artist).lineLimit(1) }
+  var standalone = false
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.colorSchemeContrast) private var contrast
+
+  private func metric(_ title: String, _ count: Int, _ unit: String) -> some View {
+    VStack(alignment: .leading, spacing: 5) {
+      Text(title).font(Design.detail).foregroundStyle(.secondary)
+      HStack(alignment: .firstTextBaseline, spacing: 4) {
+        Text(String(count)).font(.system(size: 27, weight: .semibold)).monospacedDigit()
+        Text(unit).foregroundStyle(.secondary)
       }
-      Spacer()
-      Image(systemName: "waveform").font(.system(size: 56, weight: .ultraLight)).opacity(0.7)
-    }.foregroundStyle(.white).padding(24).background(
+    }.fixedSize().accessibilityElement(children: .combine)
+  }
+
+  @ViewBuilder private var highlights: some View {
+    if let song = stats.top {
+      let artist = stats.topArtist ?? ""
+      VStack(alignment: .leading, spacing: 10) {
+        HStack(spacing: 12) {
+          Text("常听艺人").font(Design.detail).foregroundStyle(.secondary).fixedSize()
+          Text(artist.isEmpty ? "未知艺人" : artist).font(Design.cardTitle)
+        }
+        HStack(spacing: 12) {
+          Text("常听歌曲").font(Design.detail).foregroundStyle(.secondary).fixedSize()
+          Text(song.name).font(Design.cardTitle).layoutPriority(1)
+          if song.artist != artist && !song.artist.isEmpty {
+            Text(song.artist).foregroundStyle(.secondary)
+          }
+        }
+      }.lineLimit(1)
+    } else {
+      Text("本月暂无播放记录").foregroundStyle(.secondary)
+    }
+  }
+
+  var body: some View {
+    let dark = scheme == .dark
+    let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
+    let tint = Color(nsColor: .systemBlue)
+    VStack(alignment: .leading, spacing: 18) {
+      if standalone {
+        HStack {
+          Text(stats.month.formatted(.dateTime.year().month(.wide)))
+          Spacer()
+          Label("Miyuvo", systemImage: "waveform")
+        }.font(Design.cardTitle).foregroundStyle(.secondary)
+      }
+      HStack(spacing: 24) {
+        HStack(spacing: 34) {
+          metric("听歌天数", stats.days.count, "天")
+          metric("播放次数", stats.events.count, "次")
+        }.fixedSize()
+        Divider().frame(height: 42)
+        highlights.layoutPriority(1)
+        Color.clear.frame(height: 1)
+          .overlay(alignment: .trailing) {
+            if !stats.events.isEmpty {
+              JournalStrings(color: tint.opacity(dark ? 0.48 : 0.34))
+                .frame(height: 90).padding(.trailing, -24)
+            }
+          }
+      }
+    }
+    .padding(.horizontal, 24).padding(.vertical, 20)
+    .background {
       LinearGradient(
         colors: [
-          Color(red: 0.17, green: 0.24, blue: 0.31), Color(red: 0.31, green: 0.51, blue: 0.53),
-        ], startPoint: .topLeading, endPoint: .bottomTrailing),
-      in: RoundedRectangle(cornerRadius: 18))
+          .primary.opacity(dark ? 0.055 : 0.028),
+          tint.opacity(dark ? 0.072 : 0.04),
+          tint.opacity(dark ? 0.14 : 0.095),
+        ], startPoint: .leading, endPoint: .trailing
+      )
+      .background(Color(nsColor: .textBackgroundColor))
+    }
+    .clipShape(shape)
+    .overlay(shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.32 : 0.065)))
+  }
+
+  @MainActor static func render(_ stats: ListeningMonth, scheme: ColorScheme) -> CGImage? {
+    let card = MonthlyCard(stats: stats, standalone: true).frame(width: 600)
+      .environment(\.colorScheme, scheme)
+    let renderer = ImageRenderer(content: card)
+    renderer.scale = 2
+    return renderer.cgImage
   }
 }
+
+// A still echo of the player's string visualization, with no audio tap or animation.
+private struct JournalStrings: View {
+  let color: Color
+  var body: some View {
+    Canvas { context, size in
+      let span = min(440, size.width * 0.75)
+      guard span > 100 else { return }
+      func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+        CGPoint(x: size.width - span * (1 - x), y: size.height * y)
+      }
+      let ink = GraphicsContext.Shading.linearGradient(
+        Gradient(colors: [color.opacity(0), color, color.opacity(0.65)]),
+        startPoint: point(0, 0), endPoint: point(1, 0))
+      for i in 0...12 {
+        let f = CGFloat(i) / 12
+        var path = Path()
+        path.move(to: point(0, 0.55 + 0.16 * f))
+        path.addCurve(
+          to: point(0.48, 0.50 + 0.18 * f),
+          control1: point(0.18, 0.05 + 0.32 * f), control2: point(0.28, 0.97 - 0.83 * f))
+        path.addCurve(
+          to: point(1.03, 0.47 - 0.28 * f),
+          control1: point(0.68, 0.03 + 0.94 * f), control2: point(0.82, 0.02 + 0.68 * f))
+        context.stroke(path, with: ink, lineWidth: 0.8)
+      }
+    }.allowsHitTesting(false).accessibilityHidden(true)
+  }
+}
+
 struct MusicJournal: View {
+  @Environment(\.colorScheme) private var scheme
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
   @State private var date = Date()
@@ -199,9 +302,7 @@ struct MusicJournal: View {
     panel.nameFieldStringValue =
       "Miyuvo-" + stats.month.formatted(.dateTime.year().month()) + ".png"
     guard panel.runModal() == .OK, let url = panel.url else { return }
-    let renderer = ImageRenderer(content: MonthlyCard(stats: stats).frame(width: 600))
-    renderer.scale = 2
-    guard let image = renderer.cgImage,
+    guard let image = MonthlyCard.render(stats, scheme: scheme),
       let bytes = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
     else {
       lib.notice = "无法生成回顾卡片。"

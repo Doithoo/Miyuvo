@@ -4,6 +4,51 @@ import XCTest
 @testable import Miyuvo
 
 final class LayoutTests: XCTestCase {
+  @MainActor func testMonthlyCardAppearanceAndExport() throws {
+    let date = Date(timeIntervalSince1970: 1_750_000_000)
+    var a = Catalog.stations[0]
+    a.artist = "海岸"
+    a.name = "风与月"
+    var b = Catalog.stations[1]
+    b.artist = "林溪"
+    b.name = "明天见"
+    let stats = ListeningMonth(
+      date: date,
+      all: [
+        Listen(date: date, song: b), Listen(date: date.addingTimeInterval(-5), song: a),
+      ])
+    XCTAssertEqual(stats.topArtist, b.artist)
+    XCTAssertEqual(stats.top, b)
+    var long = a
+    long.name = String(repeating: "Very long song title ", count: 10)
+    long.artist = String(repeating: "艺人", count: 30)
+    let crowded = ListeningMonth(
+      date: date, all: Array(repeating: Listen(date: date, song: long), count: 10_000))
+    let empty = ListeningMonth(date: date, all: [])
+    for scheme in [ColorScheme.light, .dark] {
+      let image = try XCTUnwrap(MonthlyCard.render(stats, scheme: scheme))
+      let bitmap = NSBitmapImageRep(cgImage: image)
+      XCTAssertEqual(image.width, 1200)
+      for month in [crowded, empty] {
+        let other = try XCTUnwrap(MonthlyCard.render(month, scheme: scheme))
+        XCTAssertEqual(other.width, image.width)
+        XCTAssertEqual(other.height, image.height)
+      }
+      let background = try XCTUnwrap(bitmap.colorAt(x: 60, y: 17)?.usingColorSpace(.deviceRGB))
+      XCTAssertGreaterThan(background.alphaComponent, 0.99)
+      if scheme == .light {
+        XCTAssertGreaterThan(background.redComponent, 0.9)
+      } else {
+        XCTAssertLessThan(background.redComponent, 0.35)
+      }
+      if let output = ProcessInfo.processInfo.environment["MIYUVO_CARD_PREVIEW"] {
+        let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        try png.write(
+          to: URL(fileURLWithPath: output + (scheme == .light ? "light" : "dark") + ".png"))
+      }
+    }
+  }
+
   func testWindowSizes() {
     for width: CGFloat in [890, 1000, 1039, 1040, 1180, 1260, 1344, 1728, 2048] {
       let main = width - Layout.sidebar
