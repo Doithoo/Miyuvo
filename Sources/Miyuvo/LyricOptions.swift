@@ -60,18 +60,72 @@ extension LyricOptions {
   }
 }
 
+private struct LyricTimingButtonStyle: ButtonStyle {
+  var reset = false
+
+  func makeBody(configuration: Configuration) -> some View {
+    LabelView(configuration: configuration, reset: reset)
+  }
+
+  private struct LabelView: View {
+    let configuration: ButtonStyleConfiguration
+    let reset: Bool
+    @Environment(\.isEnabled) private var enabled
+    @State private var hover = false
+
+    private var fill: Color {
+      guard enabled else { return .clear }
+      let color = reset ? Color.accentColor : Color.primary
+      if configuration.isPressed { return color.opacity(0.20) }
+      if hover { return color.opacity(0.13) }
+      return reset ? .clear : color.opacity(0.075)
+    }
+
+    var body: some View {
+      configuration.label
+        .font(.system(size: 13, weight: .medium))
+        .foregroundStyle(
+          enabled ? (reset ? Color.accentColor : Color.primary) : Color.primary.opacity(0.35)
+        )
+        .frame(width: reset ? 46 : 88, height: 28)
+        .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+        .contentShape(Rectangle())
+        .onHover { hover = $0 }
+    }
+  }
+}
+
 struct LyricTiming: View {
   @Environment(Player.self) var player
   var body: some View {
     HStack(spacing: 8) {
-      Button("提前 0.1 秒") { player.delay -= 0.1 }
-        .disabled(player.delay <= -LyricOptions.offsetLimit)
-      Button("延后 0.1 秒") { player.delay += 0.1 }
-        .disabled(player.delay >= LyricOptions.offsetLimit)
-      Button("重置") { player.delay = 0 }.disabled(player.delay == 0)
-    }.disabled(player.current == nil)
+      Button {
+        player.delay -= 0.1
+      } label: {
+        HStack(spacing: 4) {
+          Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
+            .accessibilityHidden(true)
+          Text("提前 0.1 秒")
+        }
+      }.disabled(player.delay <= -LyricOptions.offsetLimit)
+      Button {
+        player.delay += 0.1
+      } label: {
+        HStack(spacing: 4) {
+          Text("延后 0.1 秒")
+          Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold))
+            .accessibilityHidden(true)
+        }
+      }.disabled(player.delay >= LyricOptions.offsetLimit)
+      Button("重置") { player.delay = 0 }
+        .buttonStyle(LyricTimingButtonStyle(reset: true))
+        .disabled(player.delay == 0)
+    }
+    .buttonStyle(LyricTimingButtonStyle())
+    .disabled(player.current == nil)
   }
 }
+
 private struct LyricSizePicker: View {
   @Environment(Player.self) private var player
 
@@ -115,7 +169,9 @@ struct LyricControls: View {
         HStack {
           Text("本曲时间校准")
           Spacer()
-          Text(LyricOptions.timingLabel(player.delay)).monospacedDigit().foregroundStyle(.secondary)
+          Text(LyricOptions.timingLabel(player.delay)).monospacedDigit()
+            .foregroundStyle(
+              player.delay == 0 ? Color(nsColor: .secondaryLabelColor) : Color.primary)
         }
         LyricTiming()
       }
@@ -135,7 +191,9 @@ struct LyricSettings: View {
         Toggle("显示同一时间的译文", isOn: $player.words.translation)
         LyricSizePicker()
         LabeledContent("当前歌曲校准") {
-          Text(LyricOptions.timingLabel(player.delay)).monospacedDigit().foregroundStyle(.secondary)
+          Text(LyricOptions.timingLabel(player.delay)).monospacedDigit()
+            .foregroundStyle(
+              player.delay == 0 ? Color(nsColor: .secondaryLabelColor) : Color.primary)
           LyricTiming()
         }
         Text("每首歌单独记忆校准时间，译文取决于歌词来源。").font(.callout).foregroundStyle(.secondary)
