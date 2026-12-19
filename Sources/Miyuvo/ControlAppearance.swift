@@ -3,40 +3,33 @@ import SwiftUI
 extension EnvironmentValues {
   // Custom selection and transport controls should recede with their window.
   var activeAccent: Color { appearsActive ? .accentColor : .primary }
-}
 
-extension View {
-  func neutralSegments() -> some View {
-    pickerStyle(.segmented).modifier(SegmentTint())
-  }
-}
-
-private struct SegmentTint: ViewModifier {
-  @Environment(\.colorScheme) private var scheme
-  @Environment(\.colorSchemeContrast) private var contrast
-
-  @ViewBuilder func body(content: Self.Content) -> some View {
-    if contrast == .increased {
-      content
-    } else {
-      content.tint(scheme == .dark ? Color(white: 0.36) : .white)
-    }
-  }
+  // Main navigation keeps its color when another window (such as Settings) is key.
+  var navigationBlue: Color { Color(nsColor: .systemBlue).opacity(appearsActive ? 1 : 0.8) }
 }
 
 struct SidebarRowLabel: View {
+  enum Location { case main, settings }
+
   @Environment(\.activeAccent) private var accent
+  @Environment(\.navigationBlue) private var navigationBlue
+  let location: Location
   let icon: String
   let title: String
   let selected: Bool
-  var compact = false
+  private var compact: Bool { location == .settings }
+
+  private var iconColor: Color {
+    if location == .main { return navigationBlue }
+    return selected ? accent : Color.primary.opacity(0.72)
+  }
 
   var body: some View {
     HStack(spacing: compact ? 10 : 8) {
       Image(systemName: icon)
         .font(.system(size: compact ? 13 : 15, weight: compact ? .regular : .light))
         .symbolVariant(.none).frame(width: 19)
-        .foregroundStyle(selected ? accent : Color.primary.opacity(0.72))
+        .foregroundStyle(iconColor)
       Text(title).font(.system(size: 13, weight: selected ? .semibold : .regular)).lineLimit(1)
       Spacer(minLength: 0)
     }

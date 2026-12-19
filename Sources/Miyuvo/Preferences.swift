@@ -80,8 +80,8 @@ struct Preferences: View {
                 keyword = ""
               } label: {
                 SidebarRowLabel(
-                  icon: value.item.1, title: value.item.0, selected: selected == value,
-                  compact: true)
+                  location: .settings, icon: value.item.1, title: value.item.0,
+                  selected: selected == value)
               }.buttonStyle(.plain).accessibilityAddTraits(selected == value ? .isSelected : [])
             }
           }
@@ -111,7 +111,7 @@ struct Preferences: View {
         Section("显示") {
           Picker("外观", selection: $appearance) {
             ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue) }
-          }.neutralSegments()
+          }.pickerStyle(.segmented)
           Picker("本地音乐", selection: $albums) {
             Text("歌曲列表").tag(false)
             Text("专辑封面").tag(true)
@@ -200,7 +200,7 @@ struct Preferences: View {
             Text("跟随系统").tag(NetworkRoute.Mode.system)
             Text("直连").tag(NetworkRoute.Mode.direct)
             Text("HTTP 代理").tag(NetworkRoute.Mode.manual)
-          }.neutralSegments()
+          }.pickerStyle(.segmented)
           switch draft.mode {
           case .manual:
             TextField("服务器", text: $draft.host, prompt: Text("127.0.0.1"))

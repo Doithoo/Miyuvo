@@ -477,7 +477,7 @@ struct Content: View {
             Picker("", selection: $showAlbums) {
               Text("歌曲").tag(false)
               Text("专辑").tag(true)
-            }.labelsHidden().neutralSegments().frame(width: 120)
+            }.labelsHidden().pickerStyle(.segmented).frame(width: 120)
           }
         }
         if page == .queue && original.contains(where: \.needsSource) {

@@ -246,14 +246,14 @@ struct SoundPane: View {
           ForEach(Player.speeds, id: \.self) { speed in
             Text(String(format: "%g×", speed)).tag(speed)
           }
-        }.neutralSegments()
+        }.pickerStyle(.segmented)
         Text("仅影响 Miyuvo。切换设备会从当前位置重新载入，指定设备断开时暂停。变速保持音调，直播始终以原速播放。").font(.callout)
           .foregroundStyle(.secondary)
       }
       Section {
         Picker("曲目衔接", selection: $player.sound.transition) {
           ForEach(Sound.Transition.allCases, id: \.self) { Text($0.rawValue) }
-        }.neutralSegments()
+        }.pickerStyle(.segmented)
         if player.sound.transition == .fade {
           Slider(value: $player.sound.seconds, in: 1...8, step: 1) {
             Text("淡入和淡出各 \(Int(player.sound.seconds)) 秒")

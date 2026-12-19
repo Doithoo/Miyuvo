@@ -98,6 +98,11 @@ import SwiftUI
     _library = State(initialValue: lib)
     #if DEBUG
       let player = Player(lib, system: !preview)
+      if preview, ProcessInfo.processInfo.environment["MIYUVO_PREVIEW_EQ"] == "1" {
+        player.sound.transition = .fade
+        player.sound.equalize = true
+        player.sound.bands = [-2, 0, 3, 2, 0]
+      }
       if preview, lib.page == .queue, lib.data.recent.count == 6 {
         player.queue = lib.data.recent
         player.index = 2
@@ -380,6 +385,7 @@ enum Layout {
 }
 
 struct Sidebar: View {
+  @Environment(\.navigationBlue) private var navigationBlue
   @Environment(Library.self) private var lib
   @State private var deleting: Playlist?
   @State private var renaming: Playlist?
@@ -400,7 +406,7 @@ struct Sidebar: View {
     return Button {
       lib.go(page)
     } label: {
-      SidebarRowLabel(icon: icon, title: title ?? page.title, selected: selected)
+      SidebarRowLabel(location: .main, icon: icon, title: title ?? page.title, selected: selected)
     }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).hoverHint(
       title ?? page.title)
   }
@@ -467,8 +473,8 @@ struct Sidebar: View {
         } label: {
           HStack(spacing: 9) {
             Image(systemName: "waveform").font(.system(size: 15, weight: .medium))
-              .foregroundStyle(.primary).frame(width: 28, height: 28).background(
-                .primary.opacity(0.065), in: Circle())
+              .foregroundStyle(navigationBlue).frame(width: 28, height: 28).background(
+                navigationBlue.opacity(0.1), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
               Text("音源与导入").font(.system(size: 12, weight: .medium))
               Text(lib.active?.name ?? "选择音源").font(.system(size: 11)).foregroundStyle(.secondary)

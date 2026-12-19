@@ -51,7 +51,7 @@ struct LyricSettings: View {
           Text("标准").tag(1.0)
           Text("大").tag(1.18)
           Text("更大").tag(1.35)
-        }.neutralSegments()
+        }.pickerStyle(.segmented)
         LabeledContent("当前歌曲校准") { LyricTiming() }
         Text("正值让歌词延后，负值让歌词提前。每首歌单独记忆，译文取决于歌词来源。").font(.callout).foregroundStyle(.secondary)
       }
