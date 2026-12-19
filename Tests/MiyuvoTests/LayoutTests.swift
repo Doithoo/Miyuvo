@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 
 @testable import Miyuvo
@@ -41,6 +42,24 @@ final class LayoutTests: XCTestCase {
 }
 
 extension LayoutTests {
+  @MainActor func testListeningArtworkFadesOnlyAtTheEdges() throws {
+    for mask in [ArtworkFeather.cover, ArtworkFeather.wash] {
+      let renderer = ImageRenderer(content: mask.frame(width: 256, height: 256))
+      let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+      func alpha(_ x: Int, _ y: Int) throws -> CGFloat {
+        try XCTUnwrap(bitmap.colorAt(x: x, y: y)).alphaComponent
+      }
+      for edge in [0, 255] {
+        XCTAssertLessThan(try alpha(edge, 128), 0.06)
+        XCTAssertLessThan(try alpha(128, edge), 0.06)
+      }
+      XCTAssertGreaterThan(try alpha(128, 128), 0.99)
+      XCTAssertGreaterThan(try alpha(80, 80), 0.99)
+      XCTAssertGreaterThan(try alpha(8, 128), 0)
+      XCTAssertLessThan(try alpha(8, 128), try alpha(20, 128))
+    }
+  }
+
   func testListeningFitsTheDetailPane() {
     for width: CGFloat in [890, 1000, 1180, 1344, 1728, 2048] {
       for height: CGFloat in [558, 620, 660, 815, 1030, 1400] {

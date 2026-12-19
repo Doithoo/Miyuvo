@@ -172,18 +172,10 @@ struct ListeningView: View {
     let compact = layout.compact
     let info = [song.artist, song.album].filter { !$0.isEmpty }.joined(separator: "  ·  ")
     return VStack(spacing: 0) {
-      Cover(song.art, min(23, layout.cover * 0.046))
-        .frame(width: layout.cover, height: layout.cover)
-        .shadow(
-          color: .black.opacity(scheme == .dark ? 0.34 : 0.18), radius: layout.cover * 0.055,
-          y: layout.cover * 0.032
-        )
-        .background {
-          let span = lyrics ? (layout.controls - layout.cover) / 2 + layout.gap * 0.81 : nil
-          CoverMotion(palette: palette, side: layout.cover, lyricSpan: span)
-            .frame(width: lyrics ? layout.cover * 1.62 : width, height: layout.cover * 1.62)
-        }
-        .padding(.bottom, compact ? 20 : 32)
+      ListeningArtwork(
+        art: song.art, palette: palette, layout: layout, width: width, lyrics: lyrics
+      )
+      .padding(.bottom, compact ? 20 : 32)
       VStack(alignment: lyrics ? .leading : .center, spacing: 6) {
         Text(song.name).font(.system(size: compact ? 21 : 27, weight: .bold))
           .lineLimit(1).minimumScaleFactor(0.8).hoverHint(song.name)
@@ -229,6 +221,7 @@ struct ListeningView: View {
 struct CoverPalette {
   var ink = Color.indigo
   var light = Color.cyan
+  var wash: CGImage?
 
   init(_ image: NSImage? = nil) {
     guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
@@ -239,6 +232,8 @@ struct CoverPalette {
     else { return }
     ctx.interpolationQuality = .high
     ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 6, height: 6))
+    // Reuse the 6 × 6 colour sample for the light around the cover.
+    wash = ctx.makeImage()
     let samples = data.assumingMemoryBound(to: UInt8.self)
     // Prefer a chromatic region over the grey average of complementary colours.
     let candidates = stride(from: 0, to: 144, by: 4).map { offset -> NSColor in
