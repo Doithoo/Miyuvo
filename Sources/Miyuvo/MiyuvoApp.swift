@@ -148,7 +148,7 @@ import SwiftUI
           player.panels.toggleLyrics(player)
         }.keyboardShortcut("l", modifiers: [.command, .shift])
         Divider()
-        Button(player.playing ? "暂停" : "播放") { player.toggle() }
+        Button(player.playAction) { player.toggle() }
           .keyboardShortcut("p").disabled(player.current == nil)
         Button("上一首") { player.previous() }.keyboardShortcut(.leftArrow)
         Button("下一首") { player.next() }.keyboardShortcut(.rightArrow)
@@ -174,13 +174,26 @@ extension Color {
   static let miyuvo = Color(nsColor: .systemBlue)
 }
 
+extension View {
+  func controlHint(_ action: String, shortcut: String? = nil) -> some View {
+    accessibilityLabel(Text(verbatim: action))
+      .help(Text(verbatim: shortcut.map { action + "  " + $0 } ?? action))
+  }
+}
+
 struct Glyph: View {
+  @Environment(\.isEnabled) private var enabled
+  let shortcut: String?
   var icon: String
   var label: String
   var size: CGFloat = 15
   var action: () -> Void
   @State private var hover = false
-  init(_ icon: String, _ label: String, _ size: CGFloat = 15, action: @escaping () -> Void) {
+  init(
+    _ icon: String, _ label: String, _ size: CGFloat = 15, shortcut: String? = nil,
+    action: @escaping () -> Void
+  ) {
+    self.shortcut = shortcut
     self.icon = icon
     self.label = label
     self.size = size
@@ -190,9 +203,11 @@ struct Glyph: View {
     Button(action: action) {
       Image(systemName: icon).font(.system(size: size, weight: .medium))
         .frame(width: size + 14, height: size + 14)
-        .background(.primary.opacity(hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7))
+        .background(
+          .primary.opacity(enabled && hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7)
+        )
         .contentShape(Rectangle())
-    }.buttonStyle(.plain).help(label).accessibilityLabel(label).onHover { hover = $0 }
+    }.buttonStyle(.plain).controlHint(label, shortcut: shortcut).onHover { hover = $0 }
   }
 }
 
@@ -383,7 +398,8 @@ struct Sidebar: View {
             } label: {
               Image(systemName: "plus").frame(width: 24, height: 24)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("新建歌单")
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().controlHint(
+              "新建歌单或智能歌单")
           }.padding(.trailing, 6).foregroundStyle(.secondary).padding(.top, 12)
           ForEach(lib.data.lists) { list in
             row(.list(list.id), list.rule == nil ? "music.note.list" : "sparkles", list.name)
@@ -422,13 +438,13 @@ struct Sidebar: View {
                 .lineLimit(1)
             }
           }.contentShape(Rectangle())
-        }.buttonStyle(.plain).help("音源与导入")
+        }.buttonStyle(.plain).help("音源与导入  ⇧⌘,")
         Spacer(minLength: 0)
         SettingsLink {
           Image(systemName: "gearshape").font(.system(size: 15)).frame(width: 30, height: 30)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help("设置  ⌘,").accessibilityLabel("设置")
+        .buttonStyle(.plain).controlHint("设置", shortcut: "⌘,")
       }.padding(.horizontal, 16).frame(height: 58)
     }.frame(width: Layout.sidebar)
       .background(SidebarMaterial().ignoresSafeArea())
@@ -657,13 +673,13 @@ struct Shell: View {
   private var navigation: some View {
     Group {
       if lib.listening {
-        Glyph("chevron.down", "收起正在播放", 14) { lib.listening = false }
+        Glyph("chevron.down", "收起正在播放", 14, shortcut: "Esc") { lib.listening = false }
           .frame(width: 34, height: 34).miyuvoGlass(17)
       } else {
         HStack(spacing: 0) {
-          Glyph("chevron.left", "返回", 14) { lib.back() }.disabled(lib.past.isEmpty).help("返回  ⌘[")
-          Glyph("chevron.right", "前进", 14) { lib.forward() }.disabled(lib.future.isEmpty).help(
-            "前进  ⌘]")
+          Glyph("chevron.left", "返回", 14, shortcut: "⌘[") { lib.back() }.disabled(lib.past.isEmpty)
+          Glyph("chevron.right", "前进", 14, shortcut: "⌘]") { lib.forward() }.disabled(
+            lib.future.isEmpty)
         }.padding(.horizontal, 6).frame(height: 34).miyuvoGlass(18)
       }
     }
@@ -683,9 +699,10 @@ struct Shell: View {
               .frame(width: 70, height: 28)
               .background(selected ? Color.primary.opacity(0.09) : Color.clear, in: Capsule())
               .contentShape(Capsule())
-          }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+          }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).help(
+            (selected ? "当前平台为" : "切换到") + source.rawValue)
         }
-      }.padding(3).miyuvoGlass(18).help("切换歌单和榜单平台").padding(.trailing, 4)
+      }.padding(3).miyuvoGlass(18).padding(.trailing, 4)
     } else {
       Button {
         lib.chooseFiles()
@@ -760,7 +777,7 @@ private struct ToolbarSearch: View {
         } label: {
           Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
         }
-        .buttonStyle(.plain).accessibilityLabel("清除搜索")
+        .buttonStyle(.plain).controlHint("清除搜索")
       }
       Divider().frame(height: 14)
       Menu {

@@ -118,7 +118,7 @@ struct ExploreView: View {
                         player.play(lib.data.recent, at: i)
                       } label: {
                         CaptionedCover(art: song.art, title: song.name, subtitle: song.artist)
-                      }.buttonStyle(ArtworkButton())
+                      }.buttonStyle(ArtworkButton()).help("播放 " + song.name + " · " + song.artist)
                     }
                   }
                 }
@@ -131,7 +131,7 @@ struct ExploreView: View {
                       lib.go(.mix(mix))
                     } label: {
                       CaptionedCover(art: mix.id, title: mix.name, subtitle: mix.label)
-                    }.buttonStyle(ArtworkButton())
+                    }.buttonStyle(ArtworkButton()).help("查看 " + mix.name + " · " + mix.label)
                   }
                 }
               }
@@ -230,7 +230,8 @@ struct ExploreView: View {
           CaptionedCover(
             art: item.art, title: item.title, subtitle: item.subtitle,
             plays: item.chart || item.plays == 0 ? nil : item.audience, playlist: !item.chart)
-        }.buttonStyle(ArtworkButton()).help(item.title)
+        }.buttonStyle(ArtworkButton()).help(
+          "查看 " + item.title + (item.subtitle.isEmpty ? "" : " · " + item.subtitle))
       }
     }
   }
@@ -300,7 +301,7 @@ struct CaptionedCover: View {
         playlist ? 2 : 1, reservesSpace: playlist
       ).fixedSize(horizontal: false, vertical: true)
       Text(subtitle).font(.system(size: 12)).lineLimit(1).foregroundStyle(.secondary)
-    }.frame(maxWidth: .infinity, alignment: .leading).help(title + " · " + subtitle).contentShape(
+    }.frame(maxWidth: .infinity, alignment: .leading).contentShape(
       Rectangle()
     ).onHover {
       hover = $0
@@ -350,12 +351,16 @@ struct ChartPreview: View {
       Button {
         if let songs, !songs.isEmpty { player.play(songs) } else { lib.go(.shelf(shelf)) }
       } label: {
-        Image(systemName: "play.fill").font(.system(size: 12, weight: .semibold)).foregroundStyle(
+        Image(systemName: songs?.isEmpty == false ? "play.fill" : "chevron.right").font(
+          .system(size: 12, weight: .semibold)
+        ).foregroundStyle(
           .white
         )
         .frame(width: 30, height: 30).background(.white.opacity(0.22), in: Circle())
         .overlay(Circle().strokeBorder(.white.opacity(0.32)))
-      }.buttonStyle(ArtworkButton()).accessibilityLabel("播放" + shelf.title).padding(14)
+      }.buttonStyle(ArtworkButton()).controlHint(
+        (songs?.isEmpty == false ? "播放 " : "查看 ") + shelf.title
+      ).padding(14)
     }
   }
 }

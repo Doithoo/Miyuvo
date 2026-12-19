@@ -75,6 +75,7 @@ struct Preferences: View {
             .help("重新打开时保持暂停，点击播放后从上次的位置继续。直播电台从当前直播收听。")
         }
         Section("LX Music") {
+          LinkImportButton()
           Picker("自定义音源", selection: $library.activeID) {
             Text("停用").tag("")
             ForEach(library.scripts) { Text($0.name).tag($0.id) }

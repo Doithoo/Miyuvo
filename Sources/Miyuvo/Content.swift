@@ -199,7 +199,7 @@ struct Content: View {
           Text(song.live ? "直播" : clock(song.duration)).monospacedDigit().foregroundStyle(
             .secondary)
         }.contentShape(Rectangle())
-      }.buttonStyle(.plain)
+      }.buttonStyle(.plain).help((checked ? "取消选择 " : "选择 ") + song.name)
       if movable {
         Image(systemName: "line.3.horizontal").frame(width: 28, height: 38).foregroundStyle(
           .secondary
@@ -266,7 +266,7 @@ struct Content: View {
                   lib.saveShelf(item, songs: fetched)
                 } label: {
                   Label(saved ? "查看收藏" : "收藏歌单", systemImage: saved ? "checkmark" : "plus")
-                }.controlSize(.large).help("保存当前返回的曲目到我的歌单")
+                }.controlSize(.large).help(saved ? "查看已收藏的歌单" : "将当前歌单保存到我的歌单")
                 Menu {
                   Button("加入队尾") { player.append(tracks) }
                   Button("刷新曲目") {
@@ -275,7 +275,7 @@ struct Content: View {
                   }
                 } label: {
                   Image(systemName: "ellipsis")
-                }.fixedSize().help("更多操作")
+                }.fixedSize().controlHint("歌单操作")
               }
             }
           }
@@ -367,7 +367,7 @@ struct Content: View {
           filter = ""
         } label: {
           Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).controlHint("清除歌单筛选")
       }
     }.padding(.horizontal, 10).frame(width: 170, height: 29).background(
       .primary.opacity(0.06), in: Capsule())
@@ -404,7 +404,7 @@ private struct QueuePlayButton: View {
       player.toggle()
     } label: {
       Label(
-        player.playing ? "暂停" : player.progress.elapsed > 0 ? "继续播放" : "播放",
+        player.playing ? player.playAction : player.progress.elapsed > 0 ? "继续播放" : "播放",
         systemImage: player.playing ? "pause.fill" : "play.fill"
       ).padding(.horizontal, 8)
     }.buttonStyle(.borderedProminent).controlSize(.large)
@@ -454,6 +454,7 @@ struct SongRow: View {
   let cached: Bool
   let action: () -> Void
   @State private var hover = false
+  var rowAction: String { active && lib.page == .queue ? player.playAction : "播放" }
   var active: Bool { lib.page == .queue ? player.index == position : player.current?.id == song.id }
   var body: some View {
     HStack(spacing: 12) {
@@ -471,7 +472,7 @@ struct SongRow: View {
               Text(String(format: "%02d", position + 1)).monospacedDigit().foregroundStyle(
                 .secondary)
             }
-          }.font(.system(size: 12)).frame(width: 24)
+          }.font(.system(size: 12)).frame(width: 24).help(rowAction + " " + song.name)
           Cover(song.art, 6).frame(width: 42, height: 42)
           VStack(alignment: .leading, spacing: 3) {
             Text(song.name).font(.system(size: 14, weight: .medium)).foregroundStyle(
@@ -491,8 +492,10 @@ struct SongRow: View {
           Text(song.album).foregroundStyle(.secondary).frame(width: 146, alignment: .leading)
         }.contentShape(Rectangle())
       }.buttonStyle(.plain)
-      Glyph(lib.liked(song) ? "heart.fill" : "heart", "喜欢或取消喜欢", 14) { lib.like(song) }
-        .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color.secondary)
+      Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 14) {
+        lib.like(song)
+      }
+      .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color.secondary)
       Text(song.live ? "直播" : clock(song.duration)).monospacedDigit().font(.system(size: 12))
         .foregroundStyle(.secondary).frame(width: 45)
       Menu {
@@ -501,13 +504,13 @@ struct SongRow: View {
         Image(systemName: "ellipsis").frame(width: 24, height: 26).contentShape(Rectangle())
       }
       .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-      .tint(hover ? Color.primary : Color.secondary).help("更多操作")
+      .tint(hover ? Color.primary : Color.secondary).controlHint("歌曲操作")
     }.lineLimit(1).padding(.horizontal, 7).frame(height: 56)
       .background(.primary.opacity(hover ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 7))
       .onHover { hover = $0 }.contextMenu { actions }
   }
   @ViewBuilder var actions: some View {
-    Button(active && lib.page == .queue && player.playing ? "暂停" : "播放", action: action)
+    Button(rowAction, action: action)
     if lib.page == .queue {
       if !active && !player.priority.contains(position) {
         Button("优先播放") { player.prioritize(position) }

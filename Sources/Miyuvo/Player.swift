@@ -4,6 +4,7 @@ import SwiftUI
 
 enum LoopMode: Int {
   case off, all, one
+  var hint: String { label + " · 切换到" + next.label }
   var next: Self { Self(rawValue: (rawValue + 1) % 3) ?? .off }
   var label: String { ["顺序播放", "列表循环", "单曲循环"][rawValue] }
 }
@@ -698,6 +699,17 @@ struct Line: Identifiable, Equatable {
     failure = text
     library.notice = text
     syncSystem()
+  }
+  var playAction: String {
+    if !playing { return "播放" }
+    if waiting { return "取消加载" }
+    return current?.live == true ? "停止直播" : "暂停"
+  }
+  var shuffleAction: String { shuffle ? "关闭随机播放" : "开启随机播放" }
+  var sleepHint: String {
+    if stopAfterTrack { return "定时停止 · 播完这首停止" }
+    guard let sleepEnd else { return "定时停止播放" }
+    return "定时停止 · " + sleepEnd.formatted(date: .omitted, time: .shortened)
   }
   func toggle() {
     if let local {

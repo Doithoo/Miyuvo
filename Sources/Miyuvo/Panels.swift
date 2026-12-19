@@ -15,9 +15,10 @@ struct BottomBar: View {
 
   private var transport: some View {
     HStack(spacing: 3) {
-      Glyph("shuffle", "随机播放", 13) { player.shuffle.toggle() }
+      Glyph("shuffle", player.shuffleAction, 13) { player.shuffle.toggle() }
         .foregroundStyle(player.shuffle ? Color.miyuvo : Color(nsColor: .secondaryLabelColor))
-      Glyph("backward.fill", "上一首", 15) { player.previous() }.disabled(player.queue.isEmpty)
+      Glyph("backward.fill", "上一首", 15, shortcut: "⌘←") { player.previous() }.disabled(
+        player.queue.isEmpty)
       Button {
         player.toggle()
       } label: {
@@ -31,9 +32,10 @@ struct BottomBar: View {
           }
         }.frame(width: 32, height: 36).contentShape(Rectangle())
       }.buttonStyle(ArtworkButton()).disabled(player.current == nil)
-        .accessibilityLabel(player.playing ? "暂停" : "播放").help("播放 / 暂停  空格")
-      Glyph("forward.fill", "下一首", 15) { player.next() }.disabled(player.queue.isEmpty)
-      Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.label, 13) {
+        .controlHint(player.playAction, shortcut: "空格")
+      Glyph("forward.fill", "下一首", 15, shortcut: "⌘→") { player.next() }.disabled(
+        player.queue.isEmpty)
+      Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.hint, 13) {
         player.loop = player.loop.next
       }
       .foregroundStyle(player.loop == .off ? Color(nsColor: .secondaryLabelColor) : .miyuvo)
@@ -48,7 +50,7 @@ struct BottomBar: View {
         } label: {
           Cover(song.art, 6).frame(width: 36, height: 36)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.06)))
-        }.buttonStyle(ArtworkButton()).accessibilityLabel("正在播放与歌词")
+        }.buttonStyle(ArtworkButton()).controlHint("展开正在播放与歌词")
         VStack(spacing: 1) {
           Button {
             lib.listening = true
@@ -59,7 +61,8 @@ struct BottomBar: View {
               Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
             }.lineLimit(1).frame(maxWidth: .infinity).contentShape(Rectangle())
           }.buttonStyle(.plain).help(
-            [song.name, song.artist, player.route].filter { !$0.isEmpty }.joined(separator: " · "))
+            ["展开正在播放与歌词", song.name, song.artist, player.route].filter { !$0.isEmpty }.joined(
+              separator: " · "))
           if song.live {
             Label("直播", systemImage: "waveform").font(.system(size: 10, weight: .medium))
               .foregroundStyle(.secondary).frame(height: 16)
@@ -67,8 +70,10 @@ struct BottomBar: View {
             TimelineBar(compact: true)
           }
         }
-        Glyph(lib.liked(song) ? "heart.fill" : "heart", "喜欢或取消喜欢", 14) { lib.like(song) }
-          .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color(nsColor: .secondaryLabelColor))
+        Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 14) {
+          lib.like(song)
+        }
+        .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color(nsColor: .secondaryLabelColor))
       }
     } else {
       Image(systemName: "waveform").font(.system(size: 22, weight: .semibold)).foregroundStyle(
@@ -113,29 +118,33 @@ struct PlaybackTools: View {
             player.sleepEnd == nil && !player.stopAfterTrack
               ? Color(nsColor: .secondaryLabelColor) : Color.miyuvo)
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 26)
-        .help(player.stopAfterTrack ? "播完这首停止" : "定时停止播放").accessibilityLabel("定时停止播放")
+        .controlHint(player.sleepHint)
       if immersive {
         let desktop = player.panels.lyricsVisible
         Glyph(
-          desktop ? "captions.bubble.fill" : "captions.bubble", desktop ? "隐藏桌面歌词" : "显示桌面歌词", 16
+          desktop ? "captions.bubble.fill" : "captions.bubble", desktop ? "隐藏桌面歌词" : "显示桌面歌词", 16,
+          shortcut: "⇧⌘L"
         ) { player.panels.toggleLyrics(player) }
         .foregroundStyle(desktop ? Color.miyuvo : Color.primary)
       } else {
-        Glyph("quote.bubble", "歌词", 16) { lib.listening = true }.disabled(player.current == nil)
+        Glyph("quote.bubble", "展开正在播放与歌词", 16) { lib.listening = true }.disabled(
+          player.current == nil)
       }
-      Glyph("list.bullet", "播放队列", 17) { lib.go(.queue) }
+      Glyph("list.bullet", "查看播放队列", 17, shortcut: "⌘4") { lib.go(.queue) }
         .foregroundStyle(lib.page == .queue ? Color.miyuvo : Color(nsColor: .labelColor))
       Divider().frame(height: 16).padding(.horizontal, 2)
-      Glyph(volumeIcon, "音量", 16) { showVolume.toggle() }
-        .popover(isPresented: $showVolume, arrowEdge: immersive ? .bottom : .top) {
-          HStack(spacing: 9) {
-            Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
-            Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
-            Text("\(Int((player.volume*100).rounded()))%").monospacedDigit().font(.caption).frame(
-              width: 35)
-          }.padding(12)
-        }
-        .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { mute() } }
+      Glyph(volumeIcon, "调节音量（\(Int((player.volume * 100).rounded()))%）", 16) {
+        showVolume.toggle()
+      }
+      .popover(isPresented: $showVolume, arrowEdge: immersive ? .bottom : .top) {
+        HStack(spacing: 9) {
+          Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
+          Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
+          Text("\(Int((player.volume*100).rounded()))%").monospacedDigit().font(.caption).frame(
+            width: 35)
+        }.padding(12)
+      }
+      .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { mute() } }
     }
   }
   private var volumeIcon: String {
@@ -155,6 +164,7 @@ struct PlaybackTools: View {
 
 struct PlayButton: View {
   var diameter: CGFloat = 38
+  var shortcut: String?
   @Environment(Player.self) var player
   var body: some View {
     Button {
@@ -162,15 +172,17 @@ struct PlayButton: View {
     } label: {
       Circle().fill(.primary).frame(width: diameter, height: diameter)
         .overlay {
-          Image(systemName: player.playing ? "pause.fill" : "play.fill")
-            .font(.system(size: diameter * 0.42, weight: .bold)).foregroundStyle(
-              Color(nsColor: .textBackgroundColor)
-            )
-            .offset(x: player.playing ? 0 : 1)
+          Image(
+            systemName: player.waiting ? "stop.fill" : player.playing ? "pause.fill" : "play.fill"
+          )
+          .font(.system(size: diameter * 0.42, weight: .bold)).foregroundStyle(
+            Color(nsColor: .textBackgroundColor)
+          )
+          .offset(x: player.playing ? 0 : 1)
         }
         .overlay { if player.waiting { ProgressView().controlSize(.small).offset(x: 30, y: -15) } }
     }.buttonStyle(ArtworkButton()).disabled(player.current == nil)
-      .accessibilityLabel(player.playing ? "暂停" : "播放").help("播放 / 暂停  空格")
+      .controlHint(player.playAction, shortcut: shortcut)
   }
 }
 
@@ -223,6 +235,7 @@ struct SourcePanel: View {
       HStack {
         Button("导入 LX 歌单") { lib.importLX() }
         Button("读取 LX 音源") { lib.importSources() }
+        LinkImportButton()
         Button("选择脚本…") {
           let panel = NSOpenPanel()
           panel.allowedContentTypes = [.javaScript, .json]
@@ -233,7 +246,7 @@ struct SourcePanel: View {
       Toggle("优先使用 LX 本机音频和同步歌词", isOn: $lib.useLXCache)
       Text("只读匹配已有缓存。未命中时尝试 LX 保存的酷我、网易云地址或所选音源。").font(.caption).foregroundStyle(.secondary)
       Text("只启用你信任且有权使用的音源。播放时，脚本可通过网络向第三方发送曲目信息。支持部分 LX 接口。").foregroundStyle(.secondary)
-      Picker("自定义源", selection: $lib.activeID) {
+      Picker("自定义音源", selection: $lib.activeID) {
         Text("停用").tag("")
         ForEach(lib.scripts) { s in Text(s.name).tag(s.id) }
       }

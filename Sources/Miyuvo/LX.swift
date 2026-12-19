@@ -56,6 +56,10 @@ enum LX {
         )
       ]
     }
+    return try sourceList(data)
+  }
+
+  static func sourceList(_ data: Data) throws -> [Script] {
     struct File: Decodable { var userApis: [Script] }
     return try JSONDecoder().decode(File.self, from: data).userApis
   }

@@ -100,8 +100,11 @@ struct CompactPlayer: View {
       }
       if let song, !song.live { TimelineBar(compact: true) }
       HStack(spacing: 12) {
-        Glyph("captions.bubble", "桌面歌词", 15) { player.panels.toggleLyrics(player) }
-          .foregroundStyle(player.panels.lyricsVisible ? Color.miyuvo : Color.secondary)
+        Glyph(
+          player.panels.lyricsVisible ? "captions.bubble.fill" : "captions.bubble",
+          player.panels.lyricsVisible ? "隐藏桌面歌词" : "显示桌面歌词", 15
+        ) { player.panels.toggleLyrics(player) }
+        .foregroundStyle(player.panels.lyricsVisible ? Color.miyuvo : Color.secondary)
         Spacer(minLength: 0)
         Group {
           Glyph("backward.fill", "上一首") { player.previous() }
@@ -110,7 +113,10 @@ struct CompactPlayer: View {
         }.disabled(song == nil)
         Spacer(minLength: 0)
         if let song {
-          Glyph(player.library.liked(song) ? "heart.fill" : "heart", "喜欢或取消喜欢") {
+          Glyph(
+            player.library.liked(song) ? "heart.fill" : "heart",
+            player.library.liked(song) ? "取消喜欢" : "喜欢"
+          ) {
             player.library.like(song)
           }
           .foregroundStyle(player.library.liked(song) ? Color.miyuvo : Color.secondary)
@@ -125,7 +131,7 @@ struct CompactPlayer: View {
             player.panels.toggleMini(player)
           }
           Spacer()
-          SettingsLink { Image(systemName: "gearshape") }.help("设置")
+          SettingsLink { Image(systemName: "gearshape") }.controlHint("设置")
           Button("退出") { NSApp.terminate(nil) }
         }.buttonStyle(.plain)
       }

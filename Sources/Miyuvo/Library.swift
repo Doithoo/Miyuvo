@@ -328,18 +328,19 @@ struct CollectionData: Codable {
   }
   func changeScripts(_ new: [Script]) throws {
     try JSONEncoder().encode(new).write(to: scriptsFile, options: .atomic)
+    let previous = active
     scripts = new
-    if active == nil { activeID = "" }
+    if active?.script != previous?.script || active == nil { activeID = "" }
+  }
+  func mergeSources(_ incoming: [Script]) throws {
+    let ids = Set(incoming.map(\.id))
+    guard !ids.isEmpty, ids.count == incoming.count else { throw Problem("音源列表为空或标识重复。") }
+    try changeScripts(scripts.filter { !ids.contains($0.id) } + incoming)
   }
   func importSources(from url: URL? = nil) {
     do {
       let incoming = try url.map { try LX.sources(at: $0) } ?? LX.sources()
-      let ids = Set(incoming.map(\.id))
-      if let active, incoming.contains(where: { $0.id == active.id && $0.script != active.script })
-      {
-        activeID = ""
-      }
-      try changeScripts(scripts.filter { !ids.contains($0.id) } + incoming)
+      try mergeSources(incoming)
     } catch { notice = "无法导入音源。" + error.localizedDescription }
   }
 }

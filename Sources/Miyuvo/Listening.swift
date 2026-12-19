@@ -68,9 +68,10 @@ private struct DesktopLyrics: View {
       .background(.black.opacity(hover ? 0.8 : 0.59), in: RoundedRectangle(cornerRadius: 22))
       .overlay(alignment: .topTrailing) {
         if hover {
-          Glyph("xmark", "关闭桌面歌词", 12) { player.panels.toggleLyrics(player) }.foregroundStyle(
-            .white
-          ).padding(7)
+          Glyph("xmark", "关闭桌面歌词", 12, shortcut: "⇧⌘L") { player.panels.toggleLyrics(player) }
+            .foregroundStyle(
+              .white
+            ).padding(7)
         }
       }.onHover { hover = $0 }
   }
@@ -175,12 +176,13 @@ struct ListeningView: View {
         TimelineBar()
       }
       HStack(spacing: max(8, min(34, (layout.controls - 192) / 4))) {
-        Glyph("shuffle", "随机播放", 16) { player.shuffle.toggle() }
+        Glyph("shuffle", player.shuffleAction, 16) { player.shuffle.toggle() }
           .foregroundStyle(player.shuffle ? Color.miyuvo : Color.secondary)
-        Glyph("backward.fill", "上一首", compact ? 19 : 21) { player.previous() }
-        PlayButton(diameter: compact ? 46 : 54).keyboardShortcut(.space, modifiers: [])
-        Glyph("forward.fill", "下一首", compact ? 19 : 21) { player.next() }
-        Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.label, 16) {
+        Glyph("backward.fill", "上一首", compact ? 19 : 21, shortcut: "⌘←") { player.previous() }
+        PlayButton(diameter: compact ? 46 : 54, shortcut: "空格").keyboardShortcut(
+          .space, modifiers: [])
+        Glyph("forward.fill", "下一首", compact ? 19 : 21, shortcut: "⌘→") { player.next() }
+        Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.hint, 16) {
           player.loop = player.loop.next
         }
         .foregroundStyle(player.loop == .off ? Color.secondary : Color.miyuvo)
@@ -190,8 +192,10 @@ struct ListeningView: View {
     }.frame(width: layout.controls)
   }
   private func favorite(_ song: Song) -> some View {
-    Glyph(lib.liked(song) ? "heart.fill" : "heart", "喜欢或取消喜欢", 17) { lib.like(song) }
-      .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color.secondary)
+    Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 17) {
+      lib.like(song)
+    }
+    .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color.secondary)
   }
   private static func tint(_ image: NSImage?) -> Color {
     guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),

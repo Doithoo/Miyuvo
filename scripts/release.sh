@@ -14,11 +14,12 @@ out="dist/$version"
 mkdir -p "$out"
 stage="$(mktemp -d "$PWD/.build/package.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
+./scripts/dmg.sh "$stage/Miyuvo-$version-$arch.dmg"
 ditto -c -k --norsrc --keepParent dist/Miyuvo.app "$stage/Miyuvo-$version-$arch.zip"
 zip -q "$stage/Miyuvo-$version-source.zip" .gitignore Info.plist Package.swift LICENSE README.md \
   Resources/*.jpg Resources/*.png Resources/release.pub Sources/*/*.swift Tests/*/*.swift \
   scripts/*.sh scripts/*.swift scripts/*.py scripts/Source.plist
 swift scripts/sign-release.swift "$arch" "$version" "$build" "$stage"
-(cd "$stage" && shasum -a 256 *.zip *.json > SHA256SUMS)
+(cd "$stage" && shasum -a 256 *.dmg *.zip *.json > SHA256SUMS)
 cp "$stage"/* "$out/"
 (cd "$out" && shasum -a 256 -c SHA256SUMS)
