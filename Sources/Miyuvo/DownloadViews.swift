@@ -161,29 +161,30 @@ struct TrackDownloadButton: View {
 struct DownloadActions: View {
   let store: Downloads
   let song: Song
+  let group: String?
   @Environment(Library.self) private var lib
   var body: some View {
-    if song.supportsDownload {
-      if store.jobs.contains(where: { $0.id == song.id }) {
-        Button("查看下载任务") { lib.go(.downloads) }
-        Button("取消下载任务") { store.cancel(song.id) }
-      } else if let item = store.record(song.id), item.available {
-        if ["mp3", "m4a"].contains(item.file.pathExtension.lowercased()) {
+    if store.jobs.contains(where: { $0.id == song.id }) {
+      Button("查看下载任务") { lib.go(.downloads) }
+      Button("取消下载任务") { store.cancel(song.id) }
+    } else if let item = store.record(song.id), item.available {
+      Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
+      if ["mp3", "m4a"].contains(item.file.pathExtension.lowercased()) {
+        Menu("管理下载") {
           Button("另存带歌曲标签的副本…") { TaggedAudio.save(item, library: lib) }
+          Divider()
+          Button("移除下载…") { store.removing = item }
         }
-        Button("在 Finder 中显示下载") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
-        Button("移除下载…") { store.removing = item }
       } else {
-        Button(store.record(song.id) == nil ? "下载到本机…" : "重新下载…") {
-          var group: String?
-          if case .list(let id) = lib.page { group = lib.data.lists.first { $0.id == id }?.name }
-          if case .shelf(let item) = lib.page { group = item.title }
-          store.ask([song], group: group)
-        }
-        if let item = store.record(song.id) {
-          Button("重新定位文件…") { store.locate(item) }
-          Button("移除失效记录") { try? store.remove(item, trash: false) }
-        }
+        Button("移除下载…") { store.removing = item }
+      }
+    } else {
+      Button(store.record(song.id) == nil ? "下载到本机…" : "重新下载…") {
+        store.ask([song], group: group)
+      }
+      if let item = store.record(song.id) {
+        Button("重新定位文件…") { store.locate(item) }
+        Button("移除失效记录") { try? store.remove(item, trash: false) }
       }
     }
   }

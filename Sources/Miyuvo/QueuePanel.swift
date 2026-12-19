@@ -16,7 +16,9 @@ struct QueuePanel: View {
             lib.queuePanel = false
             lib.go(.queue)
           }
+          Divider()
           Button("存为歌单…") { lib.beginPlaylist(player.queue) }.disabled(player.queue.isEmpty)
+          Divider()
           Button("仅保留当前歌曲") { player.onlyCurrent() }.disabled(player.queue.count < 2)
           Button("恢复上一个队列") { player.restorePrevious() }.disabled(player.previousQueue == nil)
         } label: {
@@ -40,7 +42,13 @@ struct QueuePanel: View {
           if history {
             ForEach(lib.data.recent) { song in
               item(song).onTapGesture(count: 2) { player.play([song]) }
-                .contextMenu { Button("下一首播放") { player.enqueue(song) } }
+                .contextMenu {
+                  Button("播放") { player.play([song]) }
+                  Button("下一首播放") { player.enqueue(song) }
+                  Button("加入队尾") { player.append([song]) }
+                  Divider()
+                  Button(lib.liked(song) ? "取消喜欢" : "喜欢") { lib.like(song) }
+                }
             }
           } else {
             let slots = player.nextPositions
@@ -50,10 +58,29 @@ struct QueuePanel: View {
             }
             ForEach(slots, id: \.self) { i in
               if player.queue.indices.contains(i) {
-                item(player.queue[i]).onTapGesture(count: 2) { player.select(i) }
+                let song = player.queue[i]
+                item(song).onTapGesture(count: 2) { player.select(i) }
                   .contextMenu {
-                    Button("优先播放") { player.prioritize(i) }
-                    Button("从队列移除") { player.remove(at: i) }
+                    Button("播放") {
+                      if player.queue.indices.contains(i), player.queue[i].id == song.id {
+                        player.select(i)
+                      }
+                    }
+                    if !player.priority.contains(i) {
+                      Button("优先播放") {
+                        if player.queue.indices.contains(i), player.queue[i].id == song.id {
+                          player.prioritize(i)
+                        }
+                      }
+                    }
+                    Divider()
+                    Button(lib.liked(song) ? "取消喜欢" : "喜欢") { lib.like(song) }
+                    Divider()
+                    Button("从队列移除") {
+                      if player.queue.indices.contains(i), player.queue[i].id == song.id {
+                        player.remove(at: i)
+                      }
+                    }
                   }.draggable(token + String(i))
                   .background(
                     target == i ? Color.accentColor.opacity(0.12) : Color.clear,

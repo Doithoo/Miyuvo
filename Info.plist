@@ -28,8 +28,8 @@
     <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
     <key>CFBundleIconFile</key><string>Miyuvo</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>4.0.0</string>
-    <key>CFBundleVersion</key><string>64</string>
+    <key>CFBundleShortVersionString</key><string>4.0.1</string>
+    <key>CFBundleVersion</key><string>65</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
     <key>NSAppTransportSecurity</key>

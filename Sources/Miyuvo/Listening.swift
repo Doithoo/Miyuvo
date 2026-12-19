@@ -378,6 +378,7 @@ private struct Lyrics: View {
             player.library.bookmark(song, time: max(0, line.time + player.delay), text: line.text)
           }
         }
+        Divider()
         Button("复制这句歌词") { copy(line.text) }
         Button("复制所选歌词") {
           copy(

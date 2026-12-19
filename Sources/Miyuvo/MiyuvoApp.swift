@@ -485,13 +485,19 @@ struct Sidebar: View {
         Button(list.pinned == true ? "取消置顶" : "置顶") {
           lib.editList(list.id) { $0.pinned = list.pinned != true }
         }
+        Button("重命名…") {
+          newName = list.name
+          renaming = list
+        }
+        if list.rule != nil { Button("编辑规则…") { lib.ruleDraft = list } }
         Button("移到文件夹…") {
           folder = list.folder ?? ""
           filing = list
         }
+        Divider()
         Button("选择封面…") { lib.changeArt(list.id) }
         if list.artwork != nil { Button("恢复自动封面") { lib.editList(list.id) { $0.artwork = nil } } }
-        if list.following != nil { Button("取消关注") { lib.editList(list.id) { $0.following = nil } } }
+        Divider()
         Button("导出歌单…") {
           do {
             _ = try LibraryArchive(
@@ -500,12 +506,9 @@ struct Sidebar: View {
               list.name)
           } catch { lib.notice = error.localizedDescription }
         }
-        if list.rule != nil { Button("编辑规则…") { lib.ruleDraft = list } }
-        Button("重命名…") {
-          newName = list.name
-          renaming = list
-        }
-        Button("删除歌单", role: .destructive) { deleting = list }
+        Divider()
+        if list.following != nil { Button("取消关注") { lib.editList(list.id) { $0.following = nil } } }
+        Button("删除歌单…", role: .destructive) { deleting = list }
       }
 
   }

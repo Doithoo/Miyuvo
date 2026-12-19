@@ -1231,9 +1231,63 @@ struct SongRow: View {
   }
   private struct SongMenu: View {
     let row: SongRow
-    var body: some View { row.actions }
+    var body: some View {
+      if row.multi && row.lib.selectedSongs.count > 1 {
+        row.batchActions(row.lib.selectedSongs)
+      } else {
+        row.actions
+      }
+    }
   }
-  @ViewBuilder var actions: some View {
+
+  @ViewBuilder private func addToPlaylist(_ songs: [Song]) -> some View {
+    Menu("添加到歌单") {
+      Button("新建歌单…") { lib.beginPlaylist(songs) }
+      let lists = lib.data.lists.filter { $0.rule == nil }
+      if !lists.isEmpty {
+        Divider()
+        ForEach(lists) { list in
+          Button(list.name) {
+            lib.data.collect(songs, into: list.id)
+          }.disabled(songs.allSatisfy { lib.contains($0, in: list) })
+        }
+      }
+    }
+  }
+
+  @ViewBuilder private func batchActions(_ songs: [Song]) -> some View {
+    Button("播放所选的 " + String(songs.count) + " 首歌") {
+      if case .list(let id) = page {
+        player.play(songs, playlistID: id)
+      } else {
+        player.play(songs)
+      }
+    }
+    Button("下一首播放") { for song in songs { player.enqueue(song) } }
+    Button("加入队尾") { player.append(songs) }
+    Divider()
+    if songs.allSatisfy(lib.liked) {
+      Button("取消喜欢所选歌曲") {
+        let ids = Set(songs.map(\.id))
+        lib.data.likes.removeAll { ids.contains($0.id) }
+      }
+    } else {
+      Button("添加到「我喜欢」") { lib.data.collect(songs, into: nil) }
+    }
+    addToPlaylist(songs)
+    if songs.contains(where: { $0.supportsDownload }) {
+      Divider()
+      Button("下载所选歌曲…") { lib.downloads.ask(songs, group: downloadGroup) }
+    }
+  }
+
+  private var downloadGroup: String? {
+    if case .list(let id) = page { return lib.data.lists.first { $0.id == id }?.name }
+    if case .shelf(let item) = page { return item.title }
+    return nil
+  }
+
+  @ViewBuilder private var actions: some View {
     Button(rowAction, action: toggleOrPlay)
     if page == .queue {
       if !active && !player.priority.contains(position) {
@@ -1243,65 +1297,87 @@ struct SongRow: View {
       Button("下一首播放") { player.enqueue(song) }
     }
     Button("加入队尾") { player.append([song]) }
-    if !song.artist.isEmpty && !song.live {
-      Button("搜索艺人「" + song.artist + "」") {
-        let catalog = Provider.platform(of: song)
-        lib.go(.search(song.artist, catalog))
-      }
-    }
-    if !song.live {
-      Button("设置搜索别名…") {
-        lib.aliasName = lib.data.aliases?[song.id] ?? ""
-        lib.aliasSong = song
-      }
-      if !song.artist.isEmpty { Button("资料库中的艺人") { lib.go(.works(song.artist, "")) } }
-      if !song.album.isEmpty { Button("资料库中的专辑") { lib.go(.works(song.albumOwner, song.album)) } }
-      let lists = lib.data.lists.filter { lib.contains(song, in: $0) }
-      if !lists.isEmpty {
-        Menu("已收录于") { ForEach(lists) { list in Button(list.name) { lib.go(.list(list.id)) } } }
-      }
-    }
-    Menu("添加到歌单") {
-      Button("新建歌单…") {
-        lib.beginPlaylist([song])
-      }
-      ForEach(lib.data.lists.filter { $0.rule == nil }) { list in
-        Button(list.name) { lib.add(song, to: list) }.disabled(
-          lib.contains(song, in: list))
-      }
-    }
-    Menu("连播时跳过") {
-      Button(player.blocks.songs[song.id] == nil ? "屏蔽这首歌" : "解除歌曲屏蔽") {
-        player.blocks.songs[song.id] =
-          player.blocks.songs[song.id] == nil ? song.name + " · " + song.artist : nil
-      }
-      if !song.artist.isEmpty {
-        Button(player.blocks.artists.contains(song.artist) ? "解除艺人屏蔽" : "屏蔽 " + song.artist) {
-          if !player.blocks.artists.insert(song.artist).inserted {
-            player.blocks.artists.remove(song.artist)
+
+    Divider()
+    Button(lib.liked(song) ? "取消喜欢" : "喜欢") { lib.like(song) }
+    addToPlaylist([song])
+
+    Divider()
+    let lists = lib.data.lists.filter { lib.contains(song, in: $0) }
+    let artist = !song.live && !song.artist.isEmpty
+    let album = !song.live && !song.album.isEmpty
+    if artist || album || !lists.isEmpty {
+      Menu("前往") {
+        if artist { Button("艺人") { lib.go(.works(song.artist, "")) } }
+        if album { Button("专辑") { lib.go(.works(song.albumOwner, song.album)) } }
+        if artist {
+          Button("搜索艺人") { lib.go(.search(song.artist, Provider.platform(of: song))) }
+        }
+        if !lists.isEmpty {
+          if artist || album { Divider() }
+          Section("所在歌单") {
+            ForEach(lists) { list in Button(list.name) { lib.go(.list(list.id)) } }
           }
         }
       }
     }
-    DownloadActions(store: lib.downloads, song: song)
-    if song.local, let url = song.url {
+    Menu("歌曲选项") {
+      if !song.live {
+        Button("设置搜索别名…") {
+          lib.aliasName = lib.data.aliases?[song.id] ?? ""
+          lib.aliasSong = song
+        }
+        Divider()
+      }
+      Section("连播时跳过") {
+        Button(player.blocks.songs[song.id] == nil ? "屏蔽这首歌" : "解除歌曲屏蔽") {
+          player.blocks.songs[song.id] =
+            player.blocks.songs[song.id] == nil ? song.name + " · " + song.artist : nil
+        }
+        if !song.artist.isEmpty {
+          Button(player.blocks.artists.contains(song.artist) ? "解除艺人屏蔽" : "屏蔽这位艺人") {
+            if !player.blocks.artists.insert(song.artist).inserted {
+              player.blocks.artists.remove(song.artist)
+            }
+          }
+        }
+      }
+    }
+
+    if song.supportsDownload {
+      Divider()
+      DownloadActions(store: lib.downloads, song: song, group: downloadGroup)
+    } else if song.local, let url = song.url {
+      Divider()
       if !FileManager.default.isReadableFile(atPath: url.path) {
         Button("重新定位文件…") { lib.relocate(song, player: player) }
       } else {
         Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
       }
     }
-    if page == .queue { Button("从队列移除") { player.remove(at: position) } }
-    if page == .recent { Button("从最近播放移除") { lib.data.recent.removeAll { $0.id == song.id } } }
-    if case .list(let id) = page,
+
+    if page == .queue {
+      Divider()
+      Button("从队列移除") {
+        if player.queue.indices.contains(position), player.queue[position].id == song.id {
+          player.remove(at: position)
+        }
+      }
+    } else if page == .recent {
+      Divider()
+      Button("从最近播放移除") { lib.data.recent.removeAll { $0.id == song.id } }
+    } else if case .list(let id) = page,
       lib.data.lists.contains(where: { $0.id == id && $0.rule == nil })
     {
+      Divider()
       Button("从歌单移除") {
         if let i = lib.data.lists.firstIndex(where: { $0.id == id }) {
           lib.data.lists[i].songs.removeAll { $0.id == song.id }
         }
       }
+    } else if page == .local {
+      Divider()
+      Button("从资料库移除") { lib.data.local.removeAll { $0.id == song.id } }
     }
-    if page == .local { Button("从资料库移除") { lib.data.local.removeAll { $0.id == song.id } } }
   }
 }
