@@ -18,6 +18,10 @@ struct Content: View {
         width: paneWidth - 2 * inset, album: showAlbum, plays: showPlays, cover: showCovers) : nil
   }
   let filterFocus: FocusState<Bool>.Binding
+  @State private var onlineScope = LocalScope.song
+  @State private var entity:SearchEntity?
+  @State private var entities = [SearchEntity]()
+  @AppStorage("preferredPlatform") private var preferredPlatform = ""
   @State private var localScope = LocalScope.all
   @State private var hits = SearchHits()
   @State private var retryMissing = false
@@ -107,6 +111,19 @@ struct Content: View {
     error = nil
     defer { if !Task.isCancelled { loading = false } }
     do {
+      if case .search(let term,let provider) = page, provider == .all || provider == .wy, onlineScope != .song {
+        if let entity {
+          let songs = try await entity.songs()
+          try Task.checkCancellation()
+          fetched = songs
+        } else {
+          let results = try await OnlineScope.search(LocalMatch.expanded(term),onlineScope)
+          try Task.checkCancellation()
+          entities = results.entities
+          fetched = results.songs
+        }
+        return
+      }
       switch page {
       case .shelf(let item):
         if retry == 0, let available = lib.discovery.fullCharts[item.id], !available.isEmpty {
@@ -142,10 +159,19 @@ struct Content: View {
         }
         hits.choices =
           UserDefaults.standard.dictionary(forKey: "sourceChoices") as? [String: String] ?? [:]
-        let preferred = Set(lib.data.likes.map(\.id) + lib.downloads.saved.map(\.id))
+        let preferred = Set(lib.data.likes.map(\.id) + lib.downloads.saved.map(\.id) + lib.data.local.map(\.id))
+        hits.history = Set(lib.data.recent.map(\.id))
+        hits.preferredPlatform = Provider(rawValue:preferredPlatform)
+        let searchTerm = LocalMatch.expanded(term)
+        if hits.raw.isEmpty {
+          let local = lib.data.local
+          let matches = await Task.detached { local.filter { LocalMatch.matches($0,term:term) } }.value
+          try Task.checkCancellation()
+          hits.raw = matches
+        }
         await withTaskGroup(of: (Provider, [Song]?).self) { group in
           for provider in Provider.online where hits.pending.contains(provider) {
-            group.addTask { (provider, try? await Catalog.search(term, in: provider)) }
+            group.addTask { (provider, try? await Catalog.search(searchTerm, in: provider)) }
           }
           for await (provider, results) in group {
             guard !Task.isCancelled else { return }
@@ -270,7 +296,12 @@ struct Content: View {
             TrackColumnHeader(columns: layout, order: restarting($order))
           }
         }
-        if grid && !tracks.isEmpty {
+        if !entities.isEmpty && entity == nil && !loading && error == nil {
+          EntityGrid(items:entities) { item in
+            if item.scope == .list { lib.go(.shelf(item.shelf)) }
+            else { entity = item; retry += 1 }
+          }
+        } else if grid && !tracks.isEmpty {
           Albums(songs: tracks, selection: $selectedAlbum)
         } else if !tracks.isEmpty {
           LazyVStack(spacing: 0) {
@@ -556,8 +587,8 @@ struct Content: View {
           Text("我的音乐").fontWeight(.semibold)
         }
         Spacer()
-        if selected == .all && !hits.pending.isEmpty { ProgressView().controlSize(.small) }
-        if selected == .all && !hits.failed.isEmpty {
+        if selected == .all && onlineScope == .song && !hits.pending.isEmpty { ProgressView().controlSize(.small) }
+        if selected == .all && onlineScope == .song && !hits.failed.isEmpty {
           Button {
             retryMissing = true
             retry += 1
@@ -569,6 +600,32 @@ struct Content: View {
         }
         Text("“\(term)”").foregroundStyle(.secondary).lineLimit(1)
       }.padding(.bottom, 14)
+      if selected == .all || selected == .wy {
+        HStack {
+          Picker("查找范围",selection:$onlineScope) {
+            ForEach(LocalScope.allCases.filter { $0 != .all },id:\.self) { Text($0.rawValue).tag($0) }
+          }.labelsHidden().pickerStyle(.segmented).fixedSize()
+          .onChange(of:onlineScope) {
+            entity = nil; entities = []; fetched = []; retryMissing = false
+            trackPage = 0; highlighted = nil; self.selected = []; retry += 1
+          }
+          Spacer()
+          if onlineScope != .song {
+            Text("网易云").font(.caption).foregroundStyle(.secondary)
+          } else if selected == .all {
+            Menu(preferredPlatform.isEmpty ? "自动择源" : "优先 " + preferredPlatform) {
+              Button("自动择源") { preferredPlatform = "" }
+              ForEach(Provider.online) { p in Button(p.rawValue) { preferredPlatform = p.rawValue } }
+            }.menuStyle(.borderlessButton).fixedSize().hoverHint("同一录音优先平台，单曲指定版本优先")
+              .onChange(of:preferredPlatform) { retry += 1 }
+          }
+        }.padding(.bottom,12)
+        if let entity {
+          Button { self.entity = nil; fetched = []; trackPage = 0; highlighted = nil; self.selected = [] } label:{
+            Label(entity.title + (entity.scope == .artist ? " · 热门作品" : " · 专辑曲目"),systemImage:"chevron.left")
+          }.buttonStyle(.plain).font(.headline).padding(.bottom,14).disabled(loading)
+        }
+      }
       if selected == .library {
         Picker("查找范围", selection: $localScope) {
           ForEach(LocalScope.allCases, id: \.self) { scope in Text(scope.rawValue).tag(scope) }

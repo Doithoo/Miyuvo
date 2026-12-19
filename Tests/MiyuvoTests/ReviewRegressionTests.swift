@@ -81,6 +81,30 @@ import XCTest
     XCTAssertFalse(lib.attempts.contains { $0.label.contains("wav") })
     XCTAssertEqual(lib.activeID, "a")
   }
+  func testScopedSearch() async throws {
+    let data = Data(#"{"result":{"artists":[{"id":75,"name":"Music"}]}}"#.utf8)
+    XCTAssertEqual(try OnlineScope.parse(data,.artist).entities.first?.title,"Music")
+    XCTAssertTrue(LocalMatch.matches("銀河之聲",term:"yhzs"))
+    XCTAssertEqual(LocalMatch.expanded("周董"),"周杰伦")
+    var cover = track("cover"), original = track("original")
+    original.name = "晴天"
+    cover.name = original.name; cover.album = "翻唱"
+    var hits = SearchHits()
+    hits.raw = [cover,original]; hits.rebuild(query:"晴天",preferred:[],preserve:false)
+    XCTAssertEqual(hits.songs.first?.id,original.id)
+  }
+  func testPublicScopeOnline() async throws {
+    guard ProcessInfo.processInfo.environment["MIYUVO_ONLINE_TEST"] == "1" else { throw XCTSkip("Online") }
+    for scope in [LocalScope.artist,.album,.list,.words] {
+      let result = try await OnlineScope.search(scope == .artist ? "周杰伦" : "晴天",scope)
+      print("SCOPE",scope,result.entities.count,result.songs.count)
+      XCTAssertFalse(result.entities.isEmpty && result.songs.isEmpty,scope.rawValue)
+      if scope != .list, let item = result.entities.first {
+        let songs = try await item.songs()
+        XCTAssertFalse(songs.isEmpty)
+      }
+    }
+  }
   func testQueueTargets() async {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

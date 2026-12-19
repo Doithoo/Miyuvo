@@ -12,7 +12,7 @@ enum LocalScope: String, CaseIterable {
   {
     var seen = Set<String>()
     if self == .list {
-      return collection.lists.filter { $0.name.localizedCaseInsensitiveContains(term) }
+      return collection.lists.filter { LocalMatch.matches($0.name,term:term) }
         .flatMap { collection.tracks(in: $0, downloads: downloads) }.filter {
           seen.insert($0.id).inserted
         }
@@ -21,13 +21,13 @@ enum LocalScope: String, CaseIterable {
     let input = collection.tracks(in: Playlist(name: "", rule: SmartRule()), downloads: downloads)
     var rows = [Song]()
     let favorites = Set(
-      (collection.moments ?? []).filter { $0.text?.localizedCaseInsensitiveContains(term) == true }
+      (collection.moments ?? []).filter { LocalMatch.matches($0.text ?? "",term:term) }
         .map { $0.song.id })
     for song in input + (collection.moments ?? []).map(\.song) where seen.insert(song.id).inserted {
       if Task.isCancelled { return [] }
       var copy = song
       if self == .all || self == .song, let alias = collection.aliases?[song.id],
-        alias.localizedCaseInsensitiveContains(term)
+        LocalMatch.matches(alias,term:term)
       {
         rows.append(song)
         continue
@@ -51,7 +51,7 @@ enum LocalScope: String, CaseIterable {
         let path = url.deletingPathExtension().appendingPathExtension("lrc")
         if let size = try? path.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 2_000_000,
           let text = try? String(contentsOf: path, encoding: .utf8),
-          text.localizedCaseInsensitiveContains(term)
+          text.split(whereSeparator: \.isNewline).contains(where:{ LocalMatch.matches(String($0),term:term) })
         {
           rows.append(song)
         }
