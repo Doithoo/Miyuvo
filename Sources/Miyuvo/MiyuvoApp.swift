@@ -52,7 +52,7 @@ import SwiftUI
         if env["MIYUVO_PAGE"]?.hasPrefix("set-") == true { lib.go(.local) }
         switch env["MIYUVO_PAGE"] {
         case "recent", "queue", "listening", "playlist", "tracks", "instrumental", "sources",
-          "timed":
+          "timed", "journal":
           if env["MIYUVO_FIXTURE"] == "1" {
             lib.data.recent = [
               ("雾里", "南屿", "白昼漫游", "mist", 216),
@@ -69,6 +69,18 @@ import SwiftUI
             lib.data.last = lib.data.recent[2]
           }
           lib.go(env["MIYUVO_PAGE"] == "queue" ? .queue : .recent)
+          if env["MIYUVO_PAGE"] == "journal" {
+            let now = Date()
+            let songs = lib.data.recent
+            lib.data.listens = [17, 15, 14, 10, 9, 6, 4, 3, 1, 0].flatMap { offset -> [Listen] in
+              guard let date = Calendar.current.date(byAdding: .day, value: -offset, to: now),
+                songs.count >= 6 else { return [] }
+              return [1, 3, 5, 0, 2, 5].enumerated().map { i, index in
+                Listen(date: date.addingTimeInterval(Double(i - 5) * 300), song: songs[index])
+              }
+            }
+            lib.go(.memories)
+          }
           if env["MIYUVO_PAGE"] == "instrumental" {
             lib.data.last?.name = "The Eternal Vow"
             lib.data.last?.artist = "National Cinema Symphony Orchestra"
@@ -100,9 +112,6 @@ import SwiftUI
         case "panel":
           lib.go(.recent)
           lib.queuePanel = true
-        case "journal":
-          lib.data.listens = Catalog.stations.prefix(4).map { Listen(song: $0) }
-          lib.go(.memories)
         case "likes": lib.go(.likes)
         case "downloads": lib.go(.downloads)
         case "local": lib.go(.local)
@@ -679,7 +688,7 @@ struct Shell: View {
       }
       Group {
         if lib.page == .memories {
-          MusicJournal()
+          MusicJournal(paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
         } else if AppNetwork.shared.offline && lib.page.requiresNetwork {
           ContentUnavailableView {
             Label("离线播放", systemImage: "wifi.slash")

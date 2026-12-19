@@ -39,6 +39,12 @@ struct ListeningMonth {
   }
   var leading: Int { (calendar.component(.weekday, from: month) - calendar.firstWeekday + 7) % 7 }
   var count: Int { calendar.range(of: .day, in: .month, for: month)?.count ?? 30 }
+  var uniqueSongs: Int { Set(events.map(\.song.id)).count }
+  var weekdays: [String] {
+    let symbols = calendar.veryShortStandaloneWeekdaySymbols
+    return (0..<7).map { symbols[(calendar.firstWeekday - 1 + $0) % 7] }
+  }
+  var weeks: Int { (leading + count + 6) / 7 }
   // In a tie, use the latest listen so the card and its export always agree.
   private func favorite(by key: KeyPath<Song, String>) -> Song? {
     var totals = [String: Int]()
@@ -53,125 +59,174 @@ struct ListeningMonth {
   var top: Song? { favorite(by: \.id) }
 }
 
-struct MonthlyCard: View {
-  let stats: ListeningMonth
-  var standalone = false
-  @Environment(\.colorScheme) private var scheme
-  @Environment(\.colorSchemeContrast) private var contrast
-
-  private func metric(_ title: String, _ count: Int, _ unit: String) -> some View {
-    VStack(alignment: .leading, spacing: 5) {
-      Text(title).font(Design.detail).foregroundStyle(.secondary)
-      HStack(alignment: .firstTextBaseline, spacing: 4) {
-        Text(String(count)).font(.system(size: 27, weight: .semibold)).monospacedDigit()
-        Text(unit).foregroundStyle(.secondary)
-      }
-    }.fixedSize().accessibilityElement(children: .combine)
-  }
-
-  @ViewBuilder private var highlights: some View {
-    if let song = stats.top {
-      let artist = stats.topArtist ?? ""
-      VStack(alignment: .leading, spacing: 10) {
-        HStack(spacing: 12) {
-          Text("常听艺人").font(Design.detail).foregroundStyle(.secondary).fixedSize()
-          Text(artist.isEmpty ? "未知艺人" : artist).font(Design.cardTitle)
-        }
-        HStack(spacing: 12) {
-          Text("常听歌曲").font(Design.detail).foregroundStyle(.secondary).fixedSize()
-          Text(song.name).font(Design.cardTitle).layoutPriority(1)
-          if song.artist != artist && !song.artist.isEmpty {
-            Text(song.artist).foregroundStyle(.secondary)
-          }
-        }
-      }.lineLimit(1)
-    } else {
-      Text("本月暂无播放记录").foregroundStyle(.secondary)
-    }
-  }
-
-  var body: some View {
-    let dark = scheme == .dark
-    let shape = RoundedRectangle(cornerRadius: 15, style: .continuous)
-    let tint = Color(nsColor: .systemBlue)
-    VStack(alignment: .leading, spacing: 18) {
-      if standalone {
-        HStack {
-          Text(stats.month.formatted(.dateTime.year().month(.wide)))
-          Spacer()
-          Label("Miyuvo", systemImage: "waveform")
-        }.font(Design.cardTitle).foregroundStyle(.secondary)
-      }
-      HStack(spacing: 24) {
-        HStack(spacing: 34) {
-          metric("听歌天数", stats.days.count, "天")
-          metric("播放次数", stats.events.count, "次")
-        }.fixedSize()
-        Divider().frame(height: 42)
-        highlights.layoutPriority(1)
-        Color.clear.frame(height: 1)
-          .overlay(alignment: .trailing) {
-            if !stats.events.isEmpty {
-              JournalStrings(color: tint.opacity(dark ? 0.48 : 0.34))
-                .frame(height: 90).padding(.trailing, -24)
-            }
-          }
-      }
-    }
-    .padding(.horizontal, 24).padding(.vertical, 20)
-    .background {
-      LinearGradient(
-        colors: [
-          .primary.opacity(dark ? 0.055 : 0.028),
-          tint.opacity(dark ? 0.072 : 0.04),
-          tint.opacity(dark ? 0.14 : 0.095),
-        ], startPoint: .leading, endPoint: .trailing
-      )
-      .background(Color(nsColor: .textBackgroundColor))
-    }
-    .clipShape(shape)
-    .overlay(shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.32 : 0.065)))
-  }
-
+enum MonthlyCard {
   @MainActor static func render(_ stats: ListeningMonth, scheme: ColorScheme) -> CGImage? {
-    let card = MonthlyCard(stats: stats, standalone: true).frame(width: 600)
-      .environment(\.colorScheme, scheme)
+    let card = VStack(alignment: .leading, spacing: 20) {
+      HStack {
+        Text(stats.month.formatted(.dateTime.year().month(.wide)))
+        Spacer()
+        Label("Miyuvo", systemImage: "waveform")
+      }.font(Design.cardTitle).foregroundStyle(.secondary)
+      MonthHighlights(stats: stats, width: 540).frame(height: 184)
+    }
+    .padding(30).frame(width: 600)
+    .background(Color(nsColor: .textBackgroundColor))
+    .environment(\.colorScheme, scheme)
     let renderer = ImageRenderer(content: card)
     renderer.scale = 2
     return renderer.cgImage
   }
 }
 
-// A still echo of the player's string visualization, with no audio tap or animation.
-private struct JournalStrings: View {
-  let color: Color
+private struct MonthHighlights: View {
+  let stats: ListeningMonth
+  let width: CGFloat
+  private var compact: Bool { width < 455 }
+  private var side: CGFloat { compact ? 104 : min(208, width * 0.32) }
+
+  private func metric(_ count: Int, _ title: String) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(String(count)).font(.system(size: compact ? 21 : 24, weight: .semibold))
+        .monospacedDigit()
+      Text(title).font(Design.detail).foregroundStyle(.secondary)
+    }.fixedSize().accessibilityElement(children: .combine)
+  }
+
+  private var metrics: some View {
+    HStack(spacing: compact ? 28 : 34) {
+      metric(stats.days.count, "听歌天数")
+      metric(stats.uniqueSongs, "歌曲数")
+      metric(stats.events.count, "播放次数")
+    }
+  }
+
+  private func title(_ song: Song) -> some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text("最常听的歌").font(Design.detail).foregroundStyle(.secondary).padding(.bottom, 2)
+      Text(song.name).font(.system(size: compact ? 20 : 26, weight: .bold))
+        .hoverHint(song.name)
+      let artist = song.artist.isEmpty ? "未知艺人" : song.artist
+      Text(artist).font(.system(size: 15)).foregroundStyle(.secondary).hoverHint(artist)
+      if let favorite = stats.topArtist, !favorite.isEmpty, favorite != song.artist {
+        Text("常听艺人 · \(favorite)").font(Design.detail).foregroundStyle(.secondary)
+          .hoverHint(favorite)
+      }
+    }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+  }
+
   var body: some View {
-    Canvas { context, size in
-      let span = min(440, size.width * 0.75)
-      guard span > 100 else { return }
-      func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
-        CGPoint(x: size.width - span * (1 - x), y: size.height * y)
+    if let song = stats.top {
+      VStack(alignment: .leading, spacing: 24) {
+        HStack(spacing: compact ? 16 : 28) {
+          Cover(song.art, compact ? 10 : 14, seed: song.coverSeed)
+            .frame(width: side, height: side)
+            .shadow(color: .black.opacity(0.13), radius: 9, y: 4)
+            .accessibilityHidden(true)
+          VStack(alignment: .leading, spacing: 22) {
+            title(song)
+            if !compact { metrics }
+          }
+        }
+        if compact { metrics }
       }
-      let ink = GraphicsContext.Shading.linearGradient(
-        Gradient(colors: [color.opacity(0), color, color.opacity(0.65)]),
-        startPoint: point(0, 0), endPoint: point(1, 0))
-      for i in 0...12 {
-        let f = CGFloat(i) / 12
-        var path = Path()
-        path.move(to: point(0, 0.55 + 0.16 * f))
-        path.addCurve(
-          to: point(0.48, 0.50 + 0.18 * f),
-          control1: point(0.18, 0.05 + 0.32 * f), control2: point(0.28, 0.97 - 0.83 * f))
-        path.addCurve(
-          to: point(1.03, 0.47 - 0.28 * f),
-          control1: point(0.68, 0.03 + 0.94 * f), control2: point(0.82, 0.02 + 0.68 * f))
-        context.stroke(path, with: ink, lineWidth: 0.8)
-      }
-    }.allowsHitTesting(false).accessibilityHidden(true)
+    } else {
+      ContentUnavailableView("这个月还没有播放记录", systemImage: "music.note")
+    }
+  }
+}
+
+private struct JournalDay: View {
+  let number: Int
+  let count: Int
+  let today: Bool
+  @Binding var selection: Int?
+  @State private var hover = false
+  @Environment(\.navigationBlue) private var blue
+  private var selected: Bool { selection == number }
+
+  var body: some View {
+    let label = "\(number) 日，播放 \(count) 次"
+    if count > 0 {
+      Button {
+        selection = selected ? nil : number
+      } label: {
+        Text(String(number)).fontWeight(.medium)
+          .foregroundStyle(selected ? Color.white : today ? blue : .primary)
+          .frame(width: 27, height: 27)
+          .background(
+            selected ? Color.accentColor : Color.primary.opacity(hover ? 0.07 : 0), in: Circle()
+          )
+          .overlay(alignment: .bottom) {
+            if !selected { Circle().fill(blue).frame(width: 4, height: 4).offset(y: 1) }
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .contentShape(Rectangle())
+      }.buttonStyle(.plain).onHover { hover = $0 }
+        .accessibilityLabel(label).accessibilityAddTraits(selected ? .isSelected : [])
+        .hoverHint(selected ? "查看整月" : "播放 \(count) 次")
+    } else {
+      Text(String(number)).foregroundStyle(today ? blue : Color.secondary)
+        .frame(maxWidth: .infinity, maxHeight: .infinity).accessibilityLabel(label)
+    }
+  }
+}
+
+private struct JournalCalendar: View {
+  let stats: ListeningMonth
+  @Binding var date: Date
+  @Binding var day: Int?
+
+  private func move(_ months: Int) {
+    date = stats.calendar.date(byAdding: .month, value: months, to: stats.month) ?? date
+    day = nil
+  }
+
+  var body: some View {
+    let now = Date()
+    let current = stats.calendar.isDate(stats.month, equalTo: now, toGranularity: .month)
+    let today = current ? stats.calendar.component(.day, from: now) : nil
+    VStack(spacing: 0) {
+      HStack(spacing: 2) {
+        Text(stats.month.formatted(.dateTime.year().month(.wide))).font(.headline)
+        Spacer()
+        Glyph("chevron.left", "上个月", 12) { move(-1) }
+        Button("本月") {
+          date = now
+          day = nil
+        }
+        .buttonStyle(.plain).font(Design.detail).disabled(current && day == nil)
+        Glyph("chevron.right", "下个月", 12) { move(1) }.disabled(current)
+      }.padding(.leading, 10).padding(.trailing, 4).padding(.bottom, 9)
+      let weekdays = stats.weekdays
+      HStack(spacing: 0) {
+        ForEach(0..<7, id: \.self) { i in
+          Text(weekdays[i]).font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+        }
+      }.padding(.bottom, 5)
+      let leading = stats.leading
+      let count = stats.count
+      VStack(spacing: 0) {
+        ForEach(0..<stats.weeks, id: \.self) { row in
+          HStack(spacing: 0) {
+            ForEach(0..<7, id: \.self) { column in
+              let n = row * 7 + column - leading + 1
+              if n > 0 && n <= count {
+                JournalDay(
+                  number: n, count: stats.days[n]?.count ?? 0, today: n == today, selection: $day)
+              } else {
+                Color.clear.frame(maxWidth: .infinity, maxHeight: .infinity)
+              }
+            }
+          }
+        }
+      }.frame(height: 180)
+    }.monospacedDigit()
   }
 }
 
 struct MusicJournal: View {
+  let paneWidth: CGFloat
   @Environment(\.colorScheme) private var scheme
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
@@ -181,7 +236,6 @@ struct MusicJournal: View {
   @State private var tab = 0
   @State private var clear = false
   @AppStorage("keepJournal") var keep = true
-  let calendar = Calendar.current
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
@@ -196,44 +250,50 @@ struct MusicJournal: View {
         }
         if tab == 0 {
           let stats = ListeningMonth(date: date, all: lib.data.listens ?? [])
-          HStack {
-            Glyph("chevron.left", "上个月", 12) { move(-1) }
-            Text(stats.month.formatted(.dateTime.year().month(.wide))).font(.headline)
-            Glyph("chevron.right", "下个月", 12) { move(1) }.disabled(
-              calendar.isDate(date, equalTo: Date(), toGranularity: .month))
+          let width = paneWidth - 60
+          let calendarWidth = min(302, max(245, width * 0.32))
+          let gap: CGFloat = width < 780 ? 18 : 36
+          HStack(spacing: gap) {
+            MonthHighlights(stats: stats, width: width - calendarWidth - 2 * gap - 1)
+              .frame(maxWidth: .infinity, alignment: .leading)
+            Divider().padding(.vertical, 8)
+            JournalCalendar(stats: stats, date: $date, day: $day)
+              .frame(width: calendarWidth)
+          }.padding(.vertical, 8)
+          Divider()
+          if !keep {
+            Label("已停止记录新的足迹", systemImage: "pause.circle").foregroundStyle(.secondary)
+          }
+          let entries = day.flatMap { stats.days[$0] } ?? stats.events
+          HStack(spacing: 8) {
+            Text("播放记录").font(Design.sectionTitle)
+            if let day {
+              Button {
+                self.day = nil
+              } label: {
+                HStack(spacing: 5) {
+                  Text("\(day) 日 · \(entries.count) 次")
+                  Image(systemName: "xmark.circle.fill")
+                }.foregroundStyle(.secondary)
+              }.buttonStyle(.plain).controlHint("查看整月")
+            }
             Spacer()
-            Button("保存回顾卡片…") { export(stats) }.buttonStyle(ListActionStyle()).disabled(
-              stats.events.isEmpty)
+            Button {
+              export(stats)
+            } label: {
+              Label("保存月度回顾", systemImage: "square.and.arrow.down")
+            }.buttonStyle(.plain).font(Design.detail).foregroundStyle(.secondary)
+              .disabled(stats.events.isEmpty).controlHint("保存回顾卡片…")
             Menu {
               Toggle("在本机记录音乐足迹", isOn: $keep)
+              Text("仅保留本机最近一万次播放记录，直播除外。")
+              Divider()
               Button("清空足迹…", role: .destructive) { clear = true }
             } label: {
-              Image(systemName: "ellipsis")
-            }.menuIndicator(.hidden).fixedSize()
+              Image(systemName: "ellipsis").frame(width: 26, height: 26)
+            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+              .controlHint("足迹选项")
           }
-          MonthlyCard(stats: stats)
-          LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 7), spacing: 5) {
-            ForEach(100..<107, id: \.self) { n in
-              let i = n - 100
-              Text(calendar.shortWeekdaySymbols[(calendar.firstWeekday - 1 + i) % 7]).font(.caption)
-                .foregroundStyle(.secondary)
-            }
-            ForEach(200..<(200 + stats.leading), id: \.self) { _ in Color.clear.frame(height: 30) }
-            ForEach(1...stats.count, id: \.self) { i in
-              let count = stats.days[i]?.count ?? 0
-              Button {
-                day = day == i ? nil : i
-              } label: {
-                Text(String(i)).monospacedDigit().frame(maxWidth: .infinity, minHeight: 30)
-                  .background(
-                    Color.accentColor.opacity(day == i ? 0.24 : count > 0 ? 0.1 : 0),
-                    in: RoundedRectangle(cornerRadius: 8))
-              }.buttonStyle(.plain).disabled(count == 0).hoverHint("播放 \(count) 次")
-            }
-          }
-          Text(keep ? "仅保留本机最近一万次播放记录，直播除外。" : "已停止记录新的足迹。").foregroundStyle(.secondary).font(
-            .callout)
-          let entries = day.flatMap { stats.days[$0] } ?? stats.events
           LazyVStack {
             ForEach(entries.reversed()) { event in
               HStack {
@@ -291,10 +351,6 @@ struct MusicJournal: View {
     } message: {
       Text("保留最近播放、播放次数和收藏的时刻。")
     }
-  }
-  func move(_ n: Int) {
-    date = calendar.date(byAdding: .month, value: n, to: date) ?? date
-    day = nil
   }
   @MainActor func export(_ stats: ListeningMonth) {
     let panel = NSSavePanel()

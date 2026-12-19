@@ -4,6 +4,38 @@ import XCTest
 @testable import Miyuvo
 
 final class LayoutTests: XCTestCase {
+  func testListeningCalendarRespectsFirstWeekdayAndMonthBoundaries() throws {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+    calendar.firstWeekday = 2
+    let start = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 3, day: 1)))
+    let next = try XCTUnwrap(calendar.date(byAdding: .month, value: 1, to: start))
+    let a = Catalog.stations[0]
+    let b = Catalog.stations[1]
+    let events = [
+      Listen(date: start.addingTimeInterval(-1), song: b),
+      Listen(date: start, song: a),
+      Listen(date: start.addingTimeInterval(60), song: a),
+      Listen(date: next.addingTimeInterval(-1), song: b),
+      Listen(date: next, song: b),
+    ]
+    let march = ListeningMonth(date: start, all: events, calendar: calendar)
+    XCTAssertEqual(march.weekdays.first, calendar.veryShortStandaloneWeekdaySymbols[1])
+    XCTAssertEqual(march.leading, 6)
+    XCTAssertEqual(march.weeks, 6)
+    XCTAssertEqual(march.count, 31)
+    XCTAssertEqual(march.events.count, 3)
+    XCTAssertEqual(march.days[1]?.count, 2)
+    XCTAssertEqual(march.days[31]?.count, 1)
+    XCTAssertEqual(march.uniqueSongs, 2)
+    XCTAssertEqual(march.top, a)
+    calendar.firstWeekday = 1
+    XCTAssertEqual(ListeningMonth(date: start, all: events, calendar: calendar).weeks, 5)
+    let february = ListeningMonth(date: start.addingTimeInterval(-1), all: [], calendar: calendar)
+    XCTAssertEqual(february.weeks, 4)
+    XCTAssertEqual(february.uniqueSongs, 0)
+  }
+
   @MainActor func testMonthlyCardAppearanceAndExport() throws {
     let date = Date(timeIntervalSince1970: 1_750_000_000)
     var a = Catalog.stations[0]
