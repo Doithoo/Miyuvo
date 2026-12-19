@@ -9,7 +9,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case .general:
       return (
         "通用", "gearshape",
-        "外观 主题 音乐 律动 光柱 琴弦 波形 动效 搜索范围 曲库 浏览平台 主页 歌单广场 排行榜 网易云 酷我 酷狗 QQ音乐 综合搜索 Audius 我的音乐 历史 菜单栏 聚焦 清空 关闭 主窗口 后台 退出"
+        "外观 主题 音乐 律动 光柱 琴弦 波形 动效 搜索范围 曲库 浏览平台 主页 歌单广场 排行榜 网易云 酷我 酷狗 QQ音乐 综合搜索 Audius 我的音乐 搜索历史 搜索记录 菜单栏 聚焦 清空 关闭 主窗口 后台 退出"
       )
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
     case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 时间 锁定 校准 菜单栏")
@@ -163,8 +163,9 @@ struct Preferences: View {
 
           Toggle("启动后聚焦搜索框", isOn: $searchOnLaunch)
           Toggle("提交搜索后清空输入框", isOn: $clearSearch)
-          Toggle("在本机保留最近 12 次搜索", isOn: $library.rememberSearch)
-          if !library.history.isEmpty { Button("清空历史") { library.history = [] } }
+          Toggle("在本机保留最近 \(Library.searchHistoryLimit) 条搜索历史", isOn: $library.rememberSearch)
+            .hoverHint("只保存已提交的搜索，关闭后清空历史。")
+          if !library.history.isEmpty { Button("清空搜索历史") { library.clearSearchHistory() } }
         }
         Section {
           LabeledContent(

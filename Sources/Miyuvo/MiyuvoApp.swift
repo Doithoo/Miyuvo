@@ -894,6 +894,16 @@ struct Shell: View {
       }
       if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil {
         switch ProcessInfo.processInfo.environment["MIYUVO_PAGE"] {
+        case "history":
+          lib.provider = .library
+          lib.rememberSearch = true
+          for term in ["月亮与潮汐", "夜空中最亮的星", "A Little Blue", "周杰伦", "夜曲", "日落之前", "晴天"] {
+            lib.query = term
+            lib.search()
+          }
+          lib.go(.recent)
+          lib.query = ProcessInfo.processInfo.environment["MIYUVO_QUERY"] ?? ""
+          DispatchQueue.main.async { lib.focusSearch() }
         case "sources": lib.showSources = true
         case "timed": player.setSleep(minutes: 15)
         default: break

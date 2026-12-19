@@ -157,7 +157,7 @@ struct SearchScopes: View {
 struct SearchPanel: View {
   @Environment(Library.self) private var lib
   @Binding var editing: Bool
-  @State private var hovered: String?
+  @State private var edited = false
   var body: some View {
     let term = lib.searchTerm
     VStack(alignment: .leading, spacing: 10) {
@@ -175,23 +175,13 @@ struct SearchPanel: View {
         }
       }
       if !term.isEmpty {
-        Divider()
-        row(term, recent: false)
-      } else if lib.rememberSearch && !lib.history.isEmpty {
-        Divider()
-        HStack {
-          Text("最近搜索").fontWeight(.medium)
-          Spacer()
-          Button("清空") { lib.history = [] }
-            .buttonStyle(.plain).accessibilityLabel("清空搜索历史")
-        }.font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 3)
-        ScrollView {
-          VStack(spacing: 0) {
-            ForEach(lib.history, id: \.self) { row($0, recent: true) }
-          }
-        }.frame(height: CGFloat(min(lib.history.count, 6)) * 32)
+        Divider().opacity(0.36)
+        SearchSuggestion(title: actionTitle(term), submit: { submit(term) })
       }
+      Divider().opacity(0.36)
+      historySection
     }
+    .onChange(of: lib.query) { _, _ in edited = true }
     .padding(12)
     .background(
       Color(nsColor: .textBackgroundColor).opacity(0.52), in: RoundedRectangle(cornerRadius: 16)
@@ -205,26 +195,52 @@ struct SearchPanel: View {
     }
   }
 
-  private func row(_ term: String, recent: Bool) -> some View {
-    Button {
-      dismiss()
-      lib.query = term
-      lib.search()
-    } label: {
-      HStack(spacing: 10) {
-        Image(systemName: recent ? "clock" : "magnifyingglass").foregroundStyle(.secondary)
-        Text(recent ? term : actionTitle(term)).lineLimit(1)
-        Spacer(minLength: 0)
-        if !recent { Image(systemName: "return").foregroundStyle(.secondary) }
+  // Refocusing the previous results should show the whole list until typing starts.
+  private var historyFilter: String {
+    if !edited, case .search(let last, _) = lib.page, last == lib.searchTerm { return "" }
+    return lib.searchTerm
+  }
+
+  @ViewBuilder private var historySection: some View {
+    @Bindable var library = lib
+    HStack(spacing: 8) {
+      Text("搜索历史").fontWeight(.medium)
+      Toggle("在本机保留搜索历史", isOn: $library.rememberSearch)
+        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+        .hoverHint("仅在本机保留最近 \(Library.searchHistoryLimit) 条搜索，关闭后清空。")
+      Spacer(minLength: 0)
+      if !lib.rememberSearch {
+        Text("开启后仅存本机，最多 \(Library.searchHistoryLimit) 条")
+      } else if lib.history.isEmpty {
+        Text("暂无记录")
+      } else {
+        Button("清空全部") { lib.clearSearchHistory() }
+          .buttonStyle(.plain).controlHint("清空全部搜索历史")
       }
-      .font(.system(size: 12)).padding(.horizontal, 7).frame(height: 32)
-      .background(
-        .primary.opacity(hovered == term ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8)
-      )
-      .contentShape(Rectangle())
-    }.buttonStyle(.plain).onHover { inside in
-      if inside { hovered = term } else if hovered == term { hovered = nil }
+    }.font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 3)
+    if lib.rememberSearch && !lib.history.isEmpty {
+      let matches = lib.recentSearches(matching: historyFilter)
+      if matches.isEmpty {
+        Text("没有匹配的历史记录").font(Design.detail).foregroundStyle(.secondary)
+          .padding(.horizontal, 3).padding(.bottom, 4)
+      } else {
+        ScrollView {
+          VStack(spacing: 0) {
+            ForEach(matches, id: \.self) { term in
+              SearchSuggestion(
+                title: term, submit: { submit(term) }, remove: { lib.removeSearch(term) })
+            }
+          }
+        }.frame(height: CGFloat(min(matches.count, 6)) * 32)
+          .id(historyFilter)
+      }
     }
+  }
+
+  private func submit(_ term: String) {
+    dismiss()
+    lib.query = term
+    lib.search()
   }
 
   private func actionTitle(_ term: String) -> String {
@@ -239,6 +255,38 @@ struct SearchPanel: View {
     if let field = lib.searchField, field.currentEditor() != nil {
       field.window?.makeFirstResponder(nil)
     }
+  }
+}
+
+private struct SearchSuggestion: View {
+  let title: String
+  let submit: () -> Void
+  var remove: (() -> Void)?
+  @State private var hover = false
+
+  var body: some View {
+    HStack(spacing: 0) {
+      Button(action: submit) {
+        HStack(spacing: 10) {
+          Image(systemName: remove == nil ? "magnifyingglass" : "clock")
+            .frame(width: 14).foregroundStyle(.secondary)
+          Text(title).lineLimit(1)
+          Spacer(minLength: 0)
+          if remove == nil { Image(systemName: "return").foregroundStyle(.secondary) }
+        }
+        .padding(.leading, 7).padding(.trailing, 8).frame(height: 32).contentShape(Rectangle())
+      }.buttonStyle(.plain)
+      if let remove {
+        Button(action: remove) {
+          Image(systemName: "xmark").font(.system(size: 10, weight: .medium))
+            .foregroundStyle(.secondary).opacity(hover ? 1 : 0)
+            .frame(width: 26, height: 28).contentShape(Rectangle())
+        }.buttonStyle(.plain).padding(.trailing, 10)
+          .accessibilityLabel("移除搜索记录「\(title)」").hoverHint("移除这条搜索记录")
+      }
+    }.font(Design.detail)
+      .background(.primary.opacity(hover ? 0.07 : 0), in: RoundedRectangle(cornerRadius: 8))
+      .contentShape(Rectangle()).onHover { hover = $0 }
   }
 }
 

@@ -278,15 +278,37 @@ struct CollectionData: Codable {
     searchDefaults?.set(pos.flatMap { try? JSONEncoder().encode($0) }, forKey: "position-" + key)
   }
   private let searchDefaults: UserDefaults?
-  var history = [String]() {
+  static let searchHistoryLimit = 12
+  private(set) var history = [String]() {
     didSet { searchDefaults?.set(history, forKey: "searchHistory") }
   }
   var rememberSearch = false {
     didSet {
-      if !rememberSearch { history = [] }
+      if !rememberSearch { clearSearchHistory() }
       searchDefaults?.set(rememberSearch, forKey: "rememberSearch")
     }
   }
+  private static func recentTerms(_ terms: [String]) -> [String] {
+    var seen = Set<String>()
+    var result = [String]()
+    for term in terms {
+      let text = term.trimmingCharacters(in: .whitespacesAndNewlines)
+      if !text.isEmpty && seen.insert(Recording.key(text)).inserted { result.append(text) }
+      if result.count == searchHistoryLimit { break }
+    }
+    return result
+  }
+
+  func recentSearches(matching term: String) -> [String] {
+    guard rememberSearch else { return [] }
+    let key = Recording.key(term)
+    guard !key.isEmpty else { return history }
+    return history.filter { LocalMatch.matches(Recording.key($0), term: key) }
+  }
+
+  func removeSearch(_ term: String) { history.removeAll { $0 == term } }
+  func clearSearchHistory() { history = [] }
+
   var query = ""
   var searchTerm: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
   var provider: Provider = .audius {
@@ -478,7 +500,7 @@ struct CollectionData: Codable {
     data = CollectionData()
     rememberSearch = searchDefaults?.bool(forKey: "rememberSearch") ?? false
     if rememberSearch {
-      history = searchDefaults?.stringArray(forKey: "searchHistory") ?? []
+      history = Self.recentTerms(searchDefaults?.stringArray(forKey: "searchHistory") ?? [])
     }
     provider = Provider(rawValue: searchDefaults?.string(forKey: "catalog") ?? "") ?? .audius
     do {
@@ -616,7 +638,7 @@ struct CollectionData: Codable {
   func search() {
     let text = searchTerm
     if !text.isEmpty {
-      if rememberSearch { history = Array(([text] + history.filter { $0 != text }).prefix(12)) }
+      if rememberSearch { history = Self.recentTerms([text] + history) }
       go(.search(text, AppNetwork.shared.offline ? .library : provider))
       if searchDefaults?.bool(forKey: "clearSearch") == true { query = "" }
     }

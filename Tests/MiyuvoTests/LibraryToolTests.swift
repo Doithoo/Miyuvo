@@ -53,6 +53,39 @@ final class LibraryToolTests: XCTestCase {
 }
 
 extension LibraryToolTests {
+  @MainActor func testSearchHistoryMatchingAndRemoval() throws {
+    let suite = "MiyuvoTests." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let dir = FileManager.default.temporaryDirectory.appending(path: suite)
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    let lib = Library(root: dir, searchDefaults: defaults)
+    lib.rememberSearch = true
+    lib.provider = .library
+    for query in ["A  Little Blue", "周杰伦", "夜曲", "夜空", " a little Ｂlue "] {
+      lib.query = query
+      lib.search()
+    }
+    let page = lib.page
+    lib.query = "  夜 "
+    XCTAssertEqual(lib.recentSearches(matching: ""), ["a little Ｂlue", "夜空", "夜曲", "周杰伦"])
+    XCTAssertEqual(lib.recentSearches(matching: lib.query), ["夜空", "夜曲"])
+    XCTAssertEqual(lib.recentSearches(matching: "BLUE"), ["a little Ｂlue"])
+    XCTAssertEqual(lib.recentSearches(matching: "周杰倫"), ["周杰伦"])
+    XCTAssertEqual(lib.recentSearches(matching: "zjl"), ["周杰伦"])
+    XCTAssertTrue(lib.recentSearches(matching: "未保存").isEmpty)
+    lib.removeSearch("夜空")
+    XCTAssertEqual(lib.query, "  夜 ")
+    XCTAssertEqual(lib.page, page)
+    let restored = Library(root: dir, searchDefaults: defaults)
+    XCTAssertEqual(restored.history, ["a little Ｂlue", "夜曲", "周杰伦"])
+    restored.clearSearchHistory()
+    XCTAssertTrue(restored.rememberSearch)
+    XCTAssertTrue(Library(root: dir, searchDefaults: defaults).history.isEmpty)
+  }
+
   @MainActor func testSearchAndBrowsePreferencesRemainIndependent() async throws {
     let suite = "MiyuvoTests." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
