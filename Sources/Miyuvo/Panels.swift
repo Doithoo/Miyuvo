@@ -13,7 +13,7 @@ struct BottomBar: View {
         nowPlaying.frame(maxWidth: .infinity)
         if player.current != nil {
           Glyph("info.circle", "播放信息与诊断", 14) { details.toggle() }
-            .popover(isPresented:$details) { PlaybackInformation() }
+            .popover(isPresented: $details) { PlaybackInformation() }
         }
         if let song = player.current, song.supportsDownload {
           TrackDownloadButton(song: song).fixedSize()
@@ -59,7 +59,7 @@ struct BottomBar: View {
         Button {
           lib.listening = true
         } label: {
-          PlayingCover(art: song.art, side: 36,seed:song.coverSeed)
+          PlayingCover(art: song.art, side: 36, seed: song.coverSeed)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.06)))
         }.buttonStyle(ArtworkButton()).controlHint("展开正在播放与歌词")
         VStack(spacing: 1) {

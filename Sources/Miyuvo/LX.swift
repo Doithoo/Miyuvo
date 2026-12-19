@@ -88,7 +88,7 @@ enum LX {
     let pic = meta.str("picUrl").replacingOccurrences(of: "http://", with: "https://")
     return Song(
       id: source + ":" + (source == "kg" ? meta.str("hash") : songId), name: name, artist: artist,
-      album: meta.str("albumName"), art: pic.isEmpty ? "jazz" : pic, duration: duration, url: nil,
+      album: meta.str("albumName"), art: pic, duration: duration, url: nil,
       source: source, meta: String(decoding: json, as: UTF8.self))
   }
 

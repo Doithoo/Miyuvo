@@ -161,8 +161,12 @@ import SwiftUI
         .environment(library).environment(player)
         .background { MainWindowClose(backgrounded: $backgrounded).frame(width: 0, height: 0) }
         .onOpenURL { url in
-          if url.isFileURL { welcome = false; library.openFile(url,player:player) }
-          else { library.openLink(url) }
+          if url.isFileURL {
+            welcome = false
+            library.openFile(url, player: player)
+          } else {
+            library.openLink(url)
+          }
         }
         .preferredColorScheme(appearance.scheme)
         #if DEBUG
@@ -197,15 +201,21 @@ import SwiftUI
         UpdateMenuItem(available: updates.pending != nil)
       }
       CommandGroup(after: .undoRedo) {
-        Button("撤销"+(library.undoLabel ?? "资料库编辑")) { library.restoreLists() }.disabled(library.undoLabel == nil)
-        Button("重做"+(library.redoLabel ?? "资料库编辑")) { library.restoreLists(redo:true) }.disabled(library.redoLabel == nil)
+        Button("撤销" + (library.undoLabel ?? "资料库编辑")) { library.restoreLists() }.disabled(
+          library.undoLabel == nil)
+        Button("重做" + (library.redoLabel ?? "资料库编辑")) { library.restoreLists(redo: true) }.disabled(
+          library.redoLabel == nil)
         Divider()
         Button("复制歌曲信息") {
           NSPasteboard.general.clearContents()
-          NSPasteboard.general.setString(library.selectedSongs.map { $0.name + " — " + $0.artist }.joined(separator:"\n"),forType:.string)
+          NSPasteboard.general.setString(
+            library.selectedSongs.map { $0.name + " — " + $0.artist }.joined(separator: "\n"),
+            forType: .string)
         }.disabled(library.selectedSongs.isEmpty)
-        Button("将所选歌曲加入队尾") { player.append(library.selectedSongs) }.disabled(library.selectedSongs.isEmpty)
-        Button("用所选歌曲新建歌单…") { library.beginPlaylist(library.selectedSongs) }.disabled(library.selectedSongs.isEmpty)
+        Button("将所选歌曲加入队尾") { player.append(library.selectedSongs) }.disabled(
+          library.selectedSongs.isEmpty)
+        Button("用所选歌曲新建歌单…") { library.beginPlaylist(library.selectedSongs) }.disabled(
+          library.selectedSongs.isEmpty)
       }
       CommandGroup(replacing: .newItem) {
         Button("导入音乐…") { library.chooseFiles() }.keyboardShortcut("o")
@@ -683,18 +693,24 @@ struct Shell: View {
             albums: albums, width: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
         } else if exploring {
           ExploreView(page: lib.page, filterFocus: $filtering)
+        } else if lib.page == .likes || lib.page == .recent {
+          FrequentPages(
+            page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0),
+            focus: $filtering)
         } else {
           Content(
             page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0),
             filterFocus: $filtering)
         }
-      }.id(lib.page)
+      }.id(lib.page == .recent ? Page.likes : lib.page)
         .contentMargins(.bottom, Layout.indicatorBottom, for: .scrollIndicators)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
         .overlay(alignment: .bottom) {
-          BottomBar().frame(maxWidth: Layout.playerWidth)
-            .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
+          BottomBar().background(.background.opacity(0.32), in: Capsule()).frame(
+            maxWidth: Layout.playerWidth
+          )
+          .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
         }
         .overlay(alignment: .top) {
           if editingSearch && !lib.listening {
@@ -718,7 +734,7 @@ struct Shell: View {
       }
     }
     .background(WindowInput(library: lib).frame(width: 0, height: 0))
-    .background(VisibilityReader(player:player, reduce:reduceMotion))
+    .background(VisibilityReader(player: player, reduce: reduceMotion))
     .onChange(of: AppNetwork.shared.offline, initial: true) { _, offline in
       if offline {
         if !lib.downloads.jobs.isEmpty { lib.downloads.pauseAll() }
@@ -876,7 +892,10 @@ struct Shell: View {
           player.toggle()
         }
         Menu {
-          Button("播放诊断…") { settingsTab = .playback; openSettings() }
+          Button("播放诊断…") {
+            settingsTab = .playback
+            openSettings()
+          }
           Button("音效与输出…") {
             lib.notice = nil
             settingsTab = .sound
@@ -921,14 +940,15 @@ struct Shell: View {
       ).padding(.bottom, 110)
     }
   }
-  private var toolOpacity:Double {
-    lib.controlsIdle && player.playing && !reduceMotion && !NSWorkspace.shared.isVoiceOverEnabled ? 0.045 : 1
+  private var toolOpacity: Double {
+    lib.controlsIdle && player.playing && !reduceMotion && !NSWorkspace.shared.isVoiceOverEnabled
+      ? 0.045 : 1
   }
   private var toolbarTools: some View {
     Group {
       if lib.listening {
         PlaybackTools(immersive: true).padding(.horizontal, 8).frame(height: 34).miyuvoGlass(18)
-          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover,value:toolOpacity)
+          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
         tools
       }
@@ -941,7 +961,7 @@ struct Shell: View {
       if lib.listening {
         Glyph("chevron.down", "收起正在播放", 14, shortcut: "Esc") { lib.listening = false }
           .frame(width: 34, height: 34).miyuvoGlass(17)
-          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover,value:toolOpacity)
+          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
         HStack(spacing: 0) {
           Glyph("chevron.left", "返回", 14, shortcut: "⌘[") { lib.back() }.disabled(lib.past.isEmpty)
@@ -982,7 +1002,7 @@ struct Shell: View {
           }
           .hoverHint(player.route.isEmpty ? status : player.route)
           .frame(width: Layout.listeningTitleWidth, height: 34)
-          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover,value:toolOpacity)
+          .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
         ToolbarSearch(width: width, editing: $editingSearch).environment(lib)
           .onAppear { if lib.focusWhenReady { DispatchQueue.main.async { lib.focusSearch() } } }
@@ -1000,6 +1020,20 @@ struct Shell: View {
           NSApp.setActivationPolicy(.regular)
           NSApp.activate(ignoringOtherApps: true)
           target.makeKeyAndOrderFront(nil)
+        }
+      }
+      if let start = ProcessInfo.processInfo.environment["MIYUVO_MEASURE_START"].flatMap(
+        Double.init)
+      {
+        PreviewPerformance.run(start: start, library: lib, player: player)
+        return
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+        if let target = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 800 }),
+          let value = ProcessInfo.processInfo.environment["MIYUVO_WIDTH"], let w = Double(value)
+        {
+          target.setFrame(
+            NSRect(x: 50, y: 50, width: w, height: w < 950 ? 610 : 900), display: true)
         }
       }
       DispatchQueue.main.asyncAfter(deadline: .now() + 4) {

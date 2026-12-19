@@ -230,8 +230,11 @@ extension Catalog {
       song.trackNumber = Int(row.str("no")).flatMap { $0 > 0 ? $0 : nil }
       song.discNumber = Int(row.str("disc").filter(\.isNumber))
       song.albumArtist = (album["artist"] as? Fields)?.str("name")
-      if let ms = Double(album.str("publishTime")) ?? Double(row.str("publishTime")), (0...1e13).contains(ms), ms > 0 {
-        song.releaseYear = Calendar.current.component(.year,from:Date(timeIntervalSince1970:ms/1000))
+      if let ms = Double(album.str("publishTime")) ?? Double(row.str("publishTime")),
+        (0...1e13).contains(ms), ms > 0
+      {
+        song.releaseYear = Calendar.current.component(
+          .year, from: Date(timeIntervalSince1970: ms / 1000))
       }
       return song
     }
@@ -347,24 +350,30 @@ extension Catalog {
   private(set) var topic = 0
   var sortByPlays = false { didSet { persist() } }
   var chartFilter = "" { didSet { persist() } }
-  @ObservationIgnored private var defaults:UserDefaults?
+  @ObservationIgnored private var defaults: UserDefaults?
   @ObservationIgnored private var switching = false
-  func configure(_ defaults:UserDefaults?) {
+  func configure(_ defaults: UserDefaults?) {
     self.defaults = defaults
     for item in ShelfSource.allCases {
-      guard let value = defaults?.dictionary(forKey:"browse-"+item.key) else { continue }
+      guard let value = defaults?.dictionary(forKey: "browse-" + item.key) else { continue }
       let category = value["topic"] as? Int ?? 0
-      saved[item] = (item.topics.indices.contains(category) ? category : 0,min(10000,max(0,value["page"] as? Int ?? 0)),value["filter"] as? String ?? "",[:],value["sort"] as? Bool ?? false)
+      saved[item] = (
+        item.topics.indices.contains(category) ? category : 0,
+        min(10000, max(0, value["page"] as? Int ?? 0)), value["filter"] as? String ?? "", [:],
+        value["sort"] as? Bool ?? false
+      )
     }
     if let item = saved[source] {
       switching = true
-      (topic,page,chartFilter,lastCard,sortByPlays) = item
+      (topic, page, chartFilter, lastCard, sortByPlays) = item
       switching = false
     }
   }
   private func persist() {
     guard !switching else { return }
-    defaults?.set(["topic":topic,"page":page,"filter":chartFilter,"sort":sortByPlays],forKey:"browse-"+source.key)
+    defaults?.set(
+      ["topic": topic, "page": page, "filter": chartFilter, "sort": sortByPlays],
+      forKey: "browse-" + source.key)
   }
   var lastCard: [Page: String] = [:]
   private(set) var page = 0

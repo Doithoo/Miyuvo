@@ -21,7 +21,7 @@ struct Content: View {
   @State private var onlineScope = LocalScope.song
   @State private var workFilter = WorkFilter.library
   @State private var onlineWorks = [Song]()
-  @State private var entity:SearchEntity?
+  @State private var entity: SearchEntity?
   @State private var entities = [SearchEntity]()
   @AppStorage("preferredPlatform") private var preferredPlatform = ""
   @State private var localScope = LocalScope.all
@@ -45,8 +45,9 @@ struct Content: View {
   @State private var jumpToTop = false
   private var paginated: Bool {
     switch page {
-    case .works, .duplicates, .shelf, .mix, .list, .likes, .search, .recent, .downloads, .missing: return true
-    case .local:return !grid
+    case .works, .duplicates, .shelf, .mix, .list, .likes, .search, .recent, .downloads, .missing:
+      return true
+    case .local: return !grid
     default: return false
     }
   }
@@ -89,10 +90,16 @@ struct Content: View {
       if workFilter == .online && !AppNetwork.shared.offline { return onlineWorks }
       let rows = lib.collectionSongs.filter { song in
         if !album.isEmpty { return song.albumOwner == artist && song.album == album }
-        if workFilter == .related { return song.artist != artist && song.artist.components(separatedBy:CharacterSet(charactersIn:"、,&，/")).contains { $0.trimmingCharacters(in:.whitespaces) == artist } }
+        if workFilter == .related {
+          return song.artist != artist
+            && song.artist.components(separatedBy: CharacterSet(charactersIn: "、,&，/")).contains {
+              $0.trimmingCharacters(in: .whitespaces) == artist
+            }
+        }
         return song.artist == artist && (workFilter != .favorites || lib.liked(song))
       }
-      return album.isEmpty ? rows.sorted { lib.data.plays($0) > lib.data.plays($1) } : Song.albumOrder(rows)
+      return album.isEmpty
+        ? rows.sorted { lib.data.plays($0) > lib.data.plays($1) } : Song.albumOrder(rows)
     case .duplicates: return lib.repeated
     case .missing:
       return lib.data.local.filter {
@@ -117,13 +124,15 @@ struct Content: View {
     error = nil
     defer { if !Task.isCancelled { loading = false } }
     do {
-      if case .search(let term,let provider) = page, provider == .all || provider == .wy, onlineScope != .song {
+      if case .search(let term, let provider) = page, provider == .all || provider == .wy,
+        onlineScope != .song
+      {
         if let entity {
           let songs = try await entity.songs()
           try Task.checkCancellation()
           fetched = songs
         } else {
-          let results = try await OnlineScope.search(LocalMatch.expanded(term),onlineScope)
+          let results = try await OnlineScope.search(LocalMatch.expanded(term), onlineScope)
           try Task.checkCancellation()
           entities = results.entities
           fetched = results.songs
@@ -165,13 +174,15 @@ struct Content: View {
         }
         hits.choices =
           UserDefaults.standard.dictionary(forKey: "sourceChoices") as? [String: String] ?? [:]
-        let preferred = Set(lib.data.likes.map(\.id) + lib.downloads.saved.map(\.id) + lib.data.local.map(\.id))
+        let preferred = Set(
+          lib.data.likes.map(\.id) + lib.downloads.saved.map(\.id) + lib.data.local.map(\.id))
         hits.history = Set(lib.data.recent.map(\.id))
-        hits.preferredPlatform = Provider(rawValue:preferredPlatform)
+        hits.preferredPlatform = Provider(rawValue: preferredPlatform)
         let searchTerm = LocalMatch.expanded(term)
         if hits.raw.isEmpty {
           let local = lib.data.local
-          let matches = await Task.detached { local.filter { LocalMatch.matches($0,term:term) } }.value
+          let matches = await Task.detached { local.filter { LocalMatch.matches($0, term: term) } }
+            .value
           try Task.checkCancellation()
           hits.raw = matches
         }
@@ -194,7 +205,8 @@ struct Content: View {
       default: break
       }
     } catch {
-      if !Task.isCancelled { self.error = error.localizedDescription
+      if !Task.isCancelled {
+        self.error = error.localizedDescription
         if !fetched.isEmpty { lib.notice = "刷新失败，已保留上次载入的曲目。" }
       }
     }
@@ -264,14 +276,25 @@ struct Content: View {
           }
         }
         if case .works(let artist, let album) = page {
-          WorksHeader(artist:artist,album:album,tracks:original,filter:$workFilter,online:$onlineWorks)
-            .onChange(of:workFilter) { trackPage = 0; highlighted = nil; selected = []; order = TrackOrder() }
+          WorksHeader(
+            artist: artist, album: album, tracks: original, filter: $workFilter,
+            online: $onlineWorks
+          )
+          .onChange(of: workFilter) {
+            trackPage = 0
+            highlighted = nil
+            selected = []
+            order = TrackOrder()
+          }
           if album.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
               HStack {
                 ForEach(Set(original.map(\.album)).filter { !$0.isEmpty }.sorted(), id: \.self) {
                   title in
-                  Button(title) { lib.go(.works(original.first { $0.album == title }?.albumOwner ?? artist, title)) }.buttonStyle(ListActionStyle())
+                  Button(title) {
+                    lib.go(
+                      .works(original.first { $0.album == title }?.albumOwner ?? artist, title))
+                  }.buttonStyle(ListActionStyle())
                 }
               }
             }.padding(.bottom, 12)
@@ -288,9 +311,9 @@ struct Content: View {
             Text("已选 " + String(batch.count) + " 首").foregroundStyle(.secondary)
             Button("下一首播放") { for song in batch { player.enqueue(song) } }
             Button("加入队尾") { player.append(batch) }
-            Button("下载") { lib.downloads.ask(batch,group:playlist?.name) }
+            Button("下载") { lib.downloads.ask(batch, group: playlist?.name) }
             Button("新建歌单") { lib.beginPlaylist(batch) }
-            AvailabilityAction(songs:batch)
+            AvailabilityAction(songs: batch)
             Spacer()
             Button("取消") {
               selected = []
@@ -306,9 +329,13 @@ struct Content: View {
           }
         }
         if !entities.isEmpty && entity == nil && !loading && error == nil {
-          EntityGrid(items:entities) { item in
-            if item.scope == .list { lib.go(.shelf(item.shelf)) }
-            else { entity = item; retry += 1 }
+          EntityGrid(items: entities) { item in
+            if item.scope == .list {
+              lib.go(.shelf(item.shelf))
+            } else {
+              entity = item
+              retry += 1
+            }
           }
         } else if grid && !tracks.isEmpty {
           Albums(songs: tracks, selection: $selectedAlbum)
@@ -318,12 +345,15 @@ struct Content: View {
               if let list = playlist, editing {
                 editable(tracks[i], i, list)
               } else {
-                if case .works(_,let album) = page,!album.isEmpty,order.field == .original,
-                   let disc = tracks[i].discNumber, i == pages.visible.lowerBound || tracks[i-1].discNumber != disc {
-                  Text("DISC " + String(disc)).font(.caption.bold()).foregroundStyle(.secondary).padding(.vertical,8)
+                if case .works(_, let album) = page, !album.isEmpty, order.field == .original,
+                  let disc = tracks[i].discNumber,
+                  i == pages.visible.lowerBound || tracks[i - 1].discNumber != disc
+                {
+                  Text("DISC " + String(disc)).font(.caption.bold()).foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
                 }
                 SongRow(
-                  song: tracks[i], position: i,
+                  page: page, song: tracks[i], position: i,
                   columns: layout, variants: hits.sources[tracks[i].id] ?? [],
                   choose: { song in
                     guard case .search(let term, .all) = page else { return }
@@ -363,7 +393,7 @@ struct Content: View {
                       lib.notice = "下载文件已移动或删除。请从歌曲菜单重新下载。"
                     }
                   } else {
-                    player.play(tracks, at: i,playlistID:playlist?.id)
+                    player.play(tracks, at: i, playlistID: playlist?.id)
                   }
                 }.draggable(
                   lib.drag(
@@ -382,7 +412,11 @@ struct Content: View {
               }
               if key.key == .return {
                 guard let i else { return .ignored }
-                if page == .queue { player.select(i) } else { player.play(tracks, at: i,playlistID:playlist?.id) }
+                if page == .queue {
+                  player.select(i)
+                } else {
+                  player.play(tracks, at: i, playlistID: playlist?.id)
+                }
               } else {
                 let j =
                   i.map { min(tracks.count - 1, max(0, $0 + (key.key == .upArrow ? -1 : 1))) }
@@ -416,94 +450,107 @@ struct Content: View {
         } else if emptyLibrary == nil && page != .downloads {
           empty
         }
-      }.padding(.horizontal, inset).padding(.top,Design.pageTop).padding(.bottom, Layout.endSpace).frame(
-        maxWidth: .infinity, alignment: .leading
-      ).id("trackListTop")
+      }.padding(.horizontal, inset).padding(.top, Design.pageTop).padding(.bottom, Layout.endSpace)
+        .frame(
+          maxWidth: .infinity, alignment: .leading
+        ).id("trackListTop")
     }
     let scrolled = list.scrollPosition(id: $anchor, anchor: .top)
-      .onChange(of:lib.sortChange?.token) {
+      .onChange(of: lib.sortChange?.token) {
         restoreSort()
       }
-      .onChange(of:selected) { lib.selectedSongs = tracks.filter { selected.contains($0.id) } }
-      .onChange(of:highlighted?.id) {
-        if selected.isEmpty { lib.selectedSongs = tracks.filter { $0.id == highlighted?.id } }
+      .onChange(of: selected) {
+        if lib.page == page { lib.selectedSongs = tracks.filter { selected.contains($0.id) } }
+      }
+      .onChange(of: highlighted?.id) {
+        if lib.page == page && selected.isEmpty {
+          lib.selectedSongs = tracks.filter { $0.id == highlighted?.id }
+        }
       }
     let positioned = scrolled.onAppear {
-        if paginated, rememberScroll, let previous = lib.lastPosition(page) {
-          filter = previous.filter
-          scope = previous.scope
-          order = previous.order
-          restoring = previous
-        }
-      }.onChange(of: restoring != nil && !loading) {
-        if let restoring { restoreAnchor(restoring, in: tracks) }
+      if paginated, rememberScroll, let previous = lib.lastPosition(page) {
+        filter = previous.filter
+        scope = previous.scope
+        order = previous.order
+        restoring = previous
       }
-      .onChange(of: pages.total) {
-        if !loading && restoring == nil && trackPage >= pages.total { turnPage(pages.total - 1) }
+    }.onChange(of: restoring != nil && !loading) {
+      if let restoring { restoreAnchor(restoring, in: tracks) }
+    }
+    .onChange(of: pages.total) {
+      if !loading && restoring == nil && trackPage >= pages.total { turnPage(pages.total - 1) }
+    }
+    .onChange(of: lib.page) {
+      if (page == .likes || page == .recent) && lib.page != page {
+        rowsFocused = false
+        highlighted = nil
+        selected = []
       }
-      .onDisappear {
-        lib.selectedSongs = []
-        if paginated, restoring == nil {
-          lib.storePosition(rememberScroll
+    }
+    .onDisappear {
+      if lib.page == page { lib.selectedSongs = [] }
+      if paginated, restoring == nil {
+        lib.storePosition(
+          rememberScroll
             ? ListPosition(
               id: anchor.flatMap { pages.visible.contains($0) ? tracks[$0].id : nil },
-              filter: filter, scope: scope, order: order, pageIndex: pages.index) : nil,on:page)
-        }
+              filter: filter, scope: scope, order: order, pageIndex: pages.index) : nil, on: page)
       }
+    }
     return positioned.overlay {
-        if let emptyLibrary, !lib.importing, !loading, error == nil {
-          VStack(spacing: 10) {
-            Image(systemName: emptyLibrary.symbol).font(.system(size: 42, weight: .light))
-              .foregroundStyle(.tertiary).padding(.bottom, 4)
-            Text(emptyLibrary.title).font(.system(size: 17, weight: .semibold))
-            Text(emptyLibrary.hint)
-              .foregroundStyle(.secondary)
-          }.padding(.bottom, Layout.indicatorBottom).allowsHitTesting(false)
-        }
-      }.onChange(of: filter) {
-        highlighted = nil
-        selected = []
+      if let emptyLibrary, !lib.importing, !loading, error == nil {
+        VStack(spacing: 10) {
+          Image(systemName: emptyLibrary.symbol).font(.system(size: 42, weight: .light))
+            .foregroundStyle(.tertiary).padding(.bottom, 4)
+          Text(emptyLibrary.title).font(.system(size: 17, weight: .semibold))
+          Text(emptyLibrary.hint)
+            .foregroundStyle(.secondary)
+        }.padding(.bottom, Layout.indicatorBottom).allowsHitTesting(false)
       }
-      .onChange(of: scope) {
-        highlighted = nil
-        selected = []
-      }
-      .onChange(of: selectedAlbum) {
-        highlighted = nil
-        filter = ""
-        scope = .all
-      }
-      .onChange(of: showAlbums) {
-        highlighted = nil
-        filter = ""
-        scope = .all
-        selectedAlbum = nil
-      }
-      #if DEBUG
-        .onAppear {
-          if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
-            ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "playlist"
-          {
-            editing = true
-            selected = ["mist", "pool"]
-          } else if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
-            ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "tracks"
-          {
-            if ProcessInfo.processInfo.environment["MIYUVO_SORT_PREVIEW"] == "1" {
-              order.choose(.plays)
-            } else {
-              highlighted = TrackSelection(id: "jazz", position: 1)
-            }
+    }.onChange(of: filter) {
+      highlighted = nil
+      selected = []
+    }
+    .onChange(of: scope) {
+      highlighted = nil
+      selected = []
+    }
+    .onChange(of: selectedAlbum) {
+      highlighted = nil
+      filter = ""
+      scope = .all
+    }
+    .onChange(of: showAlbums) {
+      highlighted = nil
+      filter = ""
+      scope = .all
+      selectedAlbum = nil
+    }
+    #if DEBUG
+      .onAppear {
+        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+          ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "playlist"
+        {
+          editing = true
+          selected = ["mist", "pool"]
+        } else if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+          ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "tracks"
+        {
+          if ProcessInfo.processInfo.environment["MIYUVO_SORT_PREVIEW"] == "1" {
+            order.choose(.plays)
+          } else {
+            highlighted = TrackSelection(id: "jazz", position: 1)
           }
         }
-      #endif
-      .task(id: page == .local ? lib.data.local.compactMap(\.url) : []) {
-        guard page == .local else { return }
-        let sizes = await TrackOrder.localSizes(lib.data.local.compactMap(\.url))
-        if !Task.isCancelled { localSizes = sizes }
       }
-      .task(id: retry) { await fetch() }
-      .onChange(of: AppNetwork.shared.route) { _, _ in retry += 1 }
+    #endif
+    .task(id: page == .local ? lib.data.local.compactMap(\.url) : []) {
+      guard page == .local else { return }
+      let sizes = await TrackOrder.localSizes(lib.data.local.compactMap(\.url))
+      if !Task.isCancelled { localSizes = sizes }
+    }
+    .task(id: retry) { await fetch() }
+    .onChange(of: AppNetwork.shared.route) { _, _ in retry += 1 }
   }
 
   private func turnPage(_ index: Int) {
@@ -517,13 +564,19 @@ struct Content: View {
 
   // Only user edits reset the page. Restoring saved filters must keep the saved position.
   private func restoreSort() {
-    if let change = lib.sortChange,change.page == page { order = change.value;turnPage(0) }
+    if let change = lib.sortChange, change.page == page {
+      order = change.value
+      turnPage(0)
+    }
   }
-  private var orderBinding:Binding<TrackOrder> {
-    Binding(get:{order},set:{ next in
-      lib.sort(page,from:order,to:next)
-      order = next;turnPage(0)
-    })
+  private var orderBinding: Binding<TrackOrder> {
+    Binding(
+      get: { order },
+      set: { next in
+        lib.sort(page, from: order, to: next)
+        order = next
+        turnPage(0)
+      })
   }
   private func restarting<Value: Equatable>(_ value: Binding<Value>) -> Binding<Value> {
     Binding(
@@ -572,9 +625,10 @@ struct Content: View {
             width: 42, height: 42)
           VStack(alignment: .leading, spacing: 3) {
             Text(song.name).font(.system(size: 14, weight: .medium))
-            WorkLink(song:song,album:false).font(Design.detail).foregroundStyle(.secondary)
+            WorkLink(song: song, album: false).font(Design.detail).foregroundStyle(.secondary)
           }.frame(maxWidth: .infinity, alignment: .leading)
-          WorkLink(song:song,album:true).foregroundStyle(.secondary).frame(width: 146, alignment: .leading)
+          WorkLink(song: song, album: true).foregroundStyle(.secondary).frame(
+            width: 146, alignment: .leading)
           Text(song.live ? "直播" : clock(song.duration)).monospacedDigit().foregroundStyle(
             .secondary)
         }.contentShape(Rectangle())
@@ -618,7 +672,9 @@ struct Content: View {
           Text("我的音乐").fontWeight(.semibold)
         }
         Spacer()
-        if selected == .all && onlineScope == .song && !hits.pending.isEmpty { ProgressView().controlSize(.small) }
+        if selected == .all && onlineScope == .song && !hits.pending.isEmpty {
+          ProgressView().controlSize(.small)
+        }
         if selected == .all && onlineScope == .song && !hits.failed.isEmpty {
           Button {
             retryMissing = true
@@ -633,28 +689,45 @@ struct Content: View {
       }.padding(.bottom, 14)
       if selected == .all || selected == .wy {
         HStack {
-          Picker("查找范围",selection:$onlineScope) {
-            ForEach(LocalScope.allCases.filter { $0 != .all },id:\.self) { Text($0.rawValue).tag($0) }
+          Picker("查找范围", selection: $onlineScope) {
+            ForEach(LocalScope.allCases.filter { $0 != .all }, id: \.self) {
+              Text($0.rawValue).tag($0)
+            }
           }.labelsHidden().pickerStyle(.segmented).fixedSize()
-          .onChange(of:onlineScope) {
-            entity = nil; entities = []; fetched = []; retryMissing = false
-            trackPage = 0; highlighted = nil; self.selected = []; retry += 1
-          }
+            .onChange(of: onlineScope) {
+              entity = nil
+              entities = []
+              fetched = []
+              retryMissing = false
+              trackPage = 0
+              highlighted = nil
+              self.selected = []
+              retry += 1
+            }
           Spacer()
           if onlineScope != .song {
             Text("网易云").font(.caption).foregroundStyle(.secondary)
           } else if selected == .all {
             Menu(preferredPlatform.isEmpty ? "自动择源" : "优先 " + preferredPlatform) {
               Button("自动择源") { preferredPlatform = "" }
-              ForEach(Provider.online) { p in Button(p.rawValue) { preferredPlatform = p.rawValue } }
+              ForEach(Provider.online) { p in Button(p.rawValue) { preferredPlatform = p.rawValue }
+              }
             }.menuStyle(.borderlessButton).fixedSize().hoverHint("同一录音优先平台，单曲指定版本优先")
-              .onChange(of:preferredPlatform) { retry += 1 }
+              .onChange(of: preferredPlatform) { retry += 1 }
           }
-        }.padding(.bottom,12)
+        }.padding(.bottom, 12)
         if let entity {
-          Button { self.entity = nil; fetched = []; trackPage = 0; highlighted = nil; self.selected = [] } label:{
-            Label(entity.title + (entity.scope == .artist ? " · 热门作品" : " · 专辑曲目"),systemImage:"chevron.left")
-          }.buttonStyle(.plain).font(.headline).padding(.bottom,14).disabled(loading)
+          Button {
+            self.entity = nil
+            fetched = []
+            trackPage = 0
+            highlighted = nil
+            self.selected = []
+          } label: {
+            Label(
+              entity.title + (entity.scope == .artist ? " · 热门作品" : " · 专辑曲目"),
+              systemImage: "chevron.left")
+          }.buttonStyle(.plain).font(.headline).padding(.bottom, 14).disabled(loading)
         }
       }
       if selected == .library {
@@ -672,7 +745,7 @@ struct Content: View {
     if case .shelf(let item) = page {
       VStack(alignment: .leading, spacing: 15) {
         HStack(spacing: 21) {
-          Cover(item.art, 15,seed:item.title).frame(width: 145, height: 145).shadow(
+          Cover(item.art, 15, seed: item.title).frame(width: 145, height: 145).shadow(
             color: .black.opacity(0.1), radius: 6, y: 4)
           VStack(alignment: .leading, spacing: 9) {
             Text(item.title).font(Design.pageTitle).lineLimit(2)
@@ -884,13 +957,20 @@ struct Content: View {
       }
   }
   var isMetadataSearch: Bool {
-    if case .search(_, let p) = page { return p != .audius && p != .library }
+    if case .search(_, let p) = page {
+      return p != .audius && p != .library
+        && (onlineScope == .song || onlineScope == .words || entity != nil)
+    }
     return false
   }
   func playAll(_ tracks: [Song]) -> some View {
     Button {
       let playable = page == .downloads ? tracks.filter { lib.downloads.file($0) != nil } : tracks
-      if playable.isEmpty { lib.notice = "没有找到下载文件，请重新下载。" } else { player.play(playable,playlistID:playlist?.id) }
+      if playable.isEmpty {
+        lib.notice = "没有找到下载文件，请重新下载。"
+      } else {
+        player.play(playable, playlistID: playlist?.id)
+      }
     } label: {
       Label(page == .radio ? "收听" : "播放全部", systemImage: "play.fill").padding(.horizontal, 8)
     }.buttonStyle(.bordered).controlSize(.large).disabled(tracks.isEmpty)
@@ -943,7 +1023,9 @@ struct Albums: View {
             selection = name
           } label: {
             VStack(alignment: .leading, spacing: 5) {
-              Cover(first.art, Design.coverRadius, seed:first.coverSeed).aspectRatio(1, contentMode: .fit).padding(
+              Cover(first.art, Design.coverRadius, seed: first.coverSeed).aspectRatio(
+                1, contentMode: .fit
+              ).padding(
                 .bottom, 4)
               Text(name).font(.system(size: 14, weight: .semibold))
               Text("\(tracks.count) 首 · \(first.artist)").font(.caption).foregroundStyle(.secondary)
@@ -1012,6 +1094,7 @@ struct SongRow: View {
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
+  let page: Page
   let song: Song
   let position: Int
   let columns: TrackColumns?
@@ -1022,12 +1105,12 @@ struct SongRow: View {
   @Binding var highlighted: TrackSelection?
   var selection: TrackSelection { TrackSelection(id: song.id, position: position) }
   var selected: Bool {
-    lib.page == .queue ? highlighted == selection : multi || highlighted?.id == song.id
+    page == .queue ? highlighted == selection : multi || highlighted?.id == song.id
   }
   func select() { if let pick { pick() } else { highlighted = selection } }
   func play() {
     select()
-    if lib.page == .queue && active && (player.playing || player.waiting) { return }
+    if page == .queue && active && (player.playing || player.waiting) { return }
     action()
   }
   let action: () -> Void
@@ -1036,7 +1119,7 @@ struct SongRow: View {
   func toggleOrPlay() {
     if active { player.toggle() } else { action() }
   }
-  var active: Bool { lib.page == .queue ? player.index == position : player.current?.id == song.id }
+  var active: Bool { page == .queue ? player.index == position : player.current?.id == song.id }
   var body: some View {
     HStack(spacing: 12) {
       Button(action: toggleOrPlay) {
@@ -1080,7 +1163,7 @@ struct SongRow: View {
                 Text("\(variants.count) 个来源").font(.caption)
               }
               .menuStyle(.borderlessButton).fixedSize().tint(.secondary)
-            } else if case .search(_, .all) = lib.page {
+            } else if case .search(_, .all) = page {
               Text(Provider.platform(of: song).rawValue).font(.system(size: 10))
                 .foregroundStyle(.secondary).fixedSize()
                 .padding(.horizontal, 5).padding(.vertical, 2)
@@ -1091,7 +1174,7 @@ struct SongRow: View {
             Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
           }
         }.frame(maxWidth: .infinity, alignment: .leading)
-        if lib.page == .queue, let rank = player.priority.firstIndex(of: position) {
+        if page == .queue, let rank = player.priority.firstIndex(of: position) {
           Text(rank == 0 ? "下一首" : "待播 \(rank + 1)").font(.caption)
             .foregroundStyle(.secondary).padding(.horizontal, 7).padding(.vertical, 3)
             .background(.primary.opacity(0.05), in: Capsule())
@@ -1106,7 +1189,7 @@ struct SongRow: View {
             "查看已下载中的任务")
         }
         if let columns, columns.artist {
-          WorkLink(song:song,album:false).foregroundStyle(.secondary).frame(
+          WorkLink(song: song, album: false).foregroundStyle(.secondary).frame(
             width: columns.artistWidth, alignment: .leading)
         }
         if columns?.album != false {
@@ -1132,7 +1215,7 @@ struct SongRow: View {
         .trackGestures(selected: selected, select: select, play: play)
         .accessibilityHidden(true)
       Menu {
-        actions
+        SongMenu(row: self)
       } label: {
         Image(systemName: "ellipsis").frame(width: 24, height: 26).contentShape(Rectangle())
       }
@@ -1144,11 +1227,15 @@ struct SongRow: View {
           ? accent.opacity(hover ? 0.17 : 0.12) : Color.primary.opacity(hover ? 0.055 : 0),
         in: RoundedRectangle(cornerRadius: 7)
       )
-      .onHover { hover = $0 }.contextMenu { actions }
+      .onHover { hover = $0 }.contextMenu { SongMenu(row: self) }
+  }
+  private struct SongMenu: View {
+    let row: SongRow
+    var body: some View { row.actions }
   }
   @ViewBuilder var actions: some View {
     Button(rowAction, action: toggleOrPlay)
-    if lib.page == .queue {
+    if page == .queue {
       if !active && !player.priority.contains(position) {
         Button("优先播放") { player.prioritize(position) }
       }
@@ -1169,7 +1256,7 @@ struct SongRow: View {
       }
       if !song.artist.isEmpty { Button("资料库中的艺人") { lib.go(.works(song.artist, "")) } }
       if !song.album.isEmpty { Button("资料库中的专辑") { lib.go(.works(song.albumOwner, song.album)) } }
-      let lists = lib.data.lists.filter { lib.data.tracks(in:$0,downloads:lib.downloads.saved).contains(where: { $0.id == song.id }) }
+      let lists = lib.data.lists.filter { lib.contains(song, in: $0) }
       if !lists.isEmpty {
         Menu("已收录于") { ForEach(lists) { list in Button(list.name) { lib.go(.list(list.id)) } } }
       }
@@ -1180,7 +1267,7 @@ struct SongRow: View {
       }
       ForEach(lib.data.lists.filter { $0.rule == nil }) { list in
         Button(list.name) { lib.add(song, to: list) }.disabled(
-          list.songs.contains { $0.id == song.id })
+          lib.contains(song, in: list))
       }
     }
     Menu("连播时跳过") {
@@ -1204,9 +1291,9 @@ struct SongRow: View {
         Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
       }
     }
-    if lib.page == .queue { Button("从队列移除") { player.remove(at: position) } }
-    if lib.page == .recent { Button("从最近播放移除") { lib.data.recent.removeAll { $0.id == song.id } } }
-    if case .list(let id) = lib.page,
+    if page == .queue { Button("从队列移除") { player.remove(at: position) } }
+    if page == .recent { Button("从最近播放移除") { lib.data.recent.removeAll { $0.id == song.id } } }
+    if case .list(let id) = page,
       lib.data.lists.contains(where: { $0.id == id && $0.rule == nil })
     {
       Button("从歌单移除") {
@@ -1215,6 +1302,6 @@ struct SongRow: View {
         }
       }
     }
-    if lib.page == .local { Button("从资料库移除") { lib.data.local.removeAll { $0.id == song.id } } }
+    if page == .local { Button("从资料库移除") { lib.data.local.removeAll { $0.id == song.id } } }
   }
 }

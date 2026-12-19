@@ -1,17 +1,20 @@
 import SwiftUI
 
-struct VisibilityReader:NSViewRepresentable {
-  let player:Player
-  let reduce:Bool
-  final class Probe:NSView {
-    weak var player:Player?
+struct VisibilityReader: NSViewRepresentable {
+  let player: Player
+  let reduce: Bool
+  final class Probe: NSView {
+    weak var player: Player?
     var reduce = false
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       NotificationCenter.default.removeObserver(self)
       if let window {
-        NotificationCenter.default.addObserver(self,selector:#selector(refresh),name:NSWindow.didChangeOcclusionStateNotification,object:window)
+        NotificationCenter.default.addObserver(
+          self, selector: #selector(refresh), name: NSWindow.didChangeOcclusionStateNotification,
+          object: window)
       }
+      if window == nil { player?.visualsVisible = false }
       refresh()
     }
     @objc func refresh() {
@@ -21,8 +24,12 @@ struct VisibilityReader:NSViewRepresentable {
       }
     }
   }
-  func makeNSView(context:Context)->Probe { Probe() }
-  func updateNSView(_ view:Probe,context:Context) {
-    if view.player !== player || view.reduce != reduce { view.player = player; view.reduce = reduce; view.refresh() }
+  func makeNSView(context: Context) -> Probe { Probe() }
+  func updateNSView(_ view: Probe, context: Context) {
+    if view.player !== player || view.reduce != reduce {
+      view.player = player
+      view.reduce = reduce
+      view.refresh()
+    }
   }
 }

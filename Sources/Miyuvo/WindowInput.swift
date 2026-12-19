@@ -12,7 +12,10 @@ struct WindowInput: NSViewRepresentable {
   func makeNSView(context: Context) -> NSView {
     let view = NSView()
     let state = context.coordinator
-    state.monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel,.swipe,.keyDown,.mouseMoved,.leftMouseDown,.leftMouseDragged,.rightMouseDown]) {
+    state.monitor = NSEvent.addLocalMonitorForEvents(matching: [
+      .scrollWheel, .swipe, .keyDown, .mouseMoved, .leftMouseDown, .leftMouseDragged,
+      .rightMouseDown,
+    ]) {
       [weak state, weak view, weak library] e in
       guard let state, let library, let w = view?.window, w == e.window, w.attachedSheet == nil,
         !(w.firstResponder is NSTextView)
@@ -20,10 +23,11 @@ struct WindowInput: NSViewRepresentable {
       if library.listening { library.wakeControls() }
       if e.type == .keyDown {
         let flags = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        let redo = flags == [.command,.shift]
-        if (flags == .command || redo),e.charactersIgnoringModifiers?.lowercased() == "z",
-           (redo ? library.redoLabel : library.undoLabel) != nil {
-          library.restoreLists(redo:redo)
+        let redo = flags == [.command, .shift]
+        if flags == .command || redo, e.charactersIgnoringModifiers?.lowercased() == "z",
+          (redo ? library.redoLabel : library.undoLabel) != nil
+        {
+          library.restoreLists(redo: redo)
           return nil
         }
         return e

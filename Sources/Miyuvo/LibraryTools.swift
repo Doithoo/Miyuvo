@@ -61,6 +61,9 @@ struct LibraryArchive: Codable {
         result.lists.append(list)
       }
     }
+    if let skipped = collection.skipped {
+      result.skipped = (result.skipped ?? [:]).merging(skipped, uniquingKeysWith: max)
+    }
     if let counts = collection.playCounts, !counts.isEmpty {
       var combined = result.playCounts ?? [:]
       combined.merge(counts, uniquingKeysWith: max)
@@ -160,7 +163,7 @@ struct LibraryTools: View {
   }
 }
 
-struct ListPosition:Codable {
+struct ListPosition: Codable {
   var id: String?
   var filter: String
   var scope: TrackFilter

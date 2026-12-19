@@ -37,10 +37,12 @@ struct ExploreView: View {
         ScrollView {
           VStack(alignment: .leading, spacing: 30) {
             let offline = AppNetwork.shared.offline
-            let parts: [HomePart] = offline ? [.listening, .personal] : home ? HomePart.ordered(sections) : [.lists, .charts]
+            let parts: [HomePart] =
+              offline
+              ? [.listening, .personal] : home ? HomePart.ordered(sections) : [.lists, .charts]
             if offline {
               HStack {
-                Label("离线收听", systemImage:"wifi.slash").font(Design.pageTitle)
+                Label("离线收听", systemImage: "wifi.slash").font(Design.pageTitle)
                 Spacer()
                 Button("已下载") { lib.go(.downloads) }
                 Button("本地音乐") { lib.go(.local) }
@@ -148,18 +150,27 @@ struct ExploreView: View {
                       Button {
                         lib.go(.mix(mix))
                       } label: {
-                        CaptionedCover(art: mix.id == "sleep" ? "mist" : mix.id, title: mix.name, subtitle: mix.label)
+                        CaptionedCover(
+                          art: mix.id == "sleep" ? "mist" : mix.id, title: mix.name,
+                          subtitle: mix.label)
                       }.buttonStyle(ArtworkButton()).hoverHint("查看 " + mix.name + " · " + mix.label)
                     }
                   }
                 }
               }
             }
-          }.padding(.horizontal, inset).padding(.top,Design.pageTop).padding(.bottom, Layout.endSpace)
-            .background(BrowseOffset(key:rememberScroll ? "scroll-\(page.title)-\(feed.source.key)-\(home ? 0 : feed.topic)-\(home ? 0 : feed.page)" : "",ready:home || (page == .browse ? !feed.playlists.isEmpty : !feed.charts.isEmpty)))
+          }.padding(.horizontal, inset).padding(.top, Design.pageTop).padding(
+            .bottom, Layout.endSpace
+          )
+          .background(
+            BrowseOffset(
+              key: rememberScroll
+                ? "scroll-\(page.title)-\(feed.source.key)-\(home ? 0 : feed.topic)-\(home ? 0 : feed.page)"
+                : "",
+              ready: home || (page == .browse ? !feed.playlists.isEmpty : !feed.charts.isEmpty)))
         }
         .onAppear {
-          if !rememberScroll { scroll.scrollTo("top",anchor:.top) }
+          if !rememberScroll { scroll.scrollTo("top", anchor: .top) }
         }
         .onChange(of: feed.playlists.map(\.id)) { _, _ in
           if !rememberScroll && !home { scroll.scrollTo("top", anchor: .top) }
@@ -337,7 +348,9 @@ struct ExploreView: View {
                 .black.opacity(0.48), in: Circle())
             }.buttonStyle(.plain).padding(9).hoverHint(playRequest == item ? "取消加载" : "播放歌单")
           }
-        }.animation(reduceMotion ? nil : Design.hover,value:hovering == item || playRequest == item).onHover { over in if over { hovering = item } else if hovering == item { hovering = nil }
+        }.animation(
+          reduceMotion ? nil : Design.hover, value: hovering == item || playRequest == item
+        ).onHover { over in if over { hovering = item } else if hovering == item { hovering = nil }
         }
       }
     }
@@ -432,7 +445,7 @@ struct ChartPreview: View {
         lib.go(.shelf(shelf))
       } label: {
         ZStack(alignment: .leading) {
-          Cover(shelf.art, Design.coverRadius,seed:shelf.title)
+          Cover(shelf.art, Design.coverRadius, seed: shelf.title)
           LinearGradient(
             colors: [.black.opacity(0.16), .black.opacity(0.66)], startPoint: .topTrailing,
             endPoint: .bottomLeading)

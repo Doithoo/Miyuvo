@@ -132,9 +132,9 @@ struct Line: Identifiable, Equatable {
   let progress = Transport()
   private(set) var pulse = PlaybackPulse()
   var visualsVisible = true {
-    didSet { if oldValue != visualsVisible { pulse.reset(enabled:showPulse && visualsVisible) } }
+    didSet { if oldValue != visualsVisible { pulse.reset(enabled: showPulse && visualsVisible) } }
   }
-  var preciseTime:Double {
+  var preciseTime: Double {
     if let local { return local.elapsed }
     let time = av.currentTime().seconds
     return local == nil && av.currentItem != nil && time.isFinite ? time : progress.elapsed
@@ -408,6 +408,7 @@ struct Line: Identifiable, Equatable {
     }
   }
   func shutdown() {
+    if system && !library.downloads.jobs.isEmpty { library.downloads.pauseAll() }
     outputs.stop()
     sync.stop()
     shortcuts.stop()
@@ -465,14 +466,14 @@ struct Line: Identifiable, Equatable {
     }
     return positions
   }
-  func insert(_ songs: [Song], before target: Int, after:Bool = false) {
+  func insert(_ songs: [Song], before target: Int, after: Bool = false) {
     let slots = nextPositions
     guard !songs.isEmpty, let position = slots.firstIndex(of: target) else { return }
     rememberPrevious()
     let insertAt = queue.count
     if after {
-      queue.append(contentsOf:songs)
-      order.schedule(Array(insertAt..<queue.count),before:-1,in:slots,at:position+1)
+      queue.append(contentsOf: songs)
+      order.schedule(Array(insertAt..<queue.count), before: -1, in: slots, at: position + 1)
     } else if shuffle || loop == .one {
       queue.append(contentsOf: songs)
       order.schedule(Array(insertAt..<queue.count), before: target, in: slots, at: position)
@@ -510,8 +511,8 @@ struct Line: Identifiable, Equatable {
     order = PlaybackOrder()
     start(0, from: moment.time)
   }
-  @ObservationIgnored private var playlistID:String?
-  func play(_ songs: [Song], at position: Int = 0, playlistID:String? = nil) {
+  @ObservationIgnored private var playlistID: String?
+  func play(_ songs: [Song], at position: Int = 0, playlistID: String? = nil) {
     guard songs.indices.contains(position) else { return }
     self.playlistID = playlistID
     canSuggestQueue = false
@@ -646,7 +647,10 @@ struct Line: Identifiable, Equatable {
     candidate = nil
     accepted = false
   }
+  @ObservationIgnored private var mixTask: Task<Void, Never>?
   private func clearPrefetch() {
+    mixTask?.cancel()
+    mixTask = nil
     buffer?.cancel()
     buffer = nil
     av.volume = Float(volume)
@@ -667,9 +671,22 @@ struct Line: Identifiable, Equatable {
       if local == nil, sound.transition == .overlap, playing, !waiting, current != request.song,
         shuffle || current?.precedes(request.song) != true
       {
-        buffer.blend(
-          outgoing: av, seconds: sound.seconds, volume: Float(volume), speed: Float(speed),
-          remaining: progress.duration - progress.elapsed)
+        if mixTask == nil, progress.duration - progress.elapsed <= sound.seconds + 0.5 {
+          mixTask = Task { [weak self, weak buffer] in
+            while !Task.isCancelled, let self, let buffer, self.buffer === buffer, self.playing {
+              guard self.library.allows(request.source, primary: request.source),
+                request.network == AppNetwork.shared.route
+              else {
+                self.clearPrefetch()
+                return
+              }
+              buffer.blend(
+                outgoing: self.av, seconds: self.sound.seconds, volume: Float(self.volume),
+                speed: Float(self.speed), remaining: self.progress.duration - self.preciseTime)
+              try? await Task.sleep(for: .milliseconds(32))
+            }
+          }
+        }
       }
       return
     }
@@ -688,6 +705,7 @@ struct Line: Identifiable, Equatable {
       guard let self, let stream = try? await self.resolveStream(request), !Task.isCancelled,
         self.library.allows(script, primary: script), request.network == AppNetwork.shared.route
       else { return nil }
+      guard self.requested?.song == request.song else { return stream }
       self.buffer = StreamBuffer(
         stream.url, device: self.outputs.selected?.id, muted: !self.system,
         expected: request.song.duration)
@@ -698,7 +716,10 @@ struct Line: Identifiable, Equatable {
     async throws -> URL
   {
     let stream: Resolution.Stream
-    if let ready = await prepared?.value {
+    if let prepared,
+      let ready = await withTaskCancellationHandler(
+        operation: { await prepared.value }, onCancel: { prepared.cancel() })
+    {
       stream = ready
     } else {
       try Task.checkCancellation()
@@ -737,7 +758,8 @@ struct Line: Identifiable, Equatable {
     if automatic, prepareOnline, let requested, requested.song == queue[position],
       requested.source.id == library.activeID, requested.source.script == library.active?.script,
       requested.quality == library.quality, requested.network == AppNetwork.shared.route,
-      requested.matchCatalogs == library.matchCatalogs, !AppNetwork.shared.offline
+      requested.matchCatalogs == library.matchCatalogs,
+      library.downloads.file(queue[position]) == nil, !AppNetwork.shared.offline
     {
       incoming = buffer
       buffer = nil
@@ -839,7 +861,9 @@ struct Line: Identifiable, Equatable {
           try Task.checkCancellation()
           if trusted(request) {
             library.sourceStatus[request.source.id] = "取址失败"
-            library.report(route, error is URLError ? "网络" : "取址", "失败")
+            library.report(
+              route, error is URLError || error.localizedDescription.contains("网络") ? "网络" : "取址",
+              PlaybackAttempt.reason(error))
           }
           last = error
         }
@@ -1121,7 +1145,7 @@ struct Line: Identifiable, Equatable {
   }
   private func record(_ song: Song) {
     library.report(origin, "起播", accepted ? "播放未核实版本" : "成功")
-    if let id = usedScript, !accepted {
+    if let id = usedScript, !accepted, let primary, library.allows(primary, primary: primary) {
       library.sourceStatus[id] = "最近播放成功"
       library.successes[id] = Date()
     }
@@ -1131,7 +1155,10 @@ struct Line: Identifiable, Equatable {
     failures = 0
     fallback = nil
     if !accepted {
-      library.record(song, newPlay: !countedPlay,playlistID:playlistID)
+      let sourceList = playlistID.flatMap { id in library.data.lists.first { $0.id == id } }
+      library.record(
+        song, newPlay: !countedPlay,
+        playlistID: sourceList.flatMap { library.contains(song, in: $0) ? $0.id : nil })
       countedPlay = !song.live
     }
     syncSystem()
@@ -1153,7 +1180,9 @@ struct Line: Identifiable, Equatable {
         return
       }
     }
-    if let id = usedScript { library.sourceStatus[id] = "最近播放失败" }
+    if let id = usedScript, library.scripts.contains(where: { $0.id == id }) {
+      library.sourceStatus[id] = "最近播放失败"
+    }
     failure = failures >= 3 ? "连续三首无法播放，已暂停。" + text : text
     library.notice = failure
     syncSystem()
@@ -1224,7 +1253,9 @@ struct Line: Identifiable, Equatable {
   }
   func next(automatic: Bool = false) {
     guard !queue.isEmpty else { return }
-    if !automatic, recorded,playing,progress.elapsed < 15,let current { library.markSkipped(current) }
+    if !automatic, recorded, playing, progress.elapsed < 15, let current {
+      library.markSkipped(current)
+    }
     if automatic && stopAfterTrack {
       stopAfterTrack = false
       reset()

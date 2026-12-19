@@ -55,7 +55,7 @@ struct CollectionData: Codable {
   var aliases: [String: String]?
   var moments: [Moment]?
   var listens: [Listen]?
-  var skipped:[String:Int]?
+  var skipped: [String: Int]?
   func plays(_ song: Song) -> Int { max(0, playCounts?[song.id] ?? 0) }
   mutating func countPlay(_ song: Song) {
     guard !song.live else { return }
@@ -106,7 +106,7 @@ struct CollectionData: Codable {
   // Listening leaves the browsed page and its navigation stacks intact.
   var listening = false { didSet { wakeControls() } }
   var controlsIdle = false
-  @ObservationIgnored private var restTask:Task<Void,Never>?
+  @ObservationIgnored private var restTask: Task<Void, Never>?
   @ObservationIgnored private var lastInput = Date.distantPast
   func wakeControls() {
     lastInput = Date()
@@ -116,8 +116,11 @@ struct CollectionData: Codable {
       defer { self?.restTask = nil }
       while let self, self.listening {
         let delay = 5 + self.lastInput.timeIntervalSinceNow
-        if delay <= 0 { self.controlsIdle = true; break }
-        try? await Task.sleep(for:.seconds(min(5,delay)))
+        if delay <= 0 {
+          self.controlsIdle = true
+          break
+        }
+        try? await Task.sleep(for: .seconds(min(5, delay)))
       }
     }
   }
@@ -187,6 +190,7 @@ struct CollectionData: Codable {
     return true
   }
   private func show(_ target: Page) {
+    selectedSongs = []
     queueFromListening = false
     listeningOverQueue = false
     listening = false
@@ -201,7 +205,8 @@ struct CollectionData: Codable {
   func saveShelf(_ shelf: Shelf, songs: [Song]) {
     guard !songs.isEmpty else { return }
     if !data.lists.contains(where: { $0.id == shelf.id }) {
-      data.lists.append(Playlist(id: shelf.id, name: shelf.title, songs: songs, remoteIDs: Set(songs.map(\.id))))
+      data.lists.append(
+        Playlist(id: shelf.id, name: shelf.title, songs: songs, remoteIDs: Set(songs.map(\.id))))
     }
     go(.list(shelf.id))
   }
@@ -238,26 +243,39 @@ struct CollectionData: Codable {
   }
   var scene = Mix.byTime(Date())
   var revision = 0
+  @ObservationIgnored private var membership: [String: Set<String>] = [:]
+  @ObservationIgnored private var likedIDs: Set<String>?
+  func contains(_ song: Song, in list: Playlist) -> Bool {
+    _ = data.lists
+    _ = downloads.records
+    if let ids = membership[list.id] { return ids.contains(song.id) }
+    let songs = data.tracks(in: list, downloads: list.rule == nil ? [] : downloads.saved)
+    let ids = Set(songs.map(\.id))
+    membership[list.id] = ids
+    return ids.contains(song.id)
+  }
+  func invalidateMembership() { membership.removeAll() }
   var selectedSongs = [Song]()
   @ObservationIgnored var positions = [Page: ListPosition]()
-  private func positionKey(_ page:Page)->String? {
+  private func positionKey(_ page: Page) -> String? {
     switch page {
-    case .list(let id):return "list-"+id
-    case .shelf(let shelf):return shelf.id
-    case .local,.likes,.recent,.downloads,.duplicates,.missing,.queue:return page.title
-    case .works(let artist,let album):return "works-"+artist+"\n"+album
-    default:return nil
+    case .list(let id): return "list-" + id
+    case .shelf(let shelf): return shelf.id
+    case .local, .likes, .recent, .downloads, .duplicates, .missing, .queue: return page.title
+    case .works(let artist, let album): return "works-" + artist + "\n" + album
+    default: return nil
     }
   }
-  func lastPosition(_ page:Page)->ListPosition? {
+  func lastPosition(_ page: Page) -> ListPosition? {
     if let pos = positions[page] { return pos }
-    guard let key = positionKey(page),let bytes = searchDefaults?.data(forKey:"position-"+key) else { return nil }
-    return try? JSONDecoder().decode(ListPosition.self,from:bytes)
+    guard let key = positionKey(page), let bytes = searchDefaults?.data(forKey: "position-" + key)
+    else { return nil }
+    return try? JSONDecoder().decode(ListPosition.self, from: bytes)
   }
-  func storePosition(_ pos:ListPosition?,on page:Page) {
+  func storePosition(_ pos: ListPosition?, on page: Page) {
     positions[page] = pos
     guard let key = positionKey(page) else { return }
-    searchDefaults?.set(pos.flatMap { try? JSONEncoder().encode($0) },forKey:"position-"+key)
+    searchDefaults?.set(pos.flatMap { try? JSONEncoder().encode($0) }, forKey: "position-" + key)
   }
   private let searchDefaults: UserDefaults?
   var history = [String]() {
@@ -287,22 +305,29 @@ struct CollectionData: Codable {
   var fallbackIDs = [String]() {
     didSet { searchDefaults?.set(fallbackIDs, forKey: "fallbackIDs") }
   }
-  var sourceStatus = [String: String]() { didSet { searchDefaults?.set(sourceStatus,forKey:"sourceHealth") } }
-  var successes = [String: Date]() { didSet { searchDefaults?.set(successes,forKey:"sourcePlayed") } }
-  var capabilities = [String: String]() { didSet { searchDefaults?.set(capabilities,forKey:"sourceCapabilities") } }
+  var sourceStatus = [String: String]() {
+    didSet { searchDefaults?.set(sourceStatus, forKey: "sourceHealth") }
+  }
+  var successes = [String: Date]() {
+    didSet { searchDefaults?.set(successes, forKey: "sourcePlayed") }
+  }
+  var capabilities = [String: String]() {
+    didSet { searchDefaults?.set(capabilities, forKey: "sourceCapabilities") }
+  }
   var attempts = [PlaybackAttempt]()
-  func report(_ name:String, _ stage:String, _ result:String) {
-    attempts.insert(PlaybackAttempt(name:name,stage:stage,result:result),at:0)
+  func report(_ name: String, _ stage: String, _ result: String) {
+    attempts.insert(PlaybackAttempt(name: name, stage: stage, result: result), at: 0)
     if attempts.count > 40 { attempts.removeLast() }
   }
-  func health(_ id:String) -> String {
-    let when = successes[id].map { " · 上次成功 " + $0.formatted(date:.abbreviated,time:.shortened) } ?? ""
+  func health(_ id: String) -> String {
+    let when =
+      successes[id].map { " · 上次成功 " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
     return (sourceStatus[id] ?? "尚未验证") + when + (capabilities[id] ?? "")
   }
   func allows(_ script: Script, primary: Script) -> Bool {
-    activeID == primary.id && active?.script == primary.script && !AppNetwork.shared.offline &&
-    (script.id == primary.id || fallbackIDs.contains(script.id)) &&
-    scripts.contains { $0.id == script.id && $0.script == script.script }
+    activeID == primary.id && active?.script == primary.script && !AppNetwork.shared.offline
+      && (script.id == primary.id || fallbackIDs.contains(script.id))
+      && scripts.contains { $0.id == script.id && $0.script == script.script }
   }
   var aliasSong: Song?
   var aliasName = ""
@@ -330,51 +355,77 @@ struct CollectionData: Codable {
   private let writer = DispatchQueue(label: "Miyuvo.save", qos: .utility)
   private var canSave = true
   private struct Edit {
-    var lists:[Playlist]?
-    var likes:[Song]?
-    var local:[Song]?
-    var recent:[Song]?
-    var sort:(Page,TrackOrder)?
-    var label:String { sort != nil ? "排序" : lists != nil ? "歌单更改" : likes != nil ? "喜欢更改" : recent != nil ? "最近播放更改" : "本地曲目更改" }
+    var lists: [Playlist]?
+    var likes: [Song]?
+    var local: [Song]?
+    var recent: [Song]?
+    var sort: (Page, TrackOrder)?
+    var label: String {
+      sort != nil
+        ? "排序" : lists != nil ? "歌单更改" : likes != nil ? "喜欢更改" : recent != nil ? "最近播放更改" : "本地曲目更改"
+    }
   }
   private var undoStack = [Edit]()
   private var redoStack = [Edit]()
   @ObservationIgnored private var applying = false
-  var undoLabel:String? { undoStack.last?.label }
-  var redoLabel:String? { redoStack.last?.label }
-  var sortChange: (page:Page,value:TrackOrder,token:UUID)?
-  @ObservationIgnored var sorts = [Page:TrackOrder]()
-  private func remember(_ edit:Edit) {
+  var undoLabel: String? { undoStack.last?.label }
+  var redoLabel: String? { redoStack.last?.label }
+  var sortChange: (page: Page, value: TrackOrder, token: UUID)?
+  @ObservationIgnored var sorts = [Page: TrackOrder]()
+  private func remember(_ edit: Edit) {
     undoStack.append(edit)
     if undoStack.count > 20 { undoStack.removeFirst() }
     redoStack = []
   }
-  func sort(_ page:Page,from:TrackOrder,to:TrackOrder) {
+  func sort(_ page: Page, from: TrackOrder, to: TrackOrder) {
     guard from != to else { return }
     sorts[page] = to
-    remember(Edit(sort:(page,from)))
+    remember(Edit(sort: (page, from)))
   }
-  func restoreLists(redo:Bool = false) {
+  func restoreLists(redo: Bool = false) {
     guard let edit = redo ? redoStack.popLast() : undoStack.popLast() else { return }
     applying = true
     defer { applying = false }
     var inverse = Edit()
     var copy = data
-    if let lists = edit.lists { inverse.lists = copy.lists; copy.lists = lists }
-    if let likes = edit.likes { inverse.likes = copy.likes; copy.likes = likes }
-    if let local = edit.local { inverse.local = copy.local; copy.local = local }
-    if let recent = edit.recent { inverse.recent = copy.recent; copy.recent = recent }
-    if let (target,value) = edit.sort {
-      inverse.sort = (target,sorts[target] ?? TrackOrder())
+    if let lists = edit.lists {
+      inverse.lists = copy.lists
+      copy.lists = lists
+    }
+    if let likes = edit.likes {
+      inverse.likes = copy.likes
+      copy.likes = likes
+    }
+    if let local = edit.local {
+      inverse.local = copy.local
+      copy.local = local
+    }
+    if let recent = edit.recent {
+      inverse.recent = copy.recent
+      copy.recent = recent
+    }
+    if let (target, value) = edit.sort {
+      inverse.sort = (target, sorts[target] ?? TrackOrder())
       sorts[target] = value
-      if var pos = lastPosition(target) { pos.order = value; storePosition(pos,on:target) }
-      sortChange = (target,value,UUID())
-    } else { data = copy }
+      if var pos = lastPosition(target) {
+        pos.order = value
+        storePosition(pos, on: target)
+      }
+      sortChange = (target, value, UUID())
+    } else {
+      data = copy
+    }
     if redo { undoStack.append(inverse) } else { redoStack.append(inverse) }
     if !valid(page) { go(.likes) }
   }
   var data: CollectionData {
     didSet {
+      if oldValue.likes != data.likes { likedIDs = nil }
+      if oldValue.lists != data.lists {
+        invalidateMembership()
+      } else {
+        for list in data.lists where list.rule != nil { membership[list.id] = nil }
+      }
       revision &+= 1
       if !applying {
         var edit = Edit()
@@ -382,7 +433,9 @@ struct CollectionData: Codable {
         if oldValue.likes != data.likes { edit.likes = oldValue.likes }
         if oldValue.local != data.local { edit.local = oldValue.local }
         if oldValue.recent != data.recent { edit.recent = oldValue.recent }
-        if edit.lists != nil || edit.likes != nil || edit.local != nil || edit.recent != nil { remember(edit) }
+        if edit.lists != nil || edit.likes != nil || edit.local != nil || edit.recent != nil {
+          remember(edit)
+        }
       }
       save()
     }
@@ -415,9 +468,10 @@ struct CollectionData: Codable {
   init(root: URL = LocalFiles.root, searchDefaults defaults: UserDefaults? = nil) {
     searchDefaults = defaults ?? (root == LocalFiles.root ? .standard : nil)
     downloads = Downloads(root: root)
-    sourceStatus = searchDefaults?.dictionary(forKey:"sourceHealth") as? [String:String] ?? [:]
-    successes = searchDefaults?.dictionary(forKey:"sourcePlayed") as? [String:Date] ?? [:]
-    capabilities = searchDefaults?.dictionary(forKey:"sourceCapabilities") as? [String:String] ?? [:]
+    sourceStatus = searchDefaults?.dictionary(forKey: "sourceHealth") as? [String: String] ?? [:]
+    successes = searchDefaults?.dictionary(forKey: "sourcePlayed") as? [String: Date] ?? [:]
+    capabilities =
+      searchDefaults?.dictionary(forKey: "sourceCapabilities") as? [String: String] ?? [:]
     fallbackIDs = searchDefaults?.stringArray(forKey: "fallbackIDs") ?? []
     file = root.appending(path: "Library.json")
     scriptsFile = root.appending(path: "Sources.json")
@@ -441,7 +495,8 @@ struct CollectionData: Codable {
       canSave = false
       notice = "资料库读取失败，本次修改不会覆盖原文件。" + error.localizedDescription
     }
-    undoStack = [];redoStack = []
+    undoStack = []
+    redoStack = []
     if let bytes = try? Data(contentsOf: scriptsFile) {
       scripts = (try? JSONDecoder().decode([Script].self, from: bytes)) ?? []
     }
@@ -451,13 +506,17 @@ struct CollectionData: Codable {
     discovery.select(saved ?? (active == nil ? .audius : .wy))
     discovery.configure(searchDefaults)
   }
+  @ObservationIgnored private var queuedWrite: DispatchWorkItem?
   private func save() {
     guard canSave else { return }
-    writer.async { [file, data, weak self] in
+    queuedWrite?.cancel()
+    let write = DispatchWorkItem { [file, data, weak self] in
       do { try JSONEncoder().encode(data).write(to: file, options: .atomic) } catch {
         DispatchQueue.main.async { self?.notice = "资料库保存失败。" + error.localizedDescription }
       }
     }
+    queuedWrite = write
+    writer.async(execute: write)
   }
   var root: URL { file.deletingLastPathComponent() }
   var snapshots: URL { root.appending(path: "Snapshots") }
@@ -475,11 +534,16 @@ struct CollectionData: Codable {
     let updated = replace ? archive.collection : archive.merging(into: data)
     try JSONEncoder().encode(updated).write(to: file, options: .atomic)
     data = updated
-    undoStack = []; redoStack = []; sorts = [:]
+    undoStack = []
+    redoStack = []
+    sorts = [:]
     positions.removeAll()
     if !valid(page) { go(.likes) }
   }
-  func flush() { writer.sync {} }
+  func flush() {
+    writer.sync {}
+    queuedWrite = nil
+  }
   private var sessionFile: URL { file.deletingLastPathComponent().appending(path: "Queue.json") }
   func restoreSession() -> PlaybackSession? {
     guard canSave, let data = try? Data(contentsOf: sessionFile),
@@ -509,17 +573,17 @@ struct CollectionData: Codable {
     show(dest)
   }
   @ObservationIgnored private var finderURLs = [URL]()
-  @ObservationIgnored private var finderTask:Task<Void,Never>?
-  func openFile(_ url:URL,player:Player) {
+  @ObservationIgnored private var finderTask: Task<Void, Never>?
+  func openFile(_ url: URL, player: Player) {
     guard url.isFileURL else { return }
     finderURLs.append(url)
     finderTask?.cancel()
-    finderTask = Task { [weak self,weak player] in
-      try? await Task.sleep(for:.milliseconds(120))
-      guard !Task.isCancelled,let self,let player else { return }
+    finderTask = Task { [weak self, weak player] in
+      try? await Task.sleep(for: .milliseconds(120))
+      guard !Task.isCancelled, let self, let player else { return }
       let files = self.finderURLs
       self.finderURLs = []
-      self.load(files,playWith:player)
+      self.load(files, playWith: player)
     }
   }
   func openLink(_ url: URL) {
@@ -564,8 +628,12 @@ struct CollectionData: Codable {
       data.likes.insert(song, at: 0)
     }
   }
-  func liked(_ song: Song) -> Bool { data.likes.contains { $0.id == song.id } }
-  func record(_ song: Song, newPlay: Bool = true, playlistID:String? = nil) {
+  func liked(_ song: Song) -> Bool {
+    _ = data.likes
+    if likedIDs == nil { likedIDs = Set(data.likes.map(\.id)) }
+    return likedIDs?.contains(song.id) == true
+  }
+  func record(_ song: Song, newPlay: Bool = true, playlistID: String? = nil) {
     var copy = data
     copy.recent.removeAll { $0.id == song.id }
     copy.recent.insert(song, at: 0)
@@ -575,7 +643,7 @@ struct CollectionData: Codable {
       copy.countPlay(song)
       if !song.live && (searchDefaults?.object(forKey: "keepJournal") as? Bool) != false {
         if copy.listens == nil { copy.listens = [] }
-        copy.listens?.append(Listen(song: song,playlistID:playlistID))
+        copy.listens?.append(Listen(song: song, playlistID: playlistID))
         if let count = copy.listens?.count, count > 10000 {
           copy.listens?.removeFirst(count - 10000)
         }
@@ -583,20 +651,24 @@ struct CollectionData: Codable {
     }
     // A newly played track must survive undoing an earlier history edit.
     for i in undoStack.indices where undoStack[i].recent != nil {
-      undoStack[i].recent = Array(([song] + (undoStack[i].recent ?? []).filter { $0.id != song.id }).prefix(100))
+      undoStack[i].recent = Array(
+        ([song] + (undoStack[i].recent ?? []).filter { $0.id != song.id }).prefix(100))
     }
     for i in redoStack.indices where redoStack[i].recent != nil {
-      redoStack[i].recent = Array(([song] + (redoStack[i].recent ?? []).filter { $0.id != song.id }).prefix(100))
+      redoStack[i].recent = Array(
+        ([song] + (redoStack[i].recent ?? []).filter { $0.id != song.id }).prefix(100))
     }
     applying = true
     data = copy
     applying = false
   }
-  func markSkipped(_ song:Song) {
-    guard !song.live,(searchDefaults?.object(forKey:"keepJournal") as? Bool) != false else { return }
+  func markSkipped(_ song: Song) {
+    guard !song.live, (searchDefaults?.object(forKey: "keepJournal") as? Bool) != false else {
+      return
+    }
     var count = data.skipped ?? [:]
     if count.count > 10000 { count.removeAll() }
-    count[song.id] = min(10,max(0,count[song.id] ?? 0))+1
+    count[song.id] = min(10, max(0, count[song.id] ?? 0)) + 1
     data.skipped = count
   }
   func create(_ name: String) {
@@ -623,9 +695,12 @@ struct CollectionData: Codable {
     panel.prompt = "导入音乐"
     if panel.runModal() == .OK { load(panel.urls) }
   }
-  @ObservationIgnored private var waitingFiles = [(urls:[URL],player:Player?)]()
-  func load(_ urls: [URL],playWith player:Player? = nil) {
-    if importing { waitingFiles.append((urls,player));return }
+  @ObservationIgnored private var waitingFiles = [(urls: [URL], player: Player?)]()
+  func load(_ urls: [URL], playWith player: Player? = nil) {
+    if importing {
+      waitingFiles.append((urls, player))
+      return
+    }
     importing = true
     go(.local)
     Task {
@@ -633,7 +708,7 @@ struct CollectionData: Codable {
         importing = false
         if !waitingFiles.isEmpty {
           let next = waitingFiles.removeFirst()
-          load(next.urls,playWith:next.player)
+          load(next.urls, playWith: next.player)
         }
       }
       let songs = await LocalFiles.scan(urls)
@@ -668,7 +743,8 @@ struct CollectionData: Codable {
     fallbackIDs = fallbackIDs.filter { id in
       new.contains { $0.id == id && $0.script == scripts.first(where: { $0.id == id })?.script }
     }
-    let kept = Set(new.filter { s in scripts.contains { $0.id == s.id && $0.script == s.script } }.map(\.id))
+    let kept = Set(
+      new.filter { s in scripts.contains { $0.id == s.id && $0.script == s.script } }.map(\.id))
     sourceStatus = sourceStatus.filter { kept.contains($0.key) }
     successes = successes.filter { kept.contains($0.key) }
     capabilities = capabilities.filter { kept.contains($0.key) }

@@ -20,8 +20,10 @@ private struct AudioCanvas: View {
           }
         }.id(player.current?.id).transition(.opacity)
       }
-    }.animation(reduce ? nil : .easeInOut(duration:0.35),value:player.current?.id).animation(reduce ? nil : .easeOut(duration: 0.32), value: active)
-      .allowsHitTesting(false).accessibilityHidden(true)
+    }.animation(reduce ? nil : .easeInOut(duration: 0.35), value: player.current?.id).animation(
+      reduce ? nil : .easeOut(duration: 0.32), value: active
+    )
+    .allowsHitTesting(false).accessibilityHidden(true)
   }
 }
 
@@ -56,7 +58,7 @@ struct PlayingCover: View {
   var seed = ""
   @State private var palette = CoverPalette()
   var body: some View {
-    Cover(art, side / 6,seed:seed).frame(width: side, height: side)
+    Cover(art, side / 6, seed: seed).frame(width: side, height: side)
       .background {
         CoverMotion(palette: palette, side: side)
           .frame(width: side + 30, height: side + 30)

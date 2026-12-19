@@ -17,7 +17,7 @@ struct ListeningArtwork: View {
     let span = lyrics ? (layout.controls - side) / 2 + layout.gap * 0.81 : nil
     Group {
       if reduceTransparency {
-        Cover(art, min(23, side * 0.046),seed:player.current?.coverSeed ?? "")
+        Cover(art, min(23, side * 0.046), seed: player.current?.coverSeed ?? "")
       } else {
         Cover(art, 0, seed: player.current?.coverSeed ?? "").mask { ArtworkFeather.cover }
       }

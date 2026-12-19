@@ -44,7 +44,7 @@ struct TrackPager: View {
   }
 }
 
-enum TrackField: String,Codable, CaseIterable {
+enum TrackField: String, Codable, CaseIterable {
   case original = "原始顺序"
   case title = "歌曲"
   case artist = "艺人"
@@ -54,13 +54,13 @@ enum TrackField: String,Codable, CaseIterable {
   case liked = "喜欢"
 }
 
-enum TrackFilter: String,Codable {
+enum TrackFilter: String, Codable {
   case all = "所有歌曲"
   case liked = "仅喜欢"
   case downloaded = "仅已下载"
 }
 
-struct TrackOrder: Codable,Equatable {
+struct TrackOrder: Codable, Equatable {
   var field = TrackField.original
   var descending = false
 

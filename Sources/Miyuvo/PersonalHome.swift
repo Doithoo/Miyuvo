@@ -6,19 +6,25 @@ enum SelectionMix: String, CaseIterable {
   case rediscover = "久未听见"
   case new = "收藏后未听"
   case mood = "此刻心情"
-  static let initial = allCases.map(\.rawValue).joined(separator:",")
+  static let initial = allCases.map(\.rawValue).joined(separator: ",")
 }
 extension CollectionData {
-  func selected(_ mix: SelectionMix, downloads: [Song], day: Date = Date(), scene:Mix? = nil, available:Set<String>? = nil) -> [Song] {
-    func allowed(_ song:Song)->Bool { !song.live && (available?.contains(song.id) ?? true) }
+  func selected(
+    _ mix: SelectionMix, downloads: [Song], day: Date = Date(), scene: Mix? = nil,
+    available: Set<String>? = nil
+  ) -> [Song] {
+    func allowed(_ song: Song) -> Bool { !song.live && (available?.contains(song.id) ?? true) }
     let recentIDs = Set(recent.prefix(30).map(\.id))
     switch mix {
     case .frequent:
-      let month = (listens ?? []).filter { day.timeIntervalSince($0.date) < 30*86400 && $0.date <= day }
+      let month = (listens ?? []).filter {
+        day.timeIntervalSince($0.date) < 30 * 86400 && $0.date <= day
+      }
       if !month.isEmpty {
-        let groups = Dictionary(grouping:month,by:{ $0.song.id })
+        let groups = Dictionary(grouping: month, by: { $0.song.id })
         return groups.values.compactMap(\.last).sorted {
-          let a = groups[$0.song.id]?.count ?? 0,b = groups[$1.song.id]?.count ?? 0
+          let a = groups[$0.song.id]?.count ?? 0
+          let b = groups[$1.song.id]?.count ?? 0
           return a == b ? $0.date > $1.date : a > b
         }.map(\.song).filter(allowed)
       }
@@ -32,8 +38,9 @@ extension CollectionData {
       return likes.filter { song in
         allowed(song) && last[song.id].map { $0 < cutoff } == true
       }.sorted { (last[$0.id] ?? day) < (last[$1.id] ?? day) }
-    case .daily,.mood:
-      let eligible = tracks(in: Playlist(name: "", rule: SmartRule()), downloads: downloads).filter(allowed)
+    case .daily, .mood:
+      let eligible = tracks(in: Playlist(name: "", rule: SmartRule()), downloads: downloads).filter(
+        allowed)
       let style = mix == .mood ? scene ?? Mix.byTime(day) : nil
       let preferences = Set((recent.prefix(30) + likes.prefix(50)).compactMap(\.genre))
       let styles = style?.keywords ?? []
@@ -45,10 +52,10 @@ extension CollectionData {
         var score = Int(((value &* 1_103_515_245) >> 12).magnitude % 100)
         if liked.contains(song.id) { score += 15 }
         if artists.contains(song.artist) { score += 25 }
-        if let genre = song.genre,preferences.contains(genre) { score += 20 }
+        if let genre = song.genre, preferences.contains(genre) { score += 20 }
         if let style {
-          let text = [song.name,song.album,song.genre ?? ""].joined(separator:" ").lowercased()
-          if styles.contains(where:{ text.contains($0) }) { score += 140 }
+          let text = [song.name, song.album, song.genre ?? ""].joined(separator: " ").lowercased()
+          if styles.contains(where: { text.contains($0) }) { score += 140 }
           score += Int((value ^ Int(style.id.utf8.first ?? 1)) & 31)
         }
         if (skipped?[song.id] ?? 0) > 1 { score -= 45 }
@@ -107,21 +114,36 @@ struct HomeSettings: View {
         }
       }
       DisclosureGroup("为你精选中的卡片") {
-        let current = cards.split(separator:",").map(String.init)
-        ForEach(current + SelectionMix.allCases.map(\.rawValue).filter { !current.contains($0) },id:\.self) { name in
+        let current = cards.split(separator: ",").map(String.init)
+        ForEach(
+          current + SelectionMix.allCases.map(\.rawValue).filter { !current.contains($0) },
+          id: \.self
+        ) { name in
           HStack {
-            Toggle(name,isOn:Binding(get:{ current.contains(name) },set:{ enabled in
-              let next = enabled ? current+[name] : current.filter { $0 != name }
-              if !next.isEmpty { cards = next.joined(separator:",") }
-            })).toggleStyle(.checkbox)
+            Toggle(
+              name,
+              isOn: Binding(
+                get: { current.contains(name) },
+                set: { enabled in
+                  let next = enabled ? current + [name] : current.filter { $0 != name }
+                  if !next.isEmpty { cards = next.joined(separator: ",") }
+                })
+            ).toggleStyle(.checkbox)
             Spacer()
-            if let i = current.firstIndex(of:name),i > 0 {
-              Button("上移") { var next = current; next.swapAt(i,i-1);cards = next.joined(separator:",") }
+            if let i = current.firstIndex(of: name), i > 0 {
+              Button("上移") {
+                var next = current
+                next.swapAt(i, i - 1)
+                cards = next.joined(separator: ",")
+              }
             }
           }
         }
       }
-      Button("恢复默认布局") { sections = HomePart.initial; cards = SelectionMix.initial }
+      Button("恢复默认布局") {
+        sections = HomePart.initial
+        cards = SelectionMix.initial
+      }
     }
   }
 }
@@ -129,10 +151,12 @@ struct PersonalRow: View {
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
   @AppStorage("personalCards") private var cards = SelectionMix.initial
-  @State private var suggestions = [SelectionMix:[Song]]()
+  @State private var suggestions = [SelectionMix: [Song]]()
   let part: HomePart
   var body: some View {
-    if part == .listening, let song = player.current, !player.canSuggestQueue, !AppNetwork.shared.offline || lib.downloads.file(song) != nil {
+    if part == .listening, let song = player.current, !player.canSuggestQueue,
+      !AppNetwork.shared.offline || lib.downloads.file(song) != nil
+    {
       HStack(spacing: 16) {
         Button {
           lib.listening = true
@@ -152,7 +176,7 @@ struct PersonalRow: View {
       }
     }
     if part == .personal, lib.hasMusic {
-      let active = cards.split(separator:",").compactMap { SelectionMix(rawValue:String($0)) }
+      let active = cards.split(separator: ",").compactMap { SelectionMix(rawValue: String($0)) }
       VStack(alignment: .leading, spacing: 12) {
         HStack {
           Text(part.rawValue).font(Design.sectionTitle)
@@ -171,9 +195,11 @@ struct PersonalRow: View {
                 lib.go(.selection(mix))
               } label: {
                 HStack(spacing: 12) {
-                  Cover(first.art, Design.coverRadius, seed: first.coverSeed).frame(width: 56, height: 56)
+                  Cover(first.art, Design.coverRadius, seed: first.coverSeed).frame(
+                    width: 56, height: 56)
                   VStack(alignment: .leading, spacing: 6) {
-                    Text(mix == .mood ? "此刻 · " + lib.scene.name : mix.rawValue).fontWeight(.semibold)
+                    Text(mix == .mood ? "此刻 · " + lib.scene.name : mix.rawValue).fontWeight(
+                      .semibold)
                     Text(songs.prefix(3).map(\.artist).joined(separator: " · ")).font(.callout)
                       .foregroundStyle(.secondary)
                   }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
@@ -186,7 +212,10 @@ struct PersonalRow: View {
         if AppNetwork.shared.offline && suggestions.values.allSatisfy(\.isEmpty) {
           Text("暂时没有可离线播放的精选曲目。").foregroundStyle(.secondary)
         }
-      }.task(id:cards+lib.scene.id+String(lib.revision)+String(lib.downloads.records.count)+String(AppNetwork.shared.offline)) {
+      }.task(
+        id: cards + lib.scene.id + String(lib.revision) + String(lib.downloads.records.count)
+          + String(AppNetwork.shared.offline)
+      ) {
         let result = await lib.recommend(active)
         if !Task.isCancelled { suggestions = result }
       }
@@ -220,13 +249,14 @@ struct Welcome: View {
       }
       item("配置播放音源或迁移歌单", "waveform") { lib.showSources = true }
       DisclosureGroup("第一次使用，从哪里开始？") {
-        VStack(alignment:.leading,spacing:7) {
+        VStack(alignment: .leading, spacing: 7) {
           Text("搜索平台决定在哪里查歌。浏览平台决定歌单广场和排行榜的内容，两者可以不同。")
           Text("播放音源负责提供音频。导入可信脚本后，选择并启用，在网络设置中测试取址，再双击歌曲试播。")
           Text("下载音质可单独选择，仅保存有权下载的歌曲。下载完成后，切换离线播放即可验证。")
-        }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+        }.font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
       }
-      Text("本地音乐和公开曲目无需另配音源。单击选中，双击播放。").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+      Text("本地音乐和公开曲目无需另配音源。单击选中，双击播放。").font(.callout).foregroundStyle(.secondary).fixedSize(
+        horizontal: false, vertical: true)
       Button("跳过") { dismiss() }.buttonStyle(.plain).foregroundStyle(.secondary)
     }.padding(32).frame(width: 420)
   }

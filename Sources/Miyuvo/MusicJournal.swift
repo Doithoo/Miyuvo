@@ -11,7 +11,7 @@ struct Listen: Identifiable, Codable {
   var id = UUID()
   var date = Date()
   var song: Song
-  var playlistID:String?
+  var playlistID: String?
 }
 extension Library {
   func bookmark(_ song: Song, time: Double, text: String? = nil) {
@@ -39,7 +39,10 @@ struct ListeningMonth {
   }
   var leading: Int { (calendar.component(.weekday, from: month) - calendar.firstWeekday + 7) % 7 }
   var count: Int { calendar.range(of: .day, in: .month, for: month)?.count ?? 30 }
-  var topArtist:String? { Dictionary(grouping:events,by:{ $0.song.artist }).max { $0.value.count < $1.value.count }?.key }
+  var topArtist: String? {
+    Dictionary(grouping: events, by: { $0.song.artist }).max { $0.value.count < $1.value.count }?
+      .key
+  }
   var top: Song? {
     let counts = Dictionary(grouping: events, by: { $0.song.id }).mapValues(\.count)
     return events.max { (counts[$0.song.id] ?? 0) < (counts[$1.song.id] ?? 0) }?.song
@@ -174,7 +177,7 @@ struct MusicJournal: View {
             }
           }
         }
-      }.padding(.horizontal,30).padding(.top,Design.pageTop).padding(.bottom, Layout.endSpace)
+      }.padding(.horizontal, 30).padding(.top, Design.pageTop).padding(.bottom, Layout.endSpace)
     }.alert("清空所有音乐足迹？", isPresented: $clear) {
       Button("取消", role: .cancel) {}
       Button("清空", role: .destructive) {

@@ -4,6 +4,17 @@ struct PlaybackAttempt: Identifiable {
   let id = UUID()
   let date = Date()
   let name, stage, result: String
+  static func reason(_ error: Error) -> String {
+    let text = error.localizedDescription
+    if error is URLError { return "连接失败" }
+    for code in [429, 403, 404, 500, 502, 503, 504] where text.contains("HTTP " + String(code)) {
+      return "HTTP " + String(code)
+    }
+    if text.contains("超时") { return "请求超时" }
+    if text.contains("不支持原曲平台") { return "不支持当前平台" }
+    if text.contains("检查网络") { return "请检查代理或网络" }
+    return "未取得可用地址"
+  }
   var label: String {
     [name, stage, result].map { value in
       let text = String(value.prefix(96))

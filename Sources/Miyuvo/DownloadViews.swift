@@ -58,9 +58,17 @@ struct DownloadSettings: View {
           }.value
         }
         LabeledContent("音频 · \(store.records.filter(\.available).count) 首", value: store.size)
-        LabeledContent("歌词与附带封面", value: ByteCountFormatter.string(fromByteCount: store.diskUsage.extras, countStyle: .file))
-        LabeledContent("网络响应缓存",value:ByteCountFormatter.string(fromByteCount:Int64(AppNetwork.shared.session.configuration.urlCache?.currentDiskUsage ?? 0),countStyle:.file))
-        LabeledContent("下载目录可用空间",value:store.availableSpace)
+        LabeledContent(
+          "歌词与附带封面",
+          value: ByteCountFormatter.string(fromByteCount: store.diskUsage.extras, countStyle: .file)
+        )
+        LabeledContent(
+          "网络响应缓存",
+          value: ByteCountFormatter.string(
+            fromByteCount: Int64(
+              AppNetwork.shared.session.configuration.urlCache?.currentDiskUsage ?? 0),
+            countStyle: .file))
+        LabeledContent("下载目录可用空间", value: store.availableSpace)
         Text("仅保存可获取的歌词与封面。同名文件自动编号，更改目录不会移动已有文件。可在「已下载」中管理文件。").font(.callout).foregroundStyle(
           .secondary)
       }
@@ -82,11 +90,12 @@ struct DownloadQueueView: View {
           Button("继续全部") { store.resumeAll() }.disabled(AppNetwork.shared.offline)
         }
         ForEach(store.batches) { batch in
-          Text(batch.label).font(.callout).foregroundStyle(.secondary).monospacedDigit().frame(maxWidth:.infinity,alignment:.leading)
+          Text(batch.label).font(.callout).foregroundStyle(.secondary).monospacedDigit().frame(
+            maxWidth: .infinity, alignment: .leading)
         }
         ForEach(Array(store.jobs.prefix(expanded ? store.jobs.count : 3))) { job in
           HStack(spacing: 12) {
-            Cover(job.song.art, 7,seed:job.song.coverSeed).frame(width: 42, height: 42)
+            Cover(job.song.art, 7, seed: job.song.coverSeed).frame(width: 42, height: 42)
             VStack(alignment: .leading, spacing: 5) {
               HStack {
                 Text(job.song.name).lineLimit(1).fontWeight(.medium)
@@ -159,7 +168,7 @@ struct DownloadActions: View {
         Button("查看下载任务") { lib.go(.downloads) }
         Button("取消下载任务") { store.cancel(song.id) }
       } else if let item = store.record(song.id), item.available {
-        if ["mp3","m4a"].contains(item.file.pathExtension.lowercased()) {
+        if ["mp3", "m4a"].contains(item.file.pathExtension.lowercased()) {
           Button("另存带歌曲标签的副本…") { TaggedAudio.save(item, library: lib) }
         }
         Button("在 Finder 中显示下载") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
@@ -185,23 +194,35 @@ struct DownloadConfirmation: ViewModifier {
   @Environment(Library.self) private var lib
   func body(content: Self.Content) -> some View {
     content.alert(
-      downloads.duplicates.isEmpty ? "下载 \(downloads.pending.count) 首歌曲？" : "本机已有 \(downloads.duplicates.count) 首相同录音",
+      downloads.duplicates.isEmpty
+        ? "下载 \(downloads.pending.count) 首歌曲？" : "本机已有 \(downloads.duplicates.count) 首相同录音",
       isPresented: Binding(
-        get: { !downloads.pending.isEmpty || !downloads.duplicates.isEmpty }, set: { if !$0 { downloads.pending = [];downloads.duplicates = [] } }),
-      presenting: (downloads.pending,downloads.duplicates)
+        get: { !downloads.pending.isEmpty || !downloads.duplicates.isEmpty },
+        set: {
+          if !$0 {
+            downloads.pending = []
+            downloads.duplicates = []
+          }
+        }),
+      presenting: (downloads.pending, downloads.duplicates)
     ) { selection in
-      let (songs,duplicates) = selection
+      let (songs, duplicates) = selection
       Button("取消", role: .cancel) {}
-      if (songs+duplicates).contains(where: \.needsSource) && lib.active == nil {
+      if (songs + duplicates).contains(where: \.needsSource) && lib.active == nil {
         Button("选择音源…") { lib.showSources = true }
       } else {
         if !songs.isEmpty { Button("下载 \(songs.count) 首新录音") { downloads.enqueue(songs) } }
-        if !duplicates.isEmpty { Button("仍下载全部 \(songs.count + duplicates.count) 首") { downloads.enqueue(songs+duplicates) } }
+        if !duplicates.isEmpty {
+          Button("仍下载全部 \(songs.count + duplicates.count) 首") {
+            downloads.enqueue(songs + duplicates)
+          }
+        }
       }
     } message: { _ in
       Text(
         (downloads.duplicates.isEmpty ? downloads.estimate : "重复录音会另存副本，保留原文件。")
-          + "仅下载有权保存的音乐。跳过 \(downloads.skipped) 项（已有、重复、本地文件或不支持下载）。自定义音源会收到曲目信息。\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
+          + (downloads.skipped > 0 ? "已略过 \(downloads.skipped) 项已下载、重复或不支持的曲目。" : "")
+          + "仅下载有权保存的音乐。自定义音源会收到曲目信息。\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
       )
     }
     .alert(

@@ -125,7 +125,7 @@ struct ListeningView: View {
   @Environment(Player.self) private var player
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var reduce
-  private var idle:Bool { lib.controlsIdle && !reduce && !NSWorkspace.shared.isVoiceOverEnabled }
+  private var idle: Bool { lib.controlsIdle && !reduce && !NSWorkspace.shared.isVoiceOverEnabled }
   @State private var palette = CoverPalette()
   var body: some View {
     let hasLyrics = player.hasLyrics
@@ -145,31 +145,31 @@ struct ListeningView: View {
     }.clipped().onContinuousHover { phase in
       if case .active = phase { lib.wakeControls() }
     }.onChange(of: player.playing) { lib.wakeControls() }
-      .animation(reduce ? nil : .easeInOut(duration:0.32),value:player.current?.id)
+      .animation(reduce ? nil : .easeInOut(duration: 0.32), value: player.current?.id)
       .background {
-      let dark = scheme == .dark
-      ZStack {
-        Color(nsColor: .windowBackgroundColor)
-        LinearGradient(
-          colors: [
-            palette.ink.opacity(dark ? 0.20 : 0.09), palette.light.opacity(dark ? 0.09 : 0.035),
-            palette.light.opacity(0),
-          ], startPoint: .topLeading, endPoint: .bottomTrailing)
-        RadialGradient(
-          colors: [palette.light.opacity(dark ? 0.35 : 0.19), palette.light.opacity(0)],
-          center: hasLyrics ? UnitPoint(x: 0.25, y: 0.4) : UnitPoint(x: 0.5, y: 0.40),
-          startRadius: 0, endRadius: 620)
-      }.ignoresSafeArea(edges: .top)
-    }.background {
-      Button("收起正在播放") { lib.listening = false }.keyboardShortcut(.cancelAction).frame(
-        width: 0, height: 0
-      ).opacity(0)
-    }.task(id: player.current?.art) {
-      let image = await Cover.load(player.current?.art ?? "")
-      guard !Task.isCancelled else { return }
-      let color = CoverPalette(image)
-      withAnimation(reduce ? nil : .easeInOut(duration: 0.55)) { palette = color }
-    }
+        let dark = scheme == .dark
+        ZStack {
+          Color(nsColor: .windowBackgroundColor)
+          LinearGradient(
+            colors: [
+              palette.ink.opacity(dark ? 0.20 : 0.09), palette.light.opacity(dark ? 0.09 : 0.035),
+              palette.light.opacity(0),
+            ], startPoint: .topLeading, endPoint: .bottomTrailing)
+          RadialGradient(
+            colors: [palette.light.opacity(dark ? 0.35 : 0.19), palette.light.opacity(0)],
+            center: hasLyrics ? UnitPoint(x: 0.25, y: 0.4) : UnitPoint(x: 0.5, y: 0.40),
+            startRadius: 0, endRadius: 620)
+        }.ignoresSafeArea(edges: .top)
+      }.background {
+        Button("收起正在播放") { lib.listening = false }.keyboardShortcut(.cancelAction).frame(
+          width: 0, height: 0
+        ).opacity(0)
+      }.task(id: player.current?.art) {
+        let image = await Cover.load(player.current?.art ?? "")
+        guard !Task.isCancelled else { return }
+        let color = CoverPalette(image)
+        withAnimation(reduce ? nil : .easeInOut(duration: 0.55)) { palette = color }
+      }
   }
 
   private func record(_ song: Song, _ layout: ListeningLayout, lyrics: Bool, width: CGFloat)

@@ -139,7 +139,8 @@ final class ExperienceTests: XCTestCase {
     var copy = try JSONDecoder().decode(PlaybackOrder.self, from: JSONEncoder().encode(order))
     var seen = Set([cursor])
     for _ in 0..<100 {
-      let expected = try XCTUnwrap(copy.next(from: cursor, count: total, shuffle: true, wrap: false))
+      let expected = try XCTUnwrap(
+        copy.next(from: cursor, count: total, shuffle: true, wrap: false))
       XCTAssertEqual(order.next(from: cursor, count: total, shuffle: true, wrap: false), expected)
       XCTAssertTrue(seen.insert(expected).inserted)
       cursor = expected

@@ -30,9 +30,12 @@ struct Song: Identifiable, Codable, Equatable {
   var genre: String?
   var albumOwner: String { albumArtist?.isEmpty == false ? albumArtist! : artist }
   func precedes(_ next: Song) -> Bool {
-    guard album == next.album, !album.isEmpty, album != "本地音乐", albumOwner == next.albumOwner else { return false }
+    guard album == next.album, !album.isEmpty, album != "本地音乐", albumOwner == next.albumOwner else {
+      return false
+    }
     guard let n = trackNumber, let m = next.trackNumber else { return true }
-    return discNumber == next.discNumber ? m == n + 1 : (next.discNumber ?? 1) == (discNumber ?? 1) + 1 && m == 1
+    return discNumber == next.discNumber
+      ? m == n + 1 : (next.discNumber ?? 1) == (discNumber ?? 1) + 1 && m == 1
   }
   var coverSeed: String { album.isEmpty ? name : album }
   var live: Bool { source == "radio" }
@@ -53,7 +56,7 @@ struct Mix: Identifiable, Hashable {
     Mix(id: "jazz", name: "咖啡", label: "松弛的午后", genre: "Jazz"),
     Mix(id: "sunset", name: "雨天", label: "舒缓节拍", genre: "Chill"),
     Mix(id: "moon", name: "深夜", label: "电子漫游", genre: "Electronic"),
-    Mix(id:"sleep",name:"睡眠",label:"放松与安静",genre:"Ambient"),
+    Mix(id: "sleep", name: "睡眠", label: "放松与安静", genre: "Ambient"),
   ]
   static let sunset = Mix(id: "sunset", name: "日落之后", label: "舒缓节拍，陪你从黄昏听到入夜", genre: "Chill")
   static let all = [
@@ -168,7 +171,8 @@ enum Catalog {
         id: "au:" + id, name: row.str("title"), artist: user.str("name"), album: row.str("genre"),
         art: art.isEmpty ? fallback : coverURL(art), duration: Double(row.str("duration")) ?? 0,
         url: URL(string: "https://api.audius.co/v1/tracks/\(id)/stream?app_name=Miyuvo"),
-        source: "audius",releaseYear:Int(row.str("release_date").prefix(4)),genre:row.str("genre"))
+        source: "audius", releaseYear: Int(row.str("release_date").prefix(4)),
+        genre: row.str("genre"))
     }
   }
 
@@ -268,20 +272,31 @@ enum LocalFiles {
         }
         for item in (try? await asset.load(.metadata)) ?? [] {
           guard let key = item.identifier?.rawValue.lowercased() else { continue }
-          let tag = String(key.split(separator:"/").last ?? "")
-          guard ["trkn","trck","disk","tpos","aart","tpe2","tcon","©gen","©day","tyer","tdrc","albumartist","genre","date","tracknumber","discnumber"].contains(tag) else { continue }
+          let tag = String(key.split(separator: "/").last ?? "")
+          guard
+            [
+              "trkn", "trck", "disk", "tpos", "aart", "tpe2", "tcon", "©gen", "©day", "tyer",
+              "tdrc", "albumartist", "genre", "date", "tracknumber", "discnumber",
+            ].contains(tag)
+          else { continue }
           let text = (try? await item.load(.stringValue)) ?? ""
           var number = Int(text.prefix(while: { $0.isNumber }))
-          if ["trkn","disk"].contains(tag),let bytes = try? await item.load(.dataValue),bytes.count >= 4 {
-            number = Int(bytes[2])*256+Int(bytes[3])
+          if ["trkn", "disk"].contains(tag), let bytes = try? await item.load(.dataValue),
+            bytes.count >= 4
+          {
+            number = Int(bytes[2]) * 256 + Int(bytes[3])
           }
           if let value = number, value > 0, value < 10000 {
-            if ["trkn","trck","tracknumber"].contains(tag) { song.trackNumber = value }
-            if ["disk","tpos","discnumber"].contains(tag) { song.discNumber = value }
+            if ["trkn", "trck", "tracknumber"].contains(tag) { song.trackNumber = value }
+            if ["disk", "tpos", "discnumber"].contains(tag) { song.discNumber = value }
           }
-          if ["aart","tpe2","albumartist"].contains(tag),!text.isEmpty { song.albumArtist = text }
-          if ["tcon","©gen","genre"].contains(tag),!text.isEmpty { song.genre = text }
-          if ["tyer","tdrc","©day","date"].contains(tag) { song.releaseYear = Int(text.prefix(4)) }
+          if ["aart", "tpe2", "albumartist"].contains(tag), !text.isEmpty {
+            song.albumArtist = text
+          }
+          if ["tcon", "©gen", "genre"].contains(tag), !text.isEmpty { song.genre = text }
+          if ["tyer", "tdrc", "©day", "date"].contains(tag) {
+            song.releaseYear = Int(text.prefix(4))
+          }
         }
         songs.append(song)
       }

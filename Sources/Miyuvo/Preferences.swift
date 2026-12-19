@@ -329,20 +329,20 @@ struct Preferences: View {
             matchCatalogs: library.matchCatalogs
           ).stream()
           try Task.checkCancellation()
-          library.report(source.name,"测试取址","成功")
+          library.report(source.name, "测试取址", "成功")
           library.sourceStatus[source.id] = "测试取址成功"
           library.capabilities[source.id] = stream.support
           result = stream.route + " 已取得地址，未播放音频。"
         } else {
           let ms = try await AppNetwork.probe(route)
           try Task.checkCancellation()
-          library.report("Audius","网络","连接成功 · \(ms) ms")
+          library.report("Audius", "网络", "连接成功 · \(ms) ms")
           result = "Audius 可用 · \(ms) 毫秒。自定义音源需单独测试。"
         }
         failed = false
       } catch {
         guard !Task.isCancelled else { return }
-        library.report(source?.name ?? "Audius",source == nil ? "网络" : "测试取址","失败")
+        library.report(source?.name ?? "Audius", source == nil ? "网络" : "测试取址", "失败")
         if let source { library.sourceStatus[source.id] = "测试取址失败" }
         failed = true
         if error is Problem {

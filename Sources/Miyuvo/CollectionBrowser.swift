@@ -99,7 +99,10 @@ struct CollectionBrowser: View {
             "暂时没有匹配的作品", systemImage: "music.note", description: Text("收藏、导入或下载音乐后可在这里浏览。"))
         }
         LazyVGrid(
-          columns: [GridItem(.adaptive(minimum: 138, maximum: 192), spacing: Design.gridGap, alignment: .top)],
+          columns: [
+            GridItem(
+              .adaptive(minimum: 138, maximum: 192), spacing: Design.gridGap, alignment: .top)
+          ],
           spacing: 24
         ) {
           ForEach(keys, id: \.self) { key in
@@ -113,7 +116,7 @@ struct CollectionBrowser: View {
             }.buttonStyle(ArtworkButton())
           }
         }
-      }.padding(.horizontal, Layout.inset(width)).padding(.top,Design.pageTop).padding(
+      }.padding(.horizontal, Layout.inset(width)).padding(.top, Design.pageTop).padding(
         .bottom, Layout.endSpace)
     }
   }
@@ -128,7 +131,8 @@ struct PlaylistCover: View {
           ForEach(0..<2, id: \.self) { r in
             GridRow {
               ForEach(0..<2, id: \.self) { c in
-                Cover(arts[2 * r + c], 0,seed:list.songs[2*r+c].coverSeed).frame(width: 20, height: 20)
+                Cover(arts[2 * r + c], 0, seed: list.songs[2 * r + c].coverSeed).frame(
+                  width: 20, height: 20)
               }
             }
           }
@@ -154,7 +158,8 @@ struct FollowButton: View {
         defer { busy = false }
         do {
           let result = try await Catalog.loadShelf(shelf)
-          guard let list = lib.data.lists.first(where: { $0.id == shelf.id && $0.following != nil }) else { return }
+          guard let list = lib.data.lists.first(where: { $0.id == shelf.id && $0.following != nil })
+          else { return }
           firstReview = list.remoteIDs == nil
           baseline = Set(result.songs.map(\.id)).union(list.remoteIDs ?? [])
           pending = lib.missingFromSavedShelf(shelf, songs: result.songs)
@@ -176,12 +181,20 @@ struct FollowButton: View {
             }
           }
           Text(firstReview ? "旧歌单没有上次的更新记录，请勾选需要补入的歌曲。" : "已删除的旧曲不会自动恢复。确认后，未勾选的歌曲也将标为已查看。")
-            .foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true)
+            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
           List(pending) { song in
-            Toggle(isOn: Binding(get: { selection.contains(song.id) }, set: { on in
-              if on { selection.insert(song.id) } else { selection.remove(song.id) }
-            })) {
-              HStack { Text(song.name); Spacer(); Text(song.artist).foregroundStyle(.secondary) }.lineLimit(1)
+            Toggle(
+              isOn: Binding(
+                get: { selection.contains(song.id) },
+                set: { on in
+                  if on { selection.insert(song.id) } else { selection.remove(song.id) }
+                })
+            ) {
+              HStack {
+                Text(song.name)
+                Spacer()
+                Text(song.artist).foregroundStyle(.secondary)
+              }.lineLimit(1)
             }
           }
           HStack {

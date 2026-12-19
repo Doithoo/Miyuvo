@@ -3,11 +3,11 @@ import SwiftUI
 enum Design {
   static let pageTitle = Font.system(size: 23, weight: .bold)
   static let coverRadius: CGFloat = 9
-  static let sectionTitle = Font.system(size:17,weight:.semibold)
-  static let cardTitle = Font.system(size:13,weight:.medium)
-  static let detail = Font.system(size:12)
-  static let pageTop:CGFloat = 18
-  static let gridGap:CGFloat = 20
+  static let sectionTitle = Font.system(size: 17, weight: .semibold)
+  static let cardTitle = Font.system(size: 13, weight: .medium)
+  static let detail = Font.system(size: 12)
+  static let pageTop: CGFloat = 18
+  static let gridGap: CGFloat = 20
   static let hover = Animation.easeOut(duration: 0.16)
 }
 
@@ -41,26 +41,30 @@ struct WordCue: Equatable {
   var time: Double
   var text: String
   // YRC absolute and decoded KRC relative word timings. Ignore incomplete markup.
-  static func convert(_ raw:String) -> String? {
-    guard raw.hasPrefix("["), let end = raw.firstIndex(of:"]") else { return nil }
-    let parts = raw.dropFirst().prefix(while:{$0 != "]"}).split(separator:",")
-    guard parts.count == 2, let start = Int(parts[0]),(0...86400000).contains(start),Int(parts[1]) != nil else { return nil }
-    let body = raw[raw.index(after:end)...]
+  static func convert(_ raw: String) -> String? {
+    guard raw.hasPrefix("["), let end = raw.firstIndex(of: "]") else { return nil }
+    let parts = raw.dropFirst().prefix(while: { $0 != "]" }).split(separator: ",")
+    guard parts.count == 2, let start = Int(parts[0]), (0...86_400_000).contains(start),
+      Int(parts[1]) != nil
+    else { return nil }
+    let body = raw[raw.index(after: end)...]
     let relative = body.first == "<"
     guard relative || body.first == "(" else { return nil }
-    func stamp(_ ms:Int)->String {
-      String(format:"%02d:%02d.%03d",ms/60000,(ms/1000)%60,ms%1000)
+    func stamp(_ ms: Int) -> String {
+      String(format: "%02d:%02d.%03d", ms / 60000, (ms / 1000) % 60, ms % 1000)
     }
-    var result = "["+stamp(start)+"]"
+    var result = "[" + stamp(start) + "]"
     var last = start
-    for fragment in body.split(separator:relative ? "<" : "(") {
-      guard let split = fragment.firstIndex(of:relative ? ">" : ")") else { return nil }
-      let nums = fragment[..<split].split(separator:",")
-      guard nums.count == 3,let ms = Int(nums[0]),(0...86400000).contains(ms), Int(nums[1]) != nil else { return nil }
+    for fragment in body.split(separator: relative ? "<" : "(") {
+      guard let split = fragment.firstIndex(of: relative ? ">" : ")") else { return nil }
+      let nums = fragment[..<split].split(separator: ",")
+      guard nums.count == 3, let ms = Int(nums[0]), (0...86_400_000).contains(ms),
+        Int(nums[1]) != nil
+      else { return nil }
       let absolute = ms + (relative ? start : 0)
       guard absolute >= last else { return nil }
       last = absolute
-      result += "<"+stamp(absolute)+">"+String(fragment[fragment.index(after:split)...])
+      result += "<" + stamp(absolute) + ">" + String(fragment[fragment.index(after: split)...])
     }
     return result
   }
@@ -91,7 +95,9 @@ struct LyricText: View {
   @Environment(Player.self) var player
   var body: some View {
     if active && !line.cues.isEmpty {
-      TimelineView(.animation(minimumInterval:0.04,paused:!player.playing || !player.visualsVisible)) { _ in
+      TimelineView(
+        .animation(minimumInterval: 0.04, paused: !player.playing || !player.visualsVisible)
+      ) { _ in
         let time = player.preciseTime - player.delay
         line.cues.reduce(Text("")) {
           $0 + Text($1.text).foregroundColor(time >= $1.time ? .primary : .secondary)

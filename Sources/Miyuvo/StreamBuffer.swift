@@ -6,6 +6,7 @@ import AVFoundation
   let url: URL
   let loader: AudioLoader?
   let expected: Double
+  private var observer: NSKeyValueObservation?
   init(_ url: URL, device: String?, muted: Bool, expected: Double) {
     self.url = url
     self.expected = expected
@@ -17,6 +18,15 @@ import AVFoundation
     player.volume = 0
     player.audioOutputDeviceUniqueID = device
     player.replaceCurrentItem(with: item)
+    observer = item.observe(\.status, options: [.initial, .new]) { [weak self] item, _ in
+      Task { @MainActor in
+        guard let self, item.status == .readyToPlay, self.player.currentItem === item,
+          self.player.rate == 0
+        else { return }
+        self.player.preroll(atRate: 1) { _ in }
+        self.observer = nil
+      }
+    }
   }
   func blend(outgoing: AVPlayer, seconds: Double, volume: Float, speed: Float, remaining: Double) {
     guard remaining <= seconds, remaining > 0, let item = player.currentItem,
@@ -36,6 +46,8 @@ import AVFoundation
     player.volume = volume * Float(fraction)
   }
   func cancel() {
+    observer = nil
+    player.cancelPendingPrerolls()
     player.pause()
     player.replaceCurrentItem(with: nil)
     loader?.stop()

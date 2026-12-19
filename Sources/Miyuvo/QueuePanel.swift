@@ -27,7 +27,8 @@ struct QueuePanel: View {
       if let song = player.current {
         VStack(alignment: .leading, spacing: 4) {
           item(song).onTapGesture { lib.listening.toggle() }
-          Text(player.origin).font(.caption).foregroundStyle(.secondary).lineLimit(1).hoverHint(player.origin)
+          Text(player.origin).font(.caption).foregroundStyle(.secondary).lineLimit(1).hoverHint(
+            player.origin)
         }
       }
       Picker("队列", selection: $history) {
@@ -58,7 +59,9 @@ struct QueuePanel: View {
                     target == i ? Color.accentColor.opacity(0.12) : Color.clear,
                     in: RoundedRectangle(cornerRadius: 8)
                   )
-                  .overlay(alignment: .top) { if target == i { Rectangle().fill(Color.accentColor).frame(height:2) } }
+                  .overlay(alignment: .top) {
+                    if target == i { Rectangle().fill(Color.accentColor).frame(height: 2) }
+                  }
                   .dropDestination(for: String.self) { keys, _ in
                     guard let key = keys.first else { return false }
                     if key == lib.dragKey {
@@ -76,18 +79,22 @@ struct QueuePanel: View {
               }
             }
             if let last = slots.last {
-              Rectangle().fill(target == -1 ? Color.accentColor : Color.clear).frame(height:2)
-                .padding(.vertical,9).contentShape(Rectangle())
-                .dropDestination(for:String.self) { keys,_ in
+              Rectangle().fill(target == -1 ? Color.accentColor : Color.clear).frame(height: 2)
+                .padding(.vertical, 9).contentShape(Rectangle())
+                .dropDestination(for: String.self) { keys, _ in
                   guard let key = keys.first else { return false }
                   if key == lib.dragKey {
-                    player.insert(lib.dragged,before:last,after:true)
+                    player.insert(lib.dragged, before: last, after: true)
                     return true
                   }
-                  guard key.hasPrefix(token),let i = Int(key.dropFirst(token.count)) else { return false }
-                  player.reorder(i,before:last,after:true)
+                  guard key.hasPrefix(token), let i = Int(key.dropFirst(token.count)) else {
+                    return false
+                  }
+                  player.reorder(i, before: last, after: true)
                   return true
-                } isTargeted: { over in target = over ? -1 : nil }
+                } isTargeted: { over in
+                  target = over ? -1 : nil
+                }
             }
             if slots.count == 100 {
               Text("预览接下来的 100 首").font(.caption).foregroundStyle(.secondary)
