@@ -74,6 +74,7 @@ struct Preferences: View {
           Toggle("退出时记住播放队列和进度", isOn: $player.rememberQueue)
             .help("重新打开时保持暂停，点击播放后从上次的位置继续。直播电台从当前直播收听。")
         }
+        ContinuitySettings()
         Section("LX Music") {
           LinkImportButton()
           Picker("自定义音源", selection: $library.activeID) {

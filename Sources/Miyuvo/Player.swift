@@ -61,6 +61,26 @@ struct Line: Identifiable, Equatable {
 
 @MainActor @Observable final class Player {
   let library: Library
+  let outputs = OutputMonitor()
+  var skipErrors = true {
+    didSet { if system { UserDefaults.standard.set(skipErrors, forKey: "skipErrors") } }
+  }
+  var blocks = BlockRules() {
+    didSet {
+      invalidateNext()
+      if system {
+        UserDefaults.standard.set(try? JSONEncoder().encode(blocks), forKey: "blockRules")
+      }
+    }
+  }
+  private var automaticStart = false
+  private var failures = 0
+  func interruptOutput() {
+    guard playing || waiting else { return }
+    reset()
+    syncSystem()
+    library.notice = "音频输出设备已切换或断开，播放已暂停。"
+  }
   let panels = FloatingPanels()
   let shortcuts = Shortcuts()
   func enableKeys(_ enabled: Bool) {
@@ -194,6 +214,13 @@ struct Line: Identifiable, Equatable {
       Task { @MainActor in self?.tick(time.seconds) }
     }
     if system {
+      skipErrors = UserDefaults.standard.object(forKey: "skipErrors") as? Bool ?? true
+      if let data = UserDefaults.standard.data(forKey: "blockRules"),
+        let saved = try? JSONDecoder().decode(BlockRules.self, from: data)
+      {
+        blocks = saved
+      }
+      outputs.start(self)
       commands()
       if UserDefaults.standard.bool(forKey: "globalKeys") { enableKeys(true) }
     }
@@ -244,6 +271,7 @@ struct Line: Identifiable, Equatable {
         elapsed: accepted ? 0 : progress.elapsed, order: order, shuffle: shuffle))
   }
   func shutdown() {
+    outputs.stop()
     shortcuts.stop()
     saveQueue()
     setSleep(minutes: nil)
@@ -380,9 +408,13 @@ struct Line: Identifiable, Equatable {
     return stream.url
   }
 
-  private func start(_ position: Int, from elapsed: Double = 0, resuming: Bool = false) {
+  private func start(
+    _ position: Int, from elapsed: Double = 0, resuming: Bool = false, automatic: Bool = false
+  ) {
     guard queue.indices.contains(position) else { return }
     canSuggestQueue = false
+    automaticStart = automatic
+    if !automatic { failures = 0 }
     if !resuming { stopAfterTrack = false }
     reset()
     index = position
@@ -436,6 +468,10 @@ struct Line: Identifiable, Equatable {
             }
           } else {
             reset()
+            if automaticStart && skipErrors {
+              fail("缺少可用音源。")
+              return
+            }
             library.showSources = true
             syncSystem()
             return
@@ -580,7 +616,8 @@ struct Line: Identifiable, Equatable {
     let target =
       loop == .one && priority.isEmpty
       ? index : plan.next(from: index, count: queue.count, shuffle: shuffle, wrap: loop != .off)
-    guard let i = target, queue.indices.contains(i), let url = library.downloads.file(queue[i]),
+    guard let i = target, queue.indices.contains(i), !blocks.blocks(queue[i]),
+      let url = library.downloads.file(queue[i]),
       let file = LocalAudio.read(url), audio.append(file)
     else { return }
     upcoming = (i, plan)
@@ -691,6 +728,7 @@ struct Line: Identifiable, Equatable {
   }
   private func record(_ song: Song) {
     recorded = true
+    failures = 0
     fallback = nil
     if !accepted { library.record(song) }
     syncSystem()
@@ -705,8 +743,15 @@ struct Line: Identifiable, Equatable {
   }
   private func fail(_ text: String) {
     reset()
+    if automaticStart && skipErrors && !stopAfterTrack {
+      failures += 1
+      if failures < 3, let nextIndex = advance(automatic: true), nextIndex != index {
+        start(nextIndex, automatic: true)
+        return
+      }
+    }
     failure = text
-    library.notice = text
+    library.notice = failures >= 3 ? "连续三首无法播放，已暂停。" + text : text
     syncSystem()
   }
   var playAction: String {
@@ -744,6 +789,18 @@ struct Line: Identifiable, Equatable {
     }
     syncSystem()
   }
+  func advance(automatic: Bool) -> Int? {
+    var cursor = index
+    for _ in 0..<queue.count {
+      guard
+        let target = order.next(
+          from: cursor, count: queue.count, shuffle: shuffle, wrap: !automatic || loop != .off)
+      else { return nil }
+      if !blocks.blocks(queue[target]) { return target }
+      cursor = target
+    }
+    return nil
+  }
   func next(automatic: Bool = false) {
     guard !queue.isEmpty else { return }
     if automatic && stopAfterTrack {
@@ -753,15 +810,12 @@ struct Line: Identifiable, Equatable {
       syncSystem()
       return
     }
-    if automatic && loop == .one && priority.isEmpty {
-      start(index)
+    if automatic && loop == .one && priority.isEmpty && current.map(blocks.blocks) == false {
+      start(index, automatic: true)
       return
     }
-    if let position = order.next(
-      from: index, count: queue.count, shuffle: shuffle,
-      wrap: !automatic || loop != .off)
-    {
-      start(position)
+    if let position = advance(automatic: automatic) {
+      start(position, automatic: automatic)
     } else {
       reset()
       progress.elapsed = 0

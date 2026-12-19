@@ -573,6 +573,19 @@ struct SongRow: View {
           list.songs.contains { $0.id == song.id })
       }
     }
+    Menu("连播时跳过") {
+      Button(player.blocks.songs[song.id] == nil ? "屏蔽这首歌" : "解除歌曲屏蔽") {
+        player.blocks.songs[song.id] =
+          player.blocks.songs[song.id] == nil ? song.name + " · " + song.artist : nil
+      }
+      if !song.artist.isEmpty {
+        Button(player.blocks.artists.contains(song.artist) ? "解除艺人屏蔽" : "屏蔽 " + song.artist) {
+          if !player.blocks.artists.insert(song.artist).inserted {
+            player.blocks.artists.remove(song.artist)
+          }
+        }
+      }
+    }
     DownloadActions(store: lib.downloads, song: song)
     if song.local, let url = song.url {
       Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
