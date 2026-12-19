@@ -120,6 +120,67 @@ import XCTest
     XCTAssertTrue(b.precedes(c))
     XCTAssertFalse(b.precedes(a))
   }
+  func testUndoPreservesPlayback() async {
+    let dir = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+    let lib = Library(root:dir)
+    defer { lib.flush();try? FileManager.default.removeItem(at:dir) }
+    let song = track("x")
+    lib.data.likes = [song]
+    lib.data.local = [song]
+    lib.record(song)
+    lib.restoreLists()
+    XCTAssertTrue(lib.data.local.isEmpty)
+    lib.restoreLists()
+    XCTAssertTrue(lib.data.likes.isEmpty)
+    XCTAssertEqual(lib.data.recent,[song])
+    lib.restoreLists(redo:true)
+    XCTAssertEqual(lib.data.likes,[song])
+    XCTAssertEqual(lib.data.plays(song),1)
+  }
+  func testMP3AndFinder() async throws {
+    guard let input = ProcessInfo.processInfo.environment["MIYUVO_MP3"] else { throw XCTSkip("Local MP3 fixture") }
+    let source = URL(fileURLWithPath:input)
+    let dir = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+    let lib = Library(root:dir)
+    let player = Player(lib,system:false)
+    defer { player.shutdown();try? FileManager.default.removeItem(at:dir) }
+    let bytes = try Data(contentsOf:source)
+    var song = track("copy")
+    song.duration = 6
+    song.trackNumber = 7
+    let copy = dir.appending(path:"test.mp3")
+    try await TaggedAudio.write(song,from:source,to:copy)
+    XCTAssertEqual(try Data(contentsOf:source),bytes)
+    lib.openFile(source,player:player)
+    lib.openFile(copy,player:player)
+    for _ in 0..<40 where player.queue.count != 2 { try await Task.sleep(for:.milliseconds(80)) }
+    XCTAssertTrue(player.playing)
+    XCTAssertEqual(player.queue.count,2)
+    XCTAssertEqual(player.queue.last?.name,song.name)
+    XCTAssertEqual(player.queue.last?.trackNumber,7)
+  }
+  func testTransferResume() async throws {
+    guard let port = ProcessInfo.processInfo.environment["MIYUVO_RANGE_PORT"],Int(port) != nil else { throw XCTSkip("Loopback range server") }
+    let url = URL(string:"http://127.0.0.1:"+port+"/track")!
+    let root = FileManager.default.temporaryDirectory.appending(path:UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at:root) }
+    let first = ResumeTransfer(folder:root,id:"fixture")
+    let session = URLSession(configuration:.ephemeral)
+    let task = Task { try await first.fetch(session:session,url:url,quality:"128k",delegate:RangeDelegate(),allowResume:true) }
+    try await Task.sleep(for:.milliseconds(460))
+    first.stop(discard:false)
+    _ = try? await task.value
+    for _ in 0..<20 where !FileManager.default.fileExists(atPath:first.file.path) { try await Task.sleep(for:.milliseconds(60)) }
+    XCTAssertTrue(FileManager.default.fileExists(atPath:first.file.path))
+    let second = ResumeTransfer(folder:root,id:"fixture")
+    let (file,response) = try await second.fetch(session:session,url:url,quality:"128k",delegate:RangeDelegate(),allowResume:true)
+    defer { try? FileManager.default.removeItem(at:file) }
+    XCTAssertEqual((response as? HTTPURLResponse)?.statusCode,206)
+    XCTAssertEqual(try Data(contentsOf:file).count,8388608)
+  }
+  private final class RangeDelegate:NSObject,URLSessionDownloadDelegate,@unchecked Sendable {
+    func urlSession(_ session:URLSession,downloadTask:URLSessionDownloadTask,didFinishDownloadingTo location:URL) {}
+  }
   func testQueueTargets() async {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

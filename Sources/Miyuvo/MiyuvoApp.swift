@@ -160,7 +160,10 @@ import SwiftUI
         .sheet(isPresented: $welcome) { Welcome().environment(library) }
         .environment(library).environment(player)
         .background { MainWindowClose(backgrounded: $backgrounded).frame(width: 0, height: 0) }
-        .onOpenURL { library.openLink($0) }
+        .onOpenURL { url in
+          if url.isFileURL { welcome = false; library.openFile(url,player:player) }
+          else { library.openLink(url) }
+        }
         .preferredColorScheme(appearance.scheme)
         #if DEBUG
           .preferredColorScheme(
@@ -194,7 +197,15 @@ import SwiftUI
         UpdateMenuItem(available: updates.pending != nil)
       }
       CommandGroup(after: .undoRedo) {
-        Button("撤销歌单更改") { library.restoreLists() }.disabled(library.undoLists == nil)
+        Button("撤销"+(library.undoLabel ?? "资料库编辑")) { library.restoreLists() }.disabled(library.undoLabel == nil)
+        Button("重做"+(library.redoLabel ?? "资料库编辑")) { library.restoreLists(redo:true) }.disabled(library.redoLabel == nil)
+        Divider()
+        Button("复制歌曲信息") {
+          NSPasteboard.general.clearContents()
+          NSPasteboard.general.setString(library.selectedSongs.map { $0.name + " — " + $0.artist }.joined(separator:"\n"),forType:.string)
+        }.disabled(library.selectedSongs.isEmpty)
+        Button("将所选歌曲加入队尾") { player.append(library.selectedSongs) }.disabled(library.selectedSongs.isEmpty)
+        Button("用所选歌曲新建歌单…") { library.beginPlaylist(library.selectedSongs) }.disabled(library.selectedSongs.isEmpty)
       }
       CommandGroup(replacing: .newItem) {
         Button("导入音乐…") { library.chooseFiles() }.keyboardShortcut("o")

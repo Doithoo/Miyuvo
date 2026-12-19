@@ -19,10 +19,11 @@ struct WindowInput: NSViewRepresentable {
       else { return e }
       if library.listening { library.wakeControls() }
       if e.type == .keyDown {
-        if e.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-          e.charactersIgnoringModifiers == "z", library.undoLists != nil
-        {
-          library.restoreLists()
+        let flags = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        let redo = flags == [.command,.shift]
+        if (flags == .command || redo),e.charactersIgnoringModifiers?.lowercased() == "z",
+           (redo ? library.redoLabel : library.undoLabel) != nil {
+          library.restoreLists(redo:redo)
           return nil
         }
         return e

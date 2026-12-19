@@ -45,7 +45,8 @@ struct Content: View {
   @State private var jumpToTop = false
   private var paginated: Bool {
     switch page {
-    case .works, .duplicates, .shelf, .mix, .list, .likes, .search: return true
+    case .works, .duplicates, .shelf, .mix, .list, .likes, .search, .recent, .downloads, .missing: return true
+    case .local:return !grid
     default: return false
     }
   }
@@ -221,7 +222,7 @@ struct Content: View {
     let layout = columns
     let pages = TrackPages(count: tracks.count, requested: trackPage, enabled: paginated)
     let compactHeader = playlist != nil || page == .likes || page == .recent
-    return ScrollView {
+    let list = ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         if let pageTitle {
           HStack {
@@ -287,7 +288,7 @@ struct Content: View {
             Text("已选 " + String(batch.count) + " 首").foregroundStyle(.secondary)
             Button("下一首播放") { for song in batch { player.enqueue(song) } }
             Button("加入队尾") { player.append(batch) }
-            Button("下载") { lib.downloads.ask(batch) }
+            Button("下载") { lib.downloads.ask(batch,group:playlist?.name) }
             Button("新建歌单") { lib.beginPlaylist(batch) }
             AvailabilityAction(songs:batch)
             Spacer()
@@ -301,7 +302,7 @@ struct Content: View {
         if emptyLibrary == nil && !editing && (page != .downloads || !original.isEmpty) {
           if !compactHeader { listHeader(tracks, original: original, pages: pages) }
           if let layout, !tracks.isEmpty {
-            TrackColumnHeader(columns: layout, order: restarting($order))
+            TrackColumnHeader(columns: layout, order: orderBinding)
           }
         }
         if !entities.isEmpty && entity == nil && !loading && error == nil {
@@ -418,9 +419,17 @@ struct Content: View {
       }.padding(.horizontal, inset).padding(.top,Design.pageTop).padding(.bottom, Layout.endSpace).frame(
         maxWidth: .infinity, alignment: .leading
       ).id("trackListTop")
-    }.scrollPosition(id: $anchor, anchor: .top)
-      .onAppear {
-        if paginated, rememberScroll, let previous = lib.positions[page] {
+    }
+    let scrolled = list.scrollPosition(id: $anchor, anchor: .top)
+      .onChange(of:lib.sortChange?.token) {
+        restoreSort()
+      }
+      .onChange(of:selected) { lib.selectedSongs = tracks.filter { selected.contains($0.id) } }
+      .onChange(of:highlighted?.id) {
+        if selected.isEmpty { lib.selectedSongs = tracks.filter { $0.id == highlighted?.id } }
+      }
+    let positioned = scrolled.onAppear {
+        if paginated, rememberScroll, let previous = lib.lastPosition(page) {
           filter = previous.filter
           scope = previous.scope
           order = previous.order
@@ -433,14 +442,15 @@ struct Content: View {
         if !loading && restoring == nil && trackPage >= pages.total { turnPage(pages.total - 1) }
       }
       .onDisappear {
+        lib.selectedSongs = []
         if paginated, restoring == nil {
-          lib.positions[page] =
-            rememberScroll
+          lib.storePosition(rememberScroll
             ? ListPosition(
               id: anchor.flatMap { pages.visible.contains($0) ? tracks[$0].id : nil },
-              filter: filter, scope: scope, order: order, pageIndex: pages.index) : nil
+              filter: filter, scope: scope, order: order, pageIndex: pages.index) : nil,on:page)
         }
-      }.overlay {
+      }
+    return positioned.overlay {
         if let emptyLibrary, !lib.importing, !loading, error == nil {
           VStack(spacing: 10) {
             Image(systemName: emptyLibrary.symbol).font(.system(size: 42, weight: .light))
@@ -506,6 +516,15 @@ struct Content: View {
   }
 
   // Only user edits reset the page. Restoring saved filters must keep the saved position.
+  private func restoreSort() {
+    if let change = lib.sortChange,change.page == page { order = change.value;turnPage(0) }
+  }
+  private var orderBinding:Binding<TrackOrder> {
+    Binding(get:{order},set:{ next in
+      lib.sort(page,from:order,to:next)
+      order = next;turnPage(0)
+    })
+  }
   private func restarting<Value: Equatable>(_ value: Binding<Value>) -> Binding<Value> {
     Binding(
       get: { value.wrappedValue },
@@ -827,7 +846,7 @@ struct Content: View {
     let needsSource =
       page != .downloads && (original.contains(where: \.needsSource) || isMetadataSearch)
     return TrackOptionsMenu(
-      scope: restarting($scope), order: restarting($order), album: $showAlbum, plays: $showPlays,
+      scope: restarting($scope), order: orderBinding, album: $showAlbum, plays: $showPlays,
       cover: $showCovers, page: page,
       source: needsSource ? lib.active.map { "切换音源 · " + $0.name + "…" } ?? "选择音源…" : nil
     ) { lib.showSources = true }

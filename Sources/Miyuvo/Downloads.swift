@@ -40,6 +40,8 @@ struct OfflineTrack: Codable, Identifiable {
   var song: Song
   let file: URL
   var extra: [URL] = []
+  var batch:UUID?
+  var group:String?
   var bytes: Int64
   var id: String { song.id }
   var available: Bool { file.isFileURL && FileManager.default.isReadableFile(atPath: file.path) }
@@ -94,12 +96,13 @@ enum DownloadFile {
   }
 
   static func validate(_ temp: URL, response: URLResponse, song: Song) throws -> (String, Int64) {
-    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+    guard let http = response as? HTTPURLResponse, [200,206].contains(http.statusCode) else {
       throw Problem("下载失败（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)）。")
     }
     let size = Int64(try temp.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+    let rangeTotal = http.value(forHTTPHeaderField:"Content-Range")?.split(separator:"/").last.flatMap { Int64($0) }
     guard size > 0, size <= 512 * 1024 * 1024,
-      response.expectedContentLength < 0 || response.expectedContentLength == size,
+      http.statusCode == 206 ? rangeTotal == size : (response.expectedContentLength < 0 || response.expectedContentLength == size),
       let audio = try? AVAudioFile(forReading: temp), audio.length > 0
     else { throw Problem("文件不完整或无法解码。") }
     let seconds = Double(audio.length) / audio.processingFormat.sampleRate
@@ -119,13 +122,16 @@ enum DownloadFile {
 
   static func receive(
     _ song: Song, source: Script?, quality: String, route: NetworkRoute, session: URLSession,
-    progress: @escaping @Sendable (Double) -> Void
+    transfer:ResumeTransfer? = nil, progress: @escaping @Sendable (Double) -> Void
   ) async throws -> (URL, String, Int64, Resolution?) {
     let (url, provider) = try await address(
       song, source: source, quality: quality, route: route, session: session)
     try Task.checkCancellation()
-    let (temp, response) = try await session.download(
-      for: URLRequest(url: url, timeoutInterval: 65), delegate: Transfer(progress))
+    let resume = transfer ?? ResumeTransfer(folder:FileManager.default.temporaryDirectory,id:UUID().uuidString)
+    let continued = FileManager.default.fileExists(atPath:resume.file.path)
+    for attempt in 0...1 {
+    do {
+    let (temp,response) = try await resume.fetch(session:session,url:url,quality:quality,delegate:Transfer(progress),allowResume:attempt == 0)
     do {
       try Task.checkCancellation()
       let (ext, size) = try validate(temp, response: response, song: song)
@@ -134,6 +140,9 @@ enum DownloadFile {
       try? FileManager.default.removeItem(at: temp)
       throw error
     }
+    } catch { try Task.checkCancellation(); if !continued || attempt > 0 { throw error } }
+    }
+    throw URLError(.cannotDecodeContentData)
   }
 
   static func save(_ temp: URL, base: URL, ext: String) throws -> URL {
@@ -156,9 +165,12 @@ enum DownloadFile {
     let song: Song
     let group: String?
     var id: String { song.id }
+    var batch:UUID?
     var progress: Double?
     var error: String?
   }
+  @ObservationIgnored private var transfers = [String:ResumeTransfer]()
+  let resumeFolder:URL
   private let tasksFile: URL
   private func saveJobs() {
     do { try JSONEncoder().encode(jobs).write(to: tasksFile, options: .atomic) } catch {
@@ -167,6 +179,7 @@ enum DownloadFile {
   }
   func pause(_ id: String) {
     guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
+    transfers[id]?.stop(discard:false)
     running.removeValue(forKey: id)?.cancel()
     jobs[i].paused = true
     jobs[i].progress = nil
@@ -175,7 +188,7 @@ enum DownloadFile {
     pump()
   }
   func pauseAll() {
-    for task in running.values { task.cancel() }
+    for (id,task) in running { transfers[id]?.stop(discard:false);task.cancel() }
     running.removeAll()
     for i in jobs.indices {
       jobs[i].paused = true
@@ -212,6 +225,32 @@ enum DownloadFile {
       try persist(records.map { $0.id == item.id ? moved : $0 })
     } catch { library?.notice = error.localizedDescription }
   }
+  struct Batch:Identifiable {
+    let id:UUID
+    let label:String
+  }
+  var batches:[Batch] {
+    var ids = Set<UUID>()
+    let grouped = Dictionary(grouping:jobs,by:\.batch)
+    let done = Dictionary(grouping:records,by:\.batch)
+    let quality = options.quality.isEmpty ? library?.quality : options.quality
+    return jobs.compactMap { job in
+      guard let id = job.batch,let title = job.group,ids.insert(id).inserted,let items = grouped[id] else { return nil }
+      let count = done[id]?.count ?? 0
+      let rate = quality == "320k" ? 40000.0 : 16000.0
+      var text = "\(title)  ·  \(count) / \(items.count+count) 首"
+      if ["128k","320k"].contains(quality),items.allSatisfy({ $0.song.needsSource && (0.01...100000).contains($0.song.duration) }) {
+        let bytes = items.reduce(0.0) { $0 + rate * $1.song.duration * (1-($1.progress ?? 0)) }
+        text += "  ·  还需约 " + ByteCountFormatter.string(fromByteCount:Int64(bytes),countStyle:.file)
+      } else { text += "  ·  剩余大小未知" }
+      return Batch(id:id,label:text)
+    }
+  }
+  var availableSpace:String {
+    let target = FileManager.default.fileExists(atPath:options.folder.path) ? options.folder : options.folder.deletingLastPathComponent()
+    guard let count = try? target.resourceValues(forKeys:[.volumeAvailableCapacityKey]).volumeAvailableCapacity else { return "未知" }
+    return ByteCountFormatter.string(fromByteCount:Int64(count),countStyle:.file)
+  }
   var estimate: String {
     let quality = options.quality.isEmpty ? library?.quality ?? "" : options.quality
     guard quality == "128k" || quality == "320k",
@@ -234,6 +273,7 @@ enum DownloadFile {
   }
   var issue: String?
   var removing: OfflineTrack?
+  var duplicates = [Song]()
   var pending = [Song]()
   var skipped = 0
   var group: String?
@@ -253,6 +293,7 @@ enum DownloadFile {
       fromByteCount: diskUsage.audio, countStyle: .file)
   }
   init(root: URL) {
+    resumeFolder = root == LocalFiles.root ? URL.cachesDirectory.appending(path:"Miyuvo/Resume") : root.appending(path:"Resume")
     tasksFile = root.appending(path: "PendingDownloads.json")
     index = root.appending(path: "Downloads.json")
     settings = root.appending(path: "DownloadOptions.json")
@@ -297,9 +338,11 @@ enum DownloadFile {
       return
     }
     self.group = group
+    duplicates = []
     let local = library?.data.local.filter { file($0) != nil } ?? []
+    let imported = Dictionary(grouping:local,by:Recording.init)
     var known = Dictionary(
-      grouping: records.filter(\.available).map(\.song) + jobs.map(\.song) + local, by: Recording.init)
+      grouping: records.filter(\.available).map(\.song) + jobs.map(\.song), by: Recording.init)
     var seen = Set(records.filter(\.available).map(\.id) + jobs.map(\.id))
     pending = songs.filter {
       guard $0.supportsDownload, seen.insert($0.id).inserted else { return false }
@@ -307,21 +350,25 @@ enum DownloadFile {
       if let key = Recording(song) {
         if known[key]?.contains(where: { Recording.same(song, $0) }) == true { return false }
         known[key, default: []].append(song)
+        if imported[key]?.contains(where:{ Recording.same(song,$0) }) == true { duplicates.append(song);return false }
       }
       return true
     }
     skipped = songs.count - pending.count
-    if pending.isEmpty { library?.notice = "所选歌曲已在本机或下载列表中，或不支持下载。" }
+    if pending.isEmpty && duplicates.isEmpty { library?.notice = "所选歌曲已在本机或下载列表中，或不支持下载。" }
   }
   func enqueue(_ requested: [Song]? = nil) {
     let songs = requested ?? pending
     pending = []
+    duplicates = []
+    let batch = UUID()
     for song in songs where !jobs.contains(where: { $0.id == song.id }) {
-      jobs.append(Job(song: song, group: group))
+      jobs.append(Job(song: song, group: group,batch:batch))
     }
     pump()
   }
   func cancel(_ id: String) {
+    (transfers.removeValue(forKey:id) ?? ResumeTransfer(folder:resumeFolder,id:id)).stop(discard:true)
     running.removeValue(forKey: id)?.cancel()
     jobs.removeAll { $0.id == id }
     pump()
@@ -360,15 +407,17 @@ enum DownloadFile {
       let route = AppNetwork.shared.route
       let session = AppNetwork.shared.session
       let id = job.id
+      let transfer = ResumeTransfer(folder:resumeFolder,id:id)
+      transfers[id] = transfer
       running[id] = Task { [weak self] in
         guard let self else { return }
         do {
           guard issue == nil else { throw Problem("下载索引不可用。") }
           let (temp, ext, bytes, provider) = try await DownloadFile.receive(
-            job.song, source: source, quality: quality, route: route, session: session
+            job.song, source: source, quality: quality, route: route, session: session,transfer:transfer
           ) { [weak self] value in
             Task { @MainActor in
-              guard let self, let i = self.jobs.firstIndex(where: { $0.id == id }),
+              guard let self, self.transfers[id] === transfer, let i = self.jobs.firstIndex(where: { $0.id == id }),
                 !self.jobs[i].paused, self.jobs[i].error == nil
               else { return }
               if value - (self.jobs[i].progress ?? -1) >= 0.01 { self.jobs[i].progress = value }
@@ -378,12 +427,13 @@ enum DownloadFile {
           try Task.checkCancellation()
           let base = options.base(job.song, group: job.group)
           let url = try DownloadFile.save(temp, base: base, ext: ext)
-          var item = OfflineTrack(song: job.song, file: url, bytes: bytes)
+          var item = OfflineTrack(song: job.song, file: url,batch:job.batch,group:job.group, bytes: bytes)
           do { try persist([item] + records.filter { $0.id != id }) } catch {
             try? FileManager.default.removeItem(at: url)
             throw error
           }
           jobs.removeAll { $0.id == id }
+          transfers[id] = nil
           running[id] = nil
           pump()
           let extra = await Self.sidecars(
@@ -403,6 +453,7 @@ enum DownloadFile {
           if let i = jobs.firstIndex(where: { $0.id == id }) {
             jobs[i].error = (error as? Problem)?.localizedDescription ?? "无法完成下载，请检查网络、保存目录和可用空间。"
           }
+          transfers[id] = nil
           running[id] = nil
           pump()
         }

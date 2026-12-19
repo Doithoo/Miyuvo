@@ -19,6 +19,7 @@ struct ExploreView: View {
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
+  @AppStorage("rememberScroll") private var rememberScroll = true
   @AppStorage("homeSections") private var sections = HomePart.initial
   let page: Page
   @State private var hovering: Shelf?
@@ -155,16 +156,13 @@ struct ExploreView: View {
               }
             }
           }.padding(.horizontal, inset).padding(.top,Design.pageTop).padding(.bottom, Layout.endSpace)
+            .background(BrowseOffset(key:rememberScroll ? "scroll-\(page.title)-\(feed.source.key)-\(home ? 0 : feed.topic)-\(home ? 0 : feed.page)" : "",ready:home || (page == .browse ? !feed.playlists.isEmpty : !feed.charts.isEmpty)))
         }
         .onAppear {
-          if let id = feed.lastCard[page] { scroll.scrollTo(id, anchor: .center) }
+          if !rememberScroll { scroll.scrollTo("top",anchor:.top) }
         }
         .onChange(of: feed.playlists.map(\.id)) { _, _ in
-          if let id = feed.lastCard[page] {
-            scroll.scrollTo(id, anchor: .center)
-            return
-          }
-          if !home { scroll.scrollTo("top", anchor: .top) }
+          if !rememberScroll && !home { scroll.scrollTo("top", anchor: .top) }
         }
       }
     }

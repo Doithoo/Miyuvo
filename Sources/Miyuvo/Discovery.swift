@@ -345,8 +345,27 @@ extension Catalog {
 @Observable @MainActor final class Discovery {
   var source: ShelfSource = .wy
   private(set) var topic = 0
-  var sortByPlays = false
-  var chartFilter = ""
+  var sortByPlays = false { didSet { persist() } }
+  var chartFilter = "" { didSet { persist() } }
+  @ObservationIgnored private var defaults:UserDefaults?
+  @ObservationIgnored private var switching = false
+  func configure(_ defaults:UserDefaults?) {
+    self.defaults = defaults
+    for item in ShelfSource.allCases {
+      guard let value = defaults?.dictionary(forKey:"browse-"+item.key) else { continue }
+      let category = value["topic"] as? Int ?? 0
+      saved[item] = (item.topics.indices.contains(category) ? category : 0,min(10000,max(0,value["page"] as? Int ?? 0)),value["filter"] as? String ?? "",[:],value["sort"] as? Bool ?? false)
+    }
+    if let item = saved[source] {
+      switching = true
+      (topic,page,chartFilter,lastCard,sortByPlays) = item
+      switching = false
+    }
+  }
+  private func persist() {
+    guard !switching else { return }
+    defaults?.set(["topic":topic,"page":page,"filter":chartFilter,"sort":sortByPlays],forKey:"browse-"+source.key)
+  }
   var lastCard: [Page: String] = [:]
   private(set) var page = 0
   var revision = 0
@@ -374,6 +393,8 @@ extension Catalog {
   }
   func select(_ next: ShelfSource) {
     guard next != source else { return }
+    switching = true
+    defer { switching = false }
     saved[source] = (topic, page, chartFilter, lastCard, sortByPlays)
     source = next
     clear()
@@ -391,6 +412,7 @@ extension Catalog {
       return
     }
     page += direction
+    persist()
     resetLists()
   }
   private func resetLists() {
@@ -403,6 +425,7 @@ extension Catalog {
     guard source.topics.indices.contains(index), topic != index else { return }
     topic = index
     page = 0
+    persist()
     resetLists()
   }
   func clear() {

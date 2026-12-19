@@ -160,7 +160,7 @@ struct LibraryTools: View {
   }
 }
 
-struct ListPosition {
+struct ListPosition:Codable {
   var id: String?
   var filter: String
   var scope: TrackFilter
