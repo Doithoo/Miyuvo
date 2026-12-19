@@ -858,7 +858,7 @@ struct Shell: View {
   @ViewBuilder private var playbackFailure: some View {
     if let failure = player.failure, failure == lib.notice, !lib.showSources {
       HStack(spacing: 10) {
-        Text(failure).lineLimit(2).help(failure).frame(maxWidth: 290, alignment: .leading)
+        Text(failure).lineLimit(2).hoverHint(failure).frame(maxWidth: 290, alignment: .leading)
         Button("重试") {
           lib.notice = nil
           player.toggle()

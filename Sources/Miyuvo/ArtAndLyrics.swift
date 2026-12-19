@@ -3,6 +3,11 @@ import SwiftUI
 enum Design {
   static let pageTitle = Font.system(size: 23, weight: .bold)
   static let coverRadius: CGFloat = 9
+  static let sectionTitle = Font.system(size:17,weight:.semibold)
+  static let cardTitle = Font.system(size:13,weight:.medium)
+  static let detail = Font.system(size:12)
+  static let pageTop:CGFloat = 18
+  static let gridGap:CGFloat = 20
   static let hover = Animation.easeOut(duration: 0.16)
 }
 

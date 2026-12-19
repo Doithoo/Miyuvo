@@ -53,9 +53,10 @@ struct PlayingMark: View {
 struct PlayingCover: View {
   let art: String
   let side: CGFloat
+  var seed = ""
   @State private var palette = CoverPalette()
   var body: some View {
-    Cover(art, side / 6).frame(width: side, height: side)
+    Cover(art, side / 6,seed:seed).frame(width: side, height: side)
       .background {
         CoverMotion(palette: palette, side: side)
           .frame(width: side + 30, height: side + 30)

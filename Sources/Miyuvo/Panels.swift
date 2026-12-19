@@ -59,7 +59,7 @@ struct BottomBar: View {
         Button {
           lib.listening = true
         } label: {
-          PlayingCover(art: song.art, side: 36)
+          PlayingCover(art: song.art, side: 36,seed:song.coverSeed)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.06)))
         }.buttonStyle(ArtworkButton()).controlHint("展开正在播放与歌词")
         VStack(spacing: 1) {

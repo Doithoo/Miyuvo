@@ -403,7 +403,7 @@ struct Content: View {
         } else if emptyLibrary == nil && page != .downloads {
           empty
         }
-      }.padding(.horizontal, inset).padding(.top, 18).padding(.bottom, Layout.endSpace).frame(
+      }.padding(.horizontal, inset).padding(.top,Design.pageTop).padding(.bottom, Layout.endSpace).frame(
         maxWidth: .infinity, alignment: .leading
       ).id("trackListTop")
     }.scrollPosition(id: $anchor, anchor: .top)
@@ -537,7 +537,7 @@ struct Content: View {
         HStack(spacing: 13) {
           Image(systemName: checked ? "checkmark.circle.fill" : "circle").font(.title3)
             .foregroundStyle(checked ? accent : Color.secondary).frame(width: 24)
-          Cover(song.art, 6, seed: song.album.isEmpty ? song.name : song.album).frame(
+          Cover(song.art, 6, seed: song.coverSeed).frame(
             width: 42, height: 42)
           VStack(alignment: .leading, spacing: 3) {
             Text(song.name).font(.system(size: 14, weight: .medium))
@@ -641,7 +641,7 @@ struct Content: View {
     if case .shelf(let item) = page {
       VStack(alignment: .leading, spacing: 15) {
         HStack(spacing: 21) {
-          Cover(item.art, 15).frame(width: 145, height: 145).shadow(
+          Cover(item.art, 15,seed:item.title).frame(width: 145, height: 145).shadow(
             color: .black.opacity(0.1), radius: 6, y: 4)
           VStack(alignment: .leading, spacing: 9) {
             Text(item.title).font(Design.pageTitle).lineLimit(2)
@@ -912,7 +912,7 @@ struct Albums: View {
             selection = name
           } label: {
             VStack(alignment: .leading, spacing: 5) {
-              Cover(first.art, 11, seed: first.album).aspectRatio(1, contentMode: .fit).padding(
+              Cover(first.art, Design.coverRadius, seed:first.coverSeed).aspectRatio(1, contentMode: .fit).padding(
                 .bottom, 4)
               Text(name).font(.system(size: 14, weight: .semibold))
               Text("\(tracks.count) 首 · \(first.artist)").font(.caption).foregroundStyle(.secondary)
@@ -1026,7 +1026,7 @@ struct SongRow: View {
       }.buttonStyle(.plain).controlHint(rowAction + " " + song.name)
       HStack(spacing: 13) {
         if columns?.cover != false {
-          Cover(song.art, 6, seed: song.album.isEmpty ? song.name : song.album).frame(
+          Cover(song.art, 6, seed: song.coverSeed).frame(
             width: 40, height: 40)
         }
         VStack(alignment: .leading, spacing: 3) {

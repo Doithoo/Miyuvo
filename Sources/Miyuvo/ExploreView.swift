@@ -15,6 +15,7 @@ extension View {
 }
 
 struct ExploreView: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
@@ -140,7 +141,7 @@ struct ExploreView: View {
               }
               if home && part == .mood {
                 VStack(alignment: .leading, spacing: 12) {
-                  Text("按场景听 · Audius").font(.system(size: 17, weight: .semibold))
+                  Text("按场景听 · Audius").font(Design.sectionTitle)
                   LazyVGrid(columns: gridItems(columns), alignment: .leading, spacing: 18) {
                     ForEach(Mix.scenes) { mix in
                       Button {
@@ -153,7 +154,7 @@ struct ExploreView: View {
                 }
               }
             }
-          }.padding(.horizontal, inset).padding(.top, 16).padding(.bottom, Layout.endSpace)
+          }.padding(.horizontal, inset).padding(.top,Design.pageTop).padding(.bottom, Layout.endSpace)
         }
         .onAppear {
           if let id = feed.lastCard[page] { scroll.scrollTo(id, anchor: .center) }
@@ -304,7 +305,7 @@ struct ExploreView: View {
       lib.go(target)
     } label: {
       HStack(spacing: 6) {
-        Text(title).font(.system(size: 17, weight: .semibold))
+        Text(title).font(Design.sectionTitle)
         Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold))
           .foregroundStyle(
             .secondary)
@@ -312,7 +313,7 @@ struct ExploreView: View {
     }.buttonStyle(.plain)
   }
   func gridItems(_ count: Int) -> [GridItem] {
-    Array(repeating: GridItem(.flexible(), spacing: 20, alignment: .top), count: count)
+    Array(repeating: GridItem(.flexible(), spacing: Design.gridGap, alignment: .top), count: count)
   }
   func grid(_ items: [Shelf], _ count: Int) -> some View {
     LazyVGrid(columns: gridItems(count), alignment: .leading, spacing: 22) {
@@ -338,7 +339,7 @@ struct ExploreView: View {
                 .black.opacity(0.48), in: Circle())
             }.buttonStyle(.plain).padding(9).hoverHint(playRequest == item ? "取消加载" : "播放歌单")
           }
-        }.onHover { over in if over { hovering = item } else if hovering == item { hovering = nil }
+        }.animation(reduceMotion ? nil : Design.hover,value:hovering == item || playRequest == item).onHover { over in if over { hovering = item } else if hovering == item { hovering = nil }
         }
       }
     }
@@ -409,10 +410,10 @@ struct CaptionedCover: View {
           reduceMotion ? nil : Design.hover, value: hover
         )
         .padding(.bottom, 4)
-      Text(title).font(.system(size: 13, weight: .medium)).lineLimit(
+      Text(title).font(Design.cardTitle).lineLimit(
         playlist ? 2 : 1, reservesSpace: playlist
       ).fixedSize(horizontal: false, vertical: true)
-      Text(subtitle).font(.system(size: 12)).lineLimit(1).foregroundStyle(.secondary)
+      Text(subtitle).font(Design.detail).lineLimit(1).foregroundStyle(.secondary)
     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(
       Rectangle()
     ).onHover {
@@ -433,7 +434,7 @@ struct ChartPreview: View {
         lib.go(.shelf(shelf))
       } label: {
         ZStack(alignment: .leading) {
-          Cover(shelf.art, 11)
+          Cover(shelf.art, Design.coverRadius,seed:shelf.title)
           LinearGradient(
             colors: [.black.opacity(0.16), .black.opacity(0.66)], startPoint: .topTrailing,
             endPoint: .bottomLeading)

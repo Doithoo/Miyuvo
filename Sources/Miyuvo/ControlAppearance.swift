@@ -17,6 +17,7 @@ struct SidebarRowLabel: View {
   let icon: String
   let title: String
   let selected: Bool
+  @Environment(\.colorSchemeContrast) private var contrast
   private var compact: Bool { location == .settings }
 
   private var iconColor: Color {
@@ -35,7 +36,7 @@ struct SidebarRowLabel: View {
     }
     .padding(.horizontal, compact ? 10 : 14).frame(height: 32)
     .background(
-      selected ? accent.opacity(0.11) : .clear,
+      selected ? accent.opacity(contrast == .increased ? 0.23 : 0.11) : .clear,
       in: RoundedRectangle(cornerRadius: 8, style: .continuous)
     )
     .contentShape(Rectangle())

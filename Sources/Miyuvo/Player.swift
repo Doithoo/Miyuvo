@@ -456,12 +456,15 @@ struct Line: Identifiable, Equatable {
     }
     return positions
   }
-  func insert(_ songs: [Song], before target: Int) {
+  func insert(_ songs: [Song], before target: Int, after:Bool = false) {
     let slots = nextPositions
     guard !songs.isEmpty, let position = slots.firstIndex(of: target) else { return }
     rememberPrevious()
     let insertAt = queue.count
-    if shuffle || loop == .one {
+    if after {
+      queue.append(contentsOf:songs)
+      order.schedule(Array(insertAt..<queue.count),before:-1,in:slots,at:position+1)
+    } else if shuffle || loop == .one {
       queue.append(contentsOf: songs)
       order.schedule(Array(insertAt..<queue.count), before: target, in: slots, at: position)
     } else {

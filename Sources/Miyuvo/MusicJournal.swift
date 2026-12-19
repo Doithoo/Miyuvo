@@ -119,7 +119,7 @@ struct MusicJournal: View {
                   .background(
                     Color.accentColor.opacity(day == i ? 0.24 : count > 0 ? 0.1 : 0),
                     in: RoundedRectangle(cornerRadius: 8))
-              }.buttonStyle(.plain).disabled(count == 0).help("播放 \(count) 次")
+              }.buttonStyle(.plain).disabled(count == 0).hoverHint("播放 \(count) 次")
             }
           }
           Text(keep ? "仅保留本机最近一万次播放记录，直播除外。" : "已停止记录新的足迹。").foregroundStyle(.secondary).font(
@@ -128,7 +128,7 @@ struct MusicJournal: View {
           LazyVStack {
             ForEach(entries.reversed()) { event in
               HStack {
-                Cover(event.song.art, 5, seed: event.song.album).frame(width: 34, height: 34)
+                Cover(event.song.art, 5, seed: event.song.coverSeed).frame(width: 34, height: 34)
                 Text(event.song.name)
                 Text(event.song.artist).foregroundStyle(.secondary)
                 Spacer()
@@ -154,7 +154,7 @@ struct MusicJournal: View {
           LazyVStack(spacing: 12) {
             ForEach(items) { moment in
               HStack {
-                Cover(moment.song.art, 7, seed: moment.song.album).frame(width: 48, height: 48)
+                Cover(moment.song.art, 7, seed: moment.song.coverSeed).frame(width: 48, height: 48)
                 Button {
                   player.jump(to: moment)
                 } label: {
@@ -171,7 +171,7 @@ struct MusicJournal: View {
             }
           }
         }
-      }.padding(30).padding(.bottom, Layout.endSpace)
+      }.padding(.horizontal,30).padding(.top,Design.pageTop).padding(.bottom, Layout.endSpace)
     }.alert("清空所有音乐足迹？", isPresented: $clear) {
       Button("取消", role: .cancel) {}
       Button("清空", role: .destructive) {

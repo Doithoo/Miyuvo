@@ -75,6 +75,20 @@ struct QueuePanel: View {
                   }
               }
             }
+            if let last = slots.last {
+              Rectangle().fill(target == -1 ? Color.accentColor : Color.clear).frame(height:2)
+                .padding(.vertical,9).contentShape(Rectangle())
+                .dropDestination(for:String.self) { keys,_ in
+                  guard let key = keys.first else { return false }
+                  if key == lib.dragKey {
+                    player.insert(lib.dragged,before:last,after:true)
+                    return true
+                  }
+                  guard key.hasPrefix(token),let i = Int(key.dropFirst(token.count)) else { return false }
+                  player.reorder(i,before:last,after:true)
+                  return true
+                } isTargeted: { over in target = over ? -1 : nil }
+            }
             if slots.count == 100 {
               Text("预览接下来的 100 首").font(.caption).foregroundStyle(.secondary)
             }
