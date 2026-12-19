@@ -6,6 +6,7 @@ struct Playlist: Identifiable, Codable, Equatable {
   var id = UUID().uuidString
   var name: String
   var songs: [Song] = []
+  var rule: SmartRule? = nil
 }
 
 struct Script: Codable, Identifiable {

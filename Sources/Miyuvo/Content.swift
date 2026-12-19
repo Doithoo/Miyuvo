@@ -18,6 +18,14 @@ struct Content: View {
   @State private var onlyCached = false
   @State private var locateCurrent = false
 
+  @State private var editing = false
+  @State private var selected = Set<String>()
+  @State private var dropID: String?
+  @State private var dragPrefix = UUID().uuidString
+  private var playlist: Playlist? {
+    guard case .list(let id) = page else { return nil }
+    return lib.data.lists.first { $0.id == id }
+  }
   var pageTitle: String? {
     if case .shelf = page { return nil }
     if case .list(let id) = page { return lib.data.lists.first { $0.id == id }?.name ?? page.title }
@@ -41,7 +49,7 @@ struct Content: View {
     case .local:
       guard showAlbums, let selectedAlbum else { return lib.data.local }
       return lib.data.local.filter { $0.album == selectedAlbum }
-    case .list(let id): return lib.data.lists.first { $0.id == id }?.songs ?? []
+    case .list: return playlist.map { lib.data.tracks(in: $0) } ?? []
     case .radio: return Catalog.stations
     case .queue: return player.queue
     case .search(let term, .library): return lib.data.search(term)
@@ -94,17 +102,33 @@ struct Content: View {
     return ScrollView {
       VStack(alignment: .leading, spacing: 0) {
         if let pageTitle {
-          Text(pageTitle).font(.system(size: 23, weight: .bold)).lineLimit(1)
-            .help(pageTitle).padding(.bottom, 16)
+          HStack {
+            Text(pageTitle).font(.system(size: 23, weight: .bold)).lineLimit(1).help(pageTitle)
+            Spacer()
+            if let list = playlist {
+              if list.rule != nil { Button("编辑规则…") { lib.ruleDraft = list } }
+              Button(editing ? "完成" : "选择") {
+                editing.toggle()
+                selected = []
+              }.disabled(!editing && tracks.isEmpty)
+            }
+          }.padding(.bottom, 16)
+          if editing, let list = playlist {
+            BatchBar(list: list, tracks: tracks, ids: $selected)
+          }
         }
-        if emptyLibrary == nil { listHeader(tracks) }
+        if emptyLibrary == nil && !editing { listHeader(tracks) }
         if page == .local && showAlbums && selectedAlbum == nil && !tracks.isEmpty {
           Albums(songs: tracks, selection: $selectedAlbum)
         } else if !tracks.isEmpty {
           LazyVStack(spacing: 0) {
             ForEach(tracks.indices, id: \.self) { i in
-              SongRow(song: tracks[i], position: i, cached: cached.contains(tracks[i].id)) {
-                if page == .queue { player.select(i) } else { player.play(tracks, at: i) }
+              if let list = playlist, editing {
+                editable(tracks[i], i, list)
+              } else {
+                SongRow(song: tracks[i], position: i, cached: cached.contains(tracks[i].id)) {
+                  if page == .queue { player.select(i) } else { player.play(tracks, at: i) }
+                }
               }
             }
           }
@@ -132,7 +156,18 @@ struct Content: View {
             .foregroundStyle(.secondary)
         }.padding(.bottom, Layout.indicatorBottom).allowsHitTesting(false)
       }
-    }.task(id: retry) { await fetch() }
+    }.onChange(of: filter) { selected = [] }.onChange(of: onlyCached) { selected = [] }
+      #if DEBUG
+        .onAppear {
+          if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+            ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "playlist"
+          {
+            editing = true
+            selected = ["mist", "pool"]
+          }
+        }
+      #endif
+      .task(id: retry) { await fetch() }
       .onChange(of: AppNetwork.shared.route) { _, _ in retry += 1 }
       .task(id: lib.useLXCache) {
         guard lib.useLXCache, case .list = page else {
@@ -145,6 +180,53 @@ struct Content: View {
       }
   }
 
+  @ViewBuilder private func editable(_ song: Song, _ index: Int, _ list: Playlist) -> some View {
+    let movable = list.rule == nil && filter.isEmpty && !onlyCached
+    let checked = selected.contains(song.id)
+    let row = HStack(spacing: 12) {
+      Button {
+        if checked { selected.remove(song.id) } else { selected.insert(song.id) }
+      } label: {
+        HStack(spacing: 13) {
+          Image(systemName: checked ? "checkmark.circle.fill" : "circle").font(.title3)
+            .foregroundStyle(checked ? Color.miyuvo : Color.secondary).frame(width: 24)
+          Cover(song.art, 6).frame(width: 42, height: 42)
+          VStack(alignment: .leading, spacing: 3) {
+            Text(song.name).font(.system(size: 14, weight: .medium))
+            Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
+          }.frame(maxWidth: .infinity, alignment: .leading)
+          Text(song.album).foregroundStyle(.secondary).frame(width: 146, alignment: .leading)
+          Text(song.live ? "直播" : clock(song.duration)).monospacedDigit().foregroundStyle(
+            .secondary)
+        }.contentShape(Rectangle())
+      }.buttonStyle(.plain)
+      if movable {
+        Image(systemName: "line.3.horizontal").frame(width: 28, height: 38).foregroundStyle(
+          .secondary
+        )
+        .contentShape(Rectangle()).draggable(dragPrefix + song.id) {
+          Text(song.name).padding(9).background(.regularMaterial, in: Capsule())
+        }
+        .help("拖动排序，已选歌曲一起移动")
+      }
+    }.lineLimit(1).padding(.horizontal, 7).frame(height: 56)
+      .background(
+        Color.miyuvo.opacity(dropID == song.id ? 0.17 : checked ? 0.07 : 0),
+        in: RoundedRectangle(cornerRadius: 8))
+    if movable {
+      row.dropDestination(for: String.self) { items, point in
+        guard let item = items.first, item.hasPrefix(dragPrefix) else { return false }
+        let source = String(item.dropFirst(dragPrefix.count))
+        let ids: Set<String> = selected.contains(source) ? selected : [source]
+        withAnimation { lib.data.move(ids, in: list.id, to: song.id, after: point.y > 28) }
+        return true
+      } isTargeted: {
+        if $0 { dropID = song.id } else if dropID == song.id { dropID = nil }
+      }
+    } else {
+      row
+    }
+  }
   @ViewBuilder func listHeader(_ tracks: [Song]) -> some View {
     if case .search(let term, let selected) = page {
       HStack(spacing: 6) {
@@ -305,6 +387,7 @@ struct Content: View {
     let hint: String
     switch page {
     case .local: hint = "这张专辑中没有歌曲。"
+    case .list where playlist?.rule != nil: hint = "没有符合条件的歌曲，可编辑规则。"
     case .list: hint = "在歌曲的更多菜单中选「添加到歌单」。"
     case .queue: hint = "选择一首歌曲开始播放。"
     default: hint = "未找到歌曲，试试其他关键词或曲库。"
@@ -444,7 +527,7 @@ struct SongRow: View {
       Button("新建歌单…") {
         lib.beginPlaylist([song])
       }
-      ForEach(lib.data.lists) { list in
+      ForEach(lib.data.lists.filter { $0.rule == nil }) { list in
         Button(list.name) { lib.add(song, to: list) }.disabled(
           list.songs.contains { $0.id == song.id })
       }
@@ -454,7 +537,9 @@ struct SongRow: View {
     }
     if lib.page == .queue { Button("从队列移除") { player.remove(at: position) } }
     if lib.page == .recent { Button("从最近播放移除") { lib.data.recent.removeAll { $0.id == song.id } } }
-    if case .list(let id) = lib.page {
+    if case .list(let id) = lib.page,
+      lib.data.lists.contains(where: { $0.id == id && $0.rule == nil })
+    {
       Button("从歌单移除") {
         if let i = lib.data.lists.firstIndex(where: { $0.id == id }) {
           lib.data.lists[i].songs.removeAll { $0.id == song.id }

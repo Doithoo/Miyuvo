@@ -34,7 +34,7 @@ import SwiftUI
         }
         lib.discovery.select(env["MIYUVO_CATALOG"] == "audius" ? .audius : .wy)
         switch env["MIYUVO_PAGE"] {
-        case "recent", "queue", "listening":
+        case "recent", "queue", "listening", "playlist":
           if env["MIYUVO_FIXTURE"] == "1" {
             lib.data.recent = [
               ("雾里", "南屿", "白昼漫游", "mist", 216),
@@ -51,6 +51,11 @@ import SwiftUI
             lib.data.last = lib.data.recent[2]
           }
           lib.go(env["MIYUVO_PAGE"] == "queue" ? .queue : .recent)
+          if env["MIYUVO_PAGE"] == "playlist" {
+            let list = Playlist(name: "白昼漫游", songs: lib.data.recent)
+            lib.data.lists = [list, Playlist(name: "长篇曲目", rule: SmartRule(minimum: 4))]
+            lib.go(.list(list.id))
+          }
         case "likes": lib.go(.likes)
         case "local": lib.go(.local)
         case "browse": lib.go(.browse)
@@ -101,6 +106,8 @@ import SwiftUI
         Button("新建歌单…") {
           library.beginPlaylist()
         }.keyboardShortcut("n")
+        Button("新建智能歌单…") { library.ruleDraft = Playlist(name: "", rule: SmartRule()) }
+          .keyboardShortcut("n", modifiers: [.command, .option])
         Button("音源与导入…") { library.showSources = true }.keyboardShortcut(
           ",", modifiers: [.command, .shift])
       }
@@ -325,13 +332,18 @@ struct Sidebar: View {
           HStack {
             section("我的歌单")
             Spacer()
-            Glyph("plus", "新建歌单", 12) {
-              lib.beginPlaylist()
+            Menu {
+              Button("新建歌单…") { lib.beginPlaylist() }
+              Button("新建智能歌单…") { lib.ruleDraft = Playlist(name: "", rule: SmartRule()) }
+            } label: {
+              Image(systemName: "plus").frame(width: 24, height: 24)
             }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("新建歌单")
           }.padding(.trailing, 6).foregroundStyle(.secondary).padding(.top, 12)
           ForEach(lib.data.lists) { list in
-            row(.list(list.id), "music.note.list", list.name)
+            row(.list(list.id), list.rule == nil ? "music.note.list" : "sparkles", list.name)
               .contextMenu {
+                if list.rule != nil { Button("编辑规则…") { lib.ruleDraft = list } }
                 Button("重命名…") {
                   newName = list.name
                   renaming = list
@@ -484,6 +496,7 @@ struct Shell: View {
       }
     }
     .sheet(isPresented: $lib.showSources) { SourcePanel() }
+    .sheet(item: $lib.ruleDraft) { RuleEditor(list: $0) }
     .sheet(isPresented: $details) { Details() }
     .alert("新建歌单", isPresented: $lib.showCreate) {
       TextField("歌单名称", text: $name)

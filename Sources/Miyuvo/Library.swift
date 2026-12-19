@@ -132,6 +132,7 @@ struct CollectionData: Codable {
   }
   var showSources = false
   var showCreate = false
+  var ruleDraft: Playlist?
   var creatingWith = [Song]()
   func beginPlaylist(_ songs: [Song] = []) {
     var ids = Set<String>()
@@ -270,7 +271,7 @@ struct CollectionData: Codable {
     go(.list(list.id))
   }
   func add(_ song: Song, to list: Playlist) {
-    guard let index = data.lists.firstIndex(where: { $0.id == list.id }),
+    guard let index = data.lists.firstIndex(where: { $0.id == list.id && $0.rule == nil }),
       !data.lists[index].songs.contains(where: { $0.id == song.id })
     else { return }
     data.lists[index].songs.append(song)
