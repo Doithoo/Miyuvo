@@ -101,6 +101,7 @@ import SwiftUI
 }
 
 struct CompactPlayer: View {
+  @Environment(\.activeAccent) private var accent
   @Environment(Player.self) var player
   @Environment(\.openWindow) var openWindow
   @AppStorage("appearance") private var appearance = Appearance.system
@@ -129,7 +130,7 @@ struct CompactPlayer: View {
           player.panels.lyricsVisible ? "captions.bubble.fill" : "captions.bubble",
           player.panels.lyricsVisible ? "隐藏桌面歌词" : "显示桌面歌词", 15
         ) { player.panels.toggleLyrics(player) }
-        .foregroundStyle(player.panels.lyricsVisible ? Color.miyuvo : Color.secondary)
+        .foregroundStyle(player.panels.lyricsVisible ? accent : Color.secondary)
         Spacer(minLength: 0)
         Group {
           Glyph("backward.fill", "上一首") { player.previous() }
@@ -144,7 +145,7 @@ struct CompactPlayer: View {
           ) {
             player.library.like(song)
           }
-          .foregroundStyle(player.library.liked(song) ? Color.miyuvo : Color.secondary)
+          .foregroundStyle(player.library.liked(song) ? Color.primary : Color.secondary)
         } else {
           Color.clear.frame(width: 29, height: 29)
         }

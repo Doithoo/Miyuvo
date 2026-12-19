@@ -157,6 +157,7 @@ struct TrackColumnHeader: View {
 }
 
 struct TrackOptionsMenu: View {
+  @Environment(\.activeAccent) private var accent
   @Binding var scope: TrackFilter
   @Binding var order: TrackOrder
   @Binding var album: Bool
@@ -168,6 +169,8 @@ struct TrackOptionsMenu: View {
   let chooseSource: () -> Void
 
   var body: some View {
+    let customized = scope != .all || order.field != .original
+    let color = customized ? accent : Color.primary
     Menu {
       filter(.all)
       if page != .likes { filter(.liked) }
@@ -210,11 +213,8 @@ struct TrackOptionsMenu: View {
         .frame(width: 30, height: 30)
     }.menuStyle(.borderlessButton).menuIndicator(.hidden)
       .frame(width: 30, height: 30)
-      .background(
-        (scope != .all || order.field != .original ? Color.miyuvo : Color.primary)
-          .opacity(scope != .all || order.field != .original ? 0.105 : 0.055), in: Circle()
-      )
-      .tint(scope != .all || order.field != .original ? Color.miyuvo : Color.primary)
+      .background(color.opacity(customized ? 0.105 : 0.055), in: Circle())
+      .tint(color)
       .controlHint("筛选、排序与显示选项 · " + scope.rawValue + " · " + order.field.rawValue)
   }
 

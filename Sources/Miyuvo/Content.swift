@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Content: View {
+  @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
   let page: Page
@@ -328,7 +329,7 @@ struct Content: View {
       } label: {
         HStack(spacing: 13) {
           Image(systemName: checked ? "checkmark.circle.fill" : "circle").font(.title3)
-            .foregroundStyle(checked ? Color.miyuvo : Color.secondary).frame(width: 24)
+            .foregroundStyle(checked ? accent : Color.secondary).frame(width: 24)
           Cover(song.art, 6).frame(width: 42, height: 42)
           VStack(alignment: .leading, spacing: 3) {
             Text(song.name).font(.system(size: 14, weight: .medium))
@@ -350,7 +351,7 @@ struct Content: View {
       }
     }.lineLimit(1).padding(.horizontal, 7).frame(height: 56)
       .background(
-        Color.miyuvo.opacity(dropID == song.id ? 0.17 : checked ? 0.07 : 0),
+        dropID == song.id ? accent.opacity(0.17) : Color.primary.opacity(checked ? 0.045 : 0),
         in: RoundedRectangle(cornerRadius: 8))
     if movable {
       row.dropDestination(for: String.self) { items, point in
@@ -476,7 +477,7 @@ struct Content: View {
             Picker("", selection: $showAlbums) {
               Text("歌曲").tag(false)
               Text("专辑").tag(true)
-            }.labelsHidden().pickerStyle(.segmented).frame(width: 120)
+            }.labelsHidden().neutralSegments().frame(width: 120)
           }
         }
         if page == .queue && original.contains(where: \.needsSource) {
@@ -566,7 +567,7 @@ struct Content: View {
       .frame(height: 30).background(.primary.opacity(0.055), in: Capsule())
       .overlay {
         Capsule().strokeBorder(
-          filterFocus.wrappedValue && !filter.isEmpty ? Color.miyuvo.opacity(0.4) : Color.clear,
+          filterFocus.wrappedValue && !filter.isEmpty ? accent.opacity(0.4) : Color.clear,
           lineWidth: 1.5
         )
         .allowsHitTesting(false)
@@ -582,7 +583,7 @@ struct Content: View {
       if playable.isEmpty { lib.notice = "没有找到下载文件，请重新下载。" } else { player.play(playable) }
     } label: {
       Label(page == .radio ? "收听" : "播放全部", systemImage: "play.fill").padding(.horizontal, 8)
-    }.buttonStyle(.borderedProminent).controlSize(.large).disabled(tracks.isEmpty)
+    }.buttonStyle(.bordered).controlSize(.large).disabled(tracks.isEmpty)
   }
   var empty: some View {
     let hint: String
@@ -608,7 +609,7 @@ private struct QueuePlayButton: View {
         player.playing ? player.playAction : player.progress.elapsed > 0 ? "继续播放" : "播放",
         systemImage: player.playing ? "pause.fill" : "play.fill"
       ).padding(.horizontal, 8)
-    }.buttonStyle(.borderedProminent).controlSize(.large)
+    }.buttonStyle(.bordered).controlSize(.large)
   }
 }
 
@@ -694,6 +695,7 @@ extension View {
 }
 
 struct SongRow: View {
+  @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
   let song: Song
@@ -721,9 +723,9 @@ struct SongRow: View {
             Image(
               systemName: active && lib.page == .queue && player.playing
                 ? "pause.fill" : "play.fill"
-            ).foregroundStyle(active ? Color.miyuvo : Color.primary)
+            ).foregroundStyle(active ? accent : Color.primary)
           } else if active {
-            Image(systemName: "waveform").foregroundStyle(Color.miyuvo)
+            Image(systemName: "waveform").foregroundStyle(accent)
           } else {
             Text(String(format: "%02d", position + 1)).monospacedDigit().foregroundStyle(
               .secondary)
@@ -733,8 +735,7 @@ struct SongRow: View {
       HStack(spacing: 13) {
         if columns?.cover != false { Cover(song.art, 6).frame(width: 40, height: 40) }
         VStack(alignment: .leading, spacing: 3) {
-          Text(song.name).font(.system(size: 14, weight: .medium)).foregroundStyle(
-            active ? Color.miyuvo : Color.primary)
+          Text(song.name).font(.system(size: 14, weight: active ? .semibold : .medium))
           if columns?.artist != true {
             Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
           }
@@ -776,7 +777,7 @@ struct SongRow: View {
       Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 14) {
         lib.like(song)
       }
-      .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color.secondary)
+      .foregroundStyle(lib.liked(song) ? Color.primary : Color.secondary)
       Text(song.live ? "直播" : clock(song.duration)).monospacedDigit().font(.system(size: 12))
         .foregroundStyle(.secondary).frame(
           width: TrackColumns.timeWidth, height: columns?.rowHeight ?? 56, alignment: .trailing
@@ -793,7 +794,7 @@ struct SongRow: View {
     }.lineLimit(1).padding(.horizontal, 7).frame(height: columns?.rowHeight ?? 56)
       .background(
         selected
-          ? Color.miyuvo.opacity(hover ? 0.17 : 0.12) : Color.primary.opacity(hover ? 0.055 : 0),
+          ? accent.opacity(hover ? 0.17 : 0.12) : Color.primary.opacity(hover ? 0.055 : 0),
         in: RoundedRectangle(cornerRadius: 7)
       )
       .onHover { hover = $0 }.contextMenu { actions }

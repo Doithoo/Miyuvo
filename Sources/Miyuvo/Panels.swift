@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct BottomBar: View {
+  @Environment(\.activeAccent) private var accent
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
 
@@ -21,7 +22,7 @@ struct BottomBar: View {
   private var transport: some View {
     HStack(spacing: 3) {
       Glyph("shuffle", player.shuffleAction, 13) { player.shuffle.toggle() }
-        .foregroundStyle(player.shuffle ? Color.miyuvo : Color(nsColor: .secondaryLabelColor))
+        .foregroundStyle(player.shuffle ? accent : Color(nsColor: .secondaryLabelColor))
       Glyph("backward.fill", "上一首", 15, shortcut: "⌘←") { player.previous() }.disabled(
         player.queue.isEmpty)
       Button {
@@ -43,7 +44,7 @@ struct BottomBar: View {
       Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.hint, 13) {
         player.loop = player.loop.next
       }
-      .foregroundStyle(player.loop == .off ? Color(nsColor: .secondaryLabelColor) : .miyuvo)
+      .foregroundStyle(player.loop == .off ? Color(nsColor: .secondaryLabelColor) : accent)
     }
   }
 
@@ -78,7 +79,7 @@ struct BottomBar: View {
         Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 14) {
           lib.like(song)
         }
-        .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color(nsColor: .secondaryLabelColor))
+        .foregroundStyle(lib.liked(song) ? Color.primary : Color(nsColor: .secondaryLabelColor))
       }
     } else {
       Image(systemName: "waveform").font(.system(size: 22, weight: .semibold)).foregroundStyle(
@@ -91,6 +92,7 @@ struct BottomBar: View {
 }
 
 struct PlaybackTools: View {
+  @Environment(\.activeAccent) private var accent
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
   let immersive: Bool
@@ -121,7 +123,7 @@ struct PlaybackTools: View {
           .font(.system(size: 14))
           .frame(width: 28, height: 28).contentShape(Rectangle())
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28)
-        .tint(player.sleepActive ? .miyuvo : Color(nsColor: .secondaryLabelColor))
+        .tint(player.sleepActive ? accent : Color(nsColor: .secondaryLabelColor))
         .controlHint(player.sleepHint)
       if immersive {
         let desktop = player.panels.lyricsVisible
@@ -129,13 +131,13 @@ struct PlaybackTools: View {
           desktop ? "captions.bubble.fill" : "captions.bubble", desktop ? "隐藏桌面歌词" : "显示桌面歌词", 16,
           shortcut: "⇧⌘L"
         ) { player.panels.toggleLyrics(player) }
-        .foregroundStyle(desktop ? Color.miyuvo : Color.primary)
+        .foregroundStyle(desktop ? accent : Color.primary)
       } else {
         Glyph("quote.bubble", "展开正在播放与歌词", 16) { lib.listening = true }.disabled(
           player.current == nil)
       }
       Glyph("list.bullet", lib.queueAction, 17, shortcut: "⌘4") { lib.toggleQueue() }
-        .foregroundStyle(lib.showingQueue ? Color.miyuvo : Color(nsColor: .labelColor))
+        .foregroundStyle(lib.showingQueue ? accent : Color(nsColor: .labelColor))
       Divider().frame(height: 16).padding(.horizontal, 2)
       Glyph(volumeIcon, "调节音量（\(Int((player.volume * 100).rounded()))%）", 16) {
         showVolume.toggle()

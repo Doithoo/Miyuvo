@@ -15,6 +15,7 @@ extension View {
 }
 
 struct ExploreView: View {
+  @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
   let page: Page
@@ -118,7 +119,7 @@ struct ExploreView: View {
                       let row = TrackSelection(id: song.id, position: i)
                       CaptionedCover(art: song.art, title: song.name, subtitle: song.artist)
                         .background(
-                          highlighted == row ? Color.miyuvo.opacity(0.12) : .clear,
+                          highlighted == row ? accent.opacity(0.12) : .clear,
                           in: RoundedRectangle(cornerRadius: 14).inset(by: -5)
                         )
                         .trackGestures(selected: highlighted == row) {
@@ -176,8 +177,7 @@ struct ExploreView: View {
   private var refresh: some View {
     HStack(spacing: 10) {
       if feed.source == .wy && lib.active == nil {
-        Button("选择播放音源") { lib.showSources = true }.buttonStyle(.plain).foregroundStyle(
-          Color.miyuvo)
+        Button("选择播放音源") { lib.showSources = true }.buttonStyle(.bordered).controlSize(.small)
       }
       Glyph("arrow.clockwise", "刷新内容", 13) { feed.clear() }.foregroundStyle(.secondary)
     }
@@ -268,10 +268,9 @@ private struct TopicButton: View {
     Button(action: action) {
       Text(title)
         .font(.system(size: 13, weight: selected ? .semibold : .regular))
-        .foregroundStyle(selected ? Color.miyuvo : Color.primary)
         .frame(width: Layout.topicWidth(title), height: 28)
         .background(
-          selected ? Color.miyuvo.opacity(0.12) : Color.primary.opacity(hovered ? 0.055 : 0),
+          selected ? Color.primary.opacity(0.095) : Color.primary.opacity(hovered ? 0.055 : 0),
           in: Capsule()
         )
         .contentShape(Capsule())

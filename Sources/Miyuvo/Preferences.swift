@@ -79,15 +79,10 @@ struct Preferences: View {
                 tab = value
                 keyword = ""
               } label: {
-                HStack(spacing: 10) {
-                  Image(systemName: value.item.1).frame(width: 19).foregroundStyle(Color.miyuvo)
-                  Text(value.item.0)
-                  Spacer()
-                }.padding(.horizontal, 10).frame(height: 32).background(
-                  selected == value ? Color.primary.opacity(0.085) : .clear,
-                  in: RoundedRectangle(cornerRadius: 8)
-                ).contentShape(Rectangle())
-              }.buttonStyle(.plain)
+                SidebarRowLabel(
+                  icon: value.item.1, title: value.item.0, selected: selected == value,
+                  compact: true)
+              }.buttonStyle(.plain).accessibilityAddTraits(selected == value ? .isSelected : [])
             }
           }
         }
@@ -101,7 +96,7 @@ struct Preferences: View {
       } else {
         ContentUnavailableView("未找到相关设置", systemImage: "magnifyingglass")
       }
-    }.formStyle(.grouped).toggleStyle(.switch).tint(.miyuvo)
+    }.formStyle(.grouped).toggleStyle(.switch)
       .frame(width: 726, height: 586).preferredColorScheme(appearance.scheme)
   }
   @ViewBuilder private func pane(_ selection: SettingsTab) -> some View {
@@ -116,7 +111,7 @@ struct Preferences: View {
         Section("显示") {
           Picker("外观", selection: $appearance) {
             ForEach(Appearance.allCases, id: \.self) { Text($0.rawValue) }
-          }.pickerStyle(.segmented)
+          }.neutralSegments()
           Picker("本地音乐", selection: $albums) {
             Text("歌曲列表").tag(false)
             Text("专辑封面").tag(true)
@@ -205,7 +200,7 @@ struct Preferences: View {
             Text("跟随系统").tag(NetworkRoute.Mode.system)
             Text("直连").tag(NetworkRoute.Mode.direct)
             Text("HTTP 代理").tag(NetworkRoute.Mode.manual)
-          }.pickerStyle(.segmented)
+          }.neutralSegments()
           switch draft.mode {
           case .manual:
             TextField("服务器", text: $draft.host, prompt: Text("127.0.0.1"))
@@ -248,7 +243,7 @@ struct Preferences: View {
             }
           } else if !result.isEmpty {
             Label(result, systemImage: failed ? "exclamationmark.circle" : "checkmark.circle")
-              .foregroundStyle(failed ? Color.orange : Color.miyuvo)
+              .foregroundStyle(failed ? Color.orange : Color.secondary)
               .font(.callout).fixedSize(horizontal: false, vertical: true)
           }
         }

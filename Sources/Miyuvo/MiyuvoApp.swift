@@ -120,7 +120,7 @@ import SwiftUI
             {
               Preferences().environment(updates).background(
                 Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 18)
-              ).shadow(radius: 15)
+              ).compositingGroup().shadow(radius: 15)
             }
           }
         #endif
@@ -211,10 +211,6 @@ import SwiftUI
       Preferences().environment(library).environment(player).environment(updates)
     }
   }
-}
-
-extension Color {
-  static let miyuvo = Color(nsColor: .systemBlue)
 }
 
 extension View {
@@ -404,21 +400,9 @@ struct Sidebar: View {
     return Button {
       lib.go(page)
     } label: {
-      HStack(spacing: 8) {
-        Image(systemName: icon).font(.system(size: 15, weight: .light)).symbolVariant(.none).frame(
-          width: 19
-        )
-        .foregroundStyle(Color.miyuvo)
-        Text(title ?? page.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
-          .lineLimit(1)
-        Spacer(minLength: 0)
-      }.padding(.horizontal, 14).frame(height: 32)
-        .background(
-          selected ? Color.primary.opacity(0.085) : Color.clear,
-          in: RoundedRectangle(cornerRadius: 8, style: .continuous)
-        )
-        .contentShape(Rectangle())
-    }.buttonStyle(.plain).hoverHint(title ?? page.title)
+      SidebarRowLabel(icon: icon, title: title ?? page.title, selected: selected)
+    }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).hoverHint(
+      title ?? page.title)
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -442,7 +426,8 @@ struct Sidebar: View {
             } label: {
               Image(systemName: "plus").frame(width: 24, height: 24)
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().controlHint(
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.secondary).fixedSize()
+            .controlHint(
               "新建歌单或智能歌单")
           }.padding(.trailing, 6).foregroundStyle(.secondary).padding(.top, 12)
           ForEach(lib.data.lists) { list in
@@ -482,8 +467,8 @@ struct Sidebar: View {
         } label: {
           HStack(spacing: 9) {
             Image(systemName: "waveform").font(.system(size: 15, weight: .medium))
-              .foregroundStyle(Color.miyuvo).frame(width: 28, height: 28).background(
-                .blue.opacity(0.1), in: Circle())
+              .foregroundStyle(.primary).frame(width: 28, height: 28).background(
+                .primary.opacity(0.065), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
               Text("音源与导入").font(.system(size: 12, weight: .medium))
               Text(lib.active?.name ?? "选择音源").font(.system(size: 11)).foregroundStyle(.secondary)
@@ -569,7 +554,6 @@ struct Shell: View {
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: lib.listening)
     }
-    .tint(.miyuvo)
     .toolbarBackground(.hidden, for: .windowToolbar)
     .toolbar {
       if #available(macOS 26.0, *) {
@@ -605,7 +589,7 @@ struct Shell: View {
     }
     .overlay {
       if over {
-        RoundedRectangle(cornerRadius: 15).stroke(Color.miyuvo, lineWidth: 5).allowsHitTesting(
+        RoundedRectangle(cornerRadius: 15).stroke(Color.accentColor, lineWidth: 3).allowsHitTesting(
           false)
       }
     }
@@ -795,6 +779,11 @@ struct Shell: View {
         let value = ProcessInfo.processInfo.environment["MIYUVO_WIDTH"], let w = Double(value)
       {
         target.setFrame(NSRect(x: 50, y: 50, width: w, height: w < 950 ? 610 : 900), display: true)
+        if ProcessInfo.processInfo.environment["MIYUVO_ACTIVE_PREVIEW"] == "1" {
+          NSApp.setActivationPolicy(.regular)
+          NSApp.activate(ignoringOtherApps: true)
+          target.makeKeyAndOrderFront(nil)
+        }
       }
       DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
         guard
@@ -803,7 +792,8 @@ struct Shell: View {
         else { return }
         if let window = view.window, let close = window.standardWindowButton(.closeButton) {
           print(
-            "close", close.convert(close.bounds, to: nil), "window", window.frame.size, "layout",
+            "active", window.isKeyWindow, "close", close.convert(close.bounds, to: nil), "window",
+            window.frame.size, "layout",
             window.contentLayoutRect)
         }
         let key = ProcessInfo.processInfo.environment["MIYUVO_THEME"] ?? "dark"
@@ -822,6 +812,7 @@ struct Shell: View {
 }
 
 private struct ToolbarSearch: View {
+  @Environment(\.activeAccent) private var accent
   @Environment(Library.self) var lib
   let width: CGFloat
   @Binding var editing: Bool
@@ -843,7 +834,8 @@ private struct ToolbarSearch: View {
         } label: {
           Image(systemName: "clock.arrow.circlepath").frame(width: 22, height: 22)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().controlHint("最近搜索")
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.secondary).fixedSize()
+        .controlHint("最近搜索")
       }
       if !lib.query.isEmpty {
         Button {
@@ -870,7 +862,7 @@ private struct ToolbarSearch: View {
         }
       } label: {
         Text(lib.provider.rawValue).font(.system(size: 12, weight: .medium))
-      }.menuStyle(.borderlessButton).fixedSize().hoverHint("切换搜索曲库")
+      }.menuStyle(.borderlessButton).tint(.primary).fixedSize().hoverHint("切换搜索曲库")
     }.padding(.horizontal, 13).frame(width: width, height: 34)
       .onChange(of: lib.page) { _, _ in
         if let field = lib.searchField, field.currentEditor() != nil {
@@ -882,7 +874,7 @@ private struct ToolbarSearch: View {
       .miyuvoGlass(18)
       .overlay {
         Capsule().strokeBorder(
-          editing ? Color.miyuvo.opacity(0.6) : Color.primary.opacity(0.065),
+          editing ? accent.opacity(0.6) : Color.primary.opacity(0.065),
           lineWidth: editing ? 2.5 : 1)
       }
   }

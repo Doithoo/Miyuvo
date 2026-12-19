@@ -120,6 +120,7 @@ struct ListeningLayout {
 }
 
 struct ListeningView: View {
+  @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
   @Environment(\.colorScheme) private var scheme
@@ -193,7 +194,7 @@ struct ListeningView: View {
       }
       HStack(spacing: max(8, min(34, (layout.controls - 192) / 4))) {
         Glyph("shuffle", player.shuffleAction, 16) { player.shuffle.toggle() }
-          .foregroundStyle(player.shuffle ? Color.miyuvo : Color.secondary)
+          .foregroundStyle(player.shuffle ? accent : Color.secondary)
         Glyph("backward.fill", "上一首", compact ? 19 : 21, shortcut: "⌘←") { player.previous() }
         PlayButton(diameter: compact ? 46 : 54, shortcut: "空格").keyboardShortcut(
           .space, modifiers: [])
@@ -201,7 +202,7 @@ struct ListeningView: View {
         Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.hint, 16) {
           player.loop = player.loop.next
         }
-        .foregroundStyle(player.loop == .off ? Color.secondary : Color.miyuvo)
+        .foregroundStyle(player.loop == .off ? Color.secondary : accent)
       }.frame(maxWidth: .infinity)
         .overlay(alignment: .trailing) { if !lyrics { favorite(song) } }
         .padding(.top, compact ? 12 : 20)
@@ -211,7 +212,7 @@ struct ListeningView: View {
     Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 17) {
       lib.like(song)
     }
-    .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color.secondary)
+    .foregroundStyle(lib.liked(song) ? Color.primary : Color.secondary)
   }
   private static func tint(_ image: NSImage?) -> Color {
     guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
@@ -292,7 +293,7 @@ private struct Lyrics: View {
           Button("重置校准") { player.delay = 0 }
         } label: {
           Image(systemName: "textformat.size")
-        }.menuStyle(.borderlessButton).fixedSize().controlHint("歌词显示与时间校准")
+        }.menuStyle(.borderlessButton).tint(.secondary).fixedSize().controlHint("歌词显示与时间校准")
       }
   }
 }
