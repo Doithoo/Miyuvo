@@ -1,6 +1,6 @@
 # Miyuvo · 觅悠
 
-读作 Mi–yu–vo，当前版本为 2.0.8。
+读作 Mi–yu–vo，当前版本为 2.0.9。
 
 一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。播放器源码和原创插画采用 MIT 许可。
 
@@ -10,6 +10,7 @@
 
 ## 续听和播放队列
 
+- 在「设置 → 通用 → 显示」可关闭默认开启的「播放时显示音乐律动」。当前曲目的行首和播放进度线会随最近一小段音频的强弱变化。暂停、缓冲或开启系统「减少动态效果」时停止律动，拖动进度时隐藏进度线上的波形。直播和无法获取音频样本的曲目保留静态显示。
 - 正常退出时默认记住队列、当前曲目、进度和待播顺序。重新打开时保持暂停，按空格继续。直播电台从当前直播开始。升级前的版本只记录最后一首歌，第一次升级无法还原旧队列。
 - 在「设置 → 播放」关闭「退出时记住播放队列和进度」会删除保存的队列，仍保留最近播放记录和最后一首歌。队列单独保存在资料库目录的 `Queue.json`，只记录歌曲信息和播放状态，不保存音频或临时解析结果。
 - 连续为多首歌选择「下一首播放」，按照点选顺序优先播放。点击播放栏的列表按钮或按 ⌘4 查看队列，再次操作返回原页面或沉浸播放。队列内选择「优先播放」会移动该条目。优先曲目排在随机和单曲循环之前，直接选择另一首歌会重新安排播放顺序。
@@ -112,6 +113,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 - `Catalog.swift` 包含曲库请求、本地文件扫描和缩略图生成。电台播放前读取 SomaFM 的 PLS 文件。
 - `Discovery.swift` 负责推荐歌单、排行榜和详情请求。`ExploreView.swift` 显示主页、歌单广场和排行榜。
 - `Player.swift` 负责 AVPlayer、队列、定时暂停、系统媒体键和歌词。播放时间单独观察，避免每半秒刷新整张歌单。
+- `PlaybackPulse.swift` 从播放器自身的音频缓冲区计算短时音量，只保留最近的强度值供界面绘制，不使用麦克风，不保存音频。
 - `Library.swift` 管理喜欢、最近播放、文件引用、歌单和用户主动导入的脚本。数据位于 `~/Library/Application Support/Miyuvo/`，缩略图位于 `~/Library/Caches/Miyuvo/Artwork/`。音量、音质、曲库和音源选择存入用户偏好。
 - `LX.swift` 和 `LXMedia.swift` 负责只读迁移、歌词和本地媒体。`SourceRunner.swift` 和 `Sources/MiyuvoSource/main.swift` 分别负责调度和执行脚本。LX 原程序、用户脚本和私人歌单不包含在仓库中。
 - `Resources/` 中的原创插画和图标可用 Python 和 Pillow 分别运行 `scripts/artwork.py` 和 `scripts/icon.py` 重新生成。正常构建直接使用已有图像。
@@ -147,7 +149,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 维护者运行 `./scripts/release.sh` 生成 DMG、应用 ZIP、源码 ZIP、校验文件和签名更新清单。打包时自动挂载并核对 DMG 内容和应用签名。发布时同一 Release 应包含全部五个文件，发行说明优先链接到 DMG。签名脚本只读取本机 `~/Library/Application Support/MiyuvoRelease/signing.key`。请单独加密备份私钥，切勿提交或上传。已有更新通道请勿重新生成密钥。独立分支如要创建自己的更新通道，需修改仓库标识，在全新发行环境移除分支中的旧公钥后运行 `swift scripts/sign-release.swift --initialize`，只提交新公钥。
 
-在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/2.0.8" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
+在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/2.0.9" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
 
 ## 1.1 · 下载与离线播放
 

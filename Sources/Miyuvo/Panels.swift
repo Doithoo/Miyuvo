@@ -202,14 +202,18 @@ struct TimelineBar: View {
     return HStack(spacing: compact ? 6 : 10) {
       Text(clock(time)).fixedSize()
       GeometryReader { geo in
-        let fraction = total > 0 ? min(1, time / total) : 0
+        let fraction = total > 0 ? max(0, min(1, time / total)) : 0
+        let played = fraction * geo.size.width
         ZStack(alignment: .leading) {
           Capsule().fill(.primary.opacity(0.15)).frame(height: compact ? 3 : 4)
-          Capsule().fill(.primary.opacity(0.8)).frame(
-            width: fraction * geo.size.width, height: compact ? 3 : 4)
+          Capsule().fill(.primary.opacity(0.8)).frame(width: played, height: compact ? 3 : 4)
           if scrub != nil {
-            Circle().fill(.primary).frame(width: 10, height: 10).offset(
-              x: fraction * geo.size.width - 5)
+            Circle().fill(.primary).frame(width: 10, height: 10).offset(x: played - 5)
+          } else if played > 0 {
+            PulseView(style: compact ? .compact : .expanded, tint: .primary.opacity(0.8))
+              .frame(width: compact ? 34 : 82, height: compact ? 14 : 22)
+              .frame(width: min(played, compact ? 34 : 82), alignment: .trailing)
+              .clipped().offset(x: max(0, played - (compact ? 34 : 82)))
           }
         }.frame(height: 16).contentShape(Rectangle())
           .gesture(

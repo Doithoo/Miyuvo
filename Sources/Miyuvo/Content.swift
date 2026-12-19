@@ -795,7 +795,7 @@ struct SongRow: View {
                 ? "pause.fill" : "play.fill"
             ).foregroundStyle(active ? accent : Color.primary)
           } else if active {
-            Image(systemName: "waveform").foregroundStyle(accent)
+            PulseView(style: .row, tint: accent).frame(width: 16, height: 16)
           } else {
             Text(String(format: "%02d", position + 1)).lineLimit(1).minimumScaleFactor(0.6)
               .monospacedDigit().foregroundStyle(

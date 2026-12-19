@@ -95,7 +95,7 @@ struct Sound: Codable, Equatable {
   }
   init(
     _ file: AVAudioFile, sound: Sound, volume: Float, device: AudioDeviceID? = nil,
-    speed: Double = 1
+    speed: Double = 1, pulse: PlaybackPulse, muted: Bool = false
   ) throws {
     self.file = file
     self.volume = volume
@@ -118,6 +118,8 @@ struct Sound: Codable, Equatable {
       throw Problem("没有音频输出")
     }
     configure(sound)
+    if muted { engine.mainMixerNode.outputVolume = 0 }
+    pulse.observe(pitch)
     try engine.start()
     analyze()
   }

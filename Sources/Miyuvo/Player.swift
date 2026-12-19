@@ -125,6 +125,13 @@ struct Line: Identifiable, Equatable {
     if system { UserDefaults.standard.set(shortcuts.enabled, forKey: "globalKeys") }
   }
   let progress = Transport()
+  private(set) var pulse = PlaybackPulse()
+  var showPulse = true {
+    didSet {
+      pulse.reset(enabled: showPulse)
+      if system { UserDefaults.standard.set(showPulse, forKey: "showPulse") }
+    }
+  }
   var queue: [Song] = [] { didSet { invalidateNext() } }
   @ObservationIgnored private var local: LocalAudio?
   @ObservationIgnored private var upcoming: (index: Int, order: PlaybackOrder)?
@@ -203,7 +210,7 @@ struct Line: Identifiable, Equatable {
   var volume: Double = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.65 {
     didSet {
       av.volume = Float(volume)
-      local?.volume = system ? Float(volume) : 0
+      local?.volume = Float(volume)
       if system { UserDefaults.standard.set(volume, forKey: "volume") }
     }
   }
@@ -234,6 +241,7 @@ struct Line: Identifiable, Equatable {
     self.library = library
     self.system = system
     if system {
+      showPulse = UserDefaults.standard.object(forKey: "showPulse") as? Bool ?? true
       sound = Sound.load()
       if let data = UserDefaults.standard.data(forKey: "lyricOptions"),
         let saved = try? JSONDecoder().decode(LyricOptions.self, from: data)
@@ -613,13 +621,14 @@ struct Line: Identifiable, Equatable {
     loader = nil
     radioStream?.stop()
     radioStream = nil
+    pulse = PlaybackPulse(enabled: showPulse)
     if url.isFileURL, let song = current, !song.live, let file = LocalAudio.read(url),
       !song.needsSource
         || Self.matchesDuration(
           Double(file.length) / file.processingFormat.sampleRate, expected: song.duration),
       let audio = try? LocalAudio(
-        file, sound: sound, volume: system ? Float(volume) : 0, device: outputs.selected?.number,
-        speed: speed)
+        file, sound: sound, volume: Float(volume), device: outputs.selected?.number,
+        speed: speed, pulse: pulse, muted: !system)
     {
       local = audio
       progress.duration = audio.duration
@@ -690,6 +699,7 @@ struct Line: Identifiable, Equatable {
     upcoming = (i, plan)
   }
   private func didJoin(_ position: Int, order next: PlaybackOrder, audio: LocalAudio) {
+    pulse.reset(enabled: showPulse)
     work?.cancel()
     coverTask?.cancel()
     artwork = nil
@@ -754,6 +764,7 @@ struct Line: Identifiable, Equatable {
           self.loadNext(mismatch: mismatch)
           return
         }
+        if !song.live { self.pulse.observe(item) }
         if !song.live, self.progress.elapsed > 0 {
           if duration.isFinite && self.progress.elapsed >= duration {
             self.progress.elapsed = 0
@@ -906,6 +917,7 @@ struct Line: Identifiable, Equatable {
   }
   func seek(_ value: Double) {
     guard current?.live == false, progress.duration > 0, value.isFinite else { return }
+    pulse.reset(enabled: showPulse)
     canSuggestQueue = false
     progress.elapsed = min(progress.duration, max(0, value))
     if let local {

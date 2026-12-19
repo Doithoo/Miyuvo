@@ -6,7 +6,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
   var id: Self { self }
   var item: (String, String, String) {
     switch self {
-    case .general: return ("通用", "gearshape", "外观 主题 搜索 历史 菜单栏 聚焦 清空 关闭 主窗口 后台 退出")
+    case .general: return ("通用", "gearshape", "外观 主题 音乐 律动 波形 动效 搜索 历史 菜单栏 聚焦 清空 关闭 主窗口 后台 退出")
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
     case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 时间 锁定 校准 菜单栏")
     case .sound: return ("音效", "slider.horizontal.3", "输出 倍速 均衡 淡入淡出 无缝")
@@ -116,6 +116,7 @@ struct Preferences: View {
             Text("歌曲列表").tag(false)
             Text("专辑封面").tag(true)
           }
+          Toggle("播放时显示音乐律动", isOn: $player.showPulse)
         }
         Section("快捷控制") {
           Toggle("在菜单栏显示播放器", isOn: $showStatusPlayer)
