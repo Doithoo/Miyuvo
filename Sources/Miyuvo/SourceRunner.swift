@@ -1,0 +1,224 @@
+import Foundation
+import MiyuvoNetwork
+
+/// One short-lived JavaScriptCore process per resolution. No filesystem or shell API is exposed.
+struct Resolution {
+  let source: Script
+  let song: Song
+  let quality: String
+  let network: NetworkRoute?
+
+  let matchCatalogs: Bool
+
+  struct Stream {
+    var url: URL
+    var route: String
+    var retry: Resolution?
+  }
+
+  struct Reply: Decodable {
+    var url: String?
+    var platforms: [String]
+    var quality: String
+    var standard: Bool
+    var statuses: [Int]
+    var networkFailed: Bool
+  }
+
+  private enum Step {
+    case request(Song, String)
+    case search(Provider)
+  }
+  private var steps: [Step] = []
+  private var used = Set<URL>()
+  private var deadline: Date?
+
+  init(
+    source: Script, song: Song, quality: String, network: NetworkRoute? = nil,
+    matchCatalogs: Bool = true
+  ) {
+    self.source = source
+    self.song = song
+    self.quality = quality
+    self.network = network
+    self.matchCatalogs = matchCatalogs
+    steps = [.request(song, quality)]
+  }
+
+  func resolve() async throws -> URL { try await stream().url }
+
+  func stream() async throws -> Stream {
+    let route = await AppNetwork.shared.route
+    let session = URLSession(configuration: (network ?? route).configuration())
+    defer { session.finishTasksAndInvalidate() }
+    return try await stream { track, quality in
+      try await run(track, quality: quality, route: network ?? route)
+    } search: { query, provider in
+      try await Catalog.search(query, in: provider, session: session)
+    }
+  }
+
+  // A continuation is returned with each URL so AVPlayer can resume the same
+  // finite plan on early media failure without starting the first request again.
+  func stream(
+    request: (Song, String) async throws -> Reply,
+    search: (String, Provider) async throws -> [Song]
+  ) async throws -> Stream {
+    var plan = self
+    let end = plan.deadline ?? Date().addingTimeInterval(30)
+    plan.deadline = end
+    var codes = Set<Int>()
+    var unsupported = false
+    var catalogFailed = false
+    while !plan.steps.isEmpty && end > Date() {
+      try Task.checkCancellation()
+      let track: Song
+      let preferred: String
+      switch plan.steps.removeFirst() {
+      case .request(let candidate, let type):
+        track = candidate
+        preferred = type
+      case .search(let provider):
+        do {
+          let candidates = try await search(song.name + " " + song.artist, provider)
+          guard let other = Self.equivalent(song, in: candidates) else { continue }
+          track = other
+          preferred = "128k"
+        } catch {
+          try Task.checkCancellation()
+          catalogFailed = true
+          continue
+        }
+      }
+      try Task.checkCancellation()
+      let reply = try await request(track, preferred)
+      try Task.checkCancellation()
+      let address = reply.url.flatMap(Self.webURL)
+      let errors = reply.statuses.filter { (400...599).contains($0) }
+      if address == nil {
+        codes.formUnion(errors)
+        if errors.contains(407) { throw Problem("代理要求身份验证（HTTP 407），请检查网络设置。") }
+        if reply.networkFailed && reply.statuses.isEmpty {
+          throw Problem("音源请求失败，请检查网络、代理或音源服务。")
+        }
+        if !reply.statuses.isEmpty && reply.statuses.allSatisfy({ [401, 403, 429].contains($0) }) {
+          break
+        }
+      }
+      if track.id == song.id && preferred == quality {
+        unsupported = reply.quality.isEmpty
+        if reply.standard && !errors.contains(429) && !errors.contains(403) && preferred != "128k" {
+          plan.steps.append(.request(song, "128k"))
+        }
+        if matchCatalogs && song.duration > 0 && !song.artist.isEmpty && !song.name.isEmpty {
+          for (id, provider) in [("kw", Provider.kw), ("wy", Provider.wy)]
+          where id != song.source && reply.platforms.contains(id) {
+            plan.steps.append(.search(provider))
+          }
+        }
+      }
+      if let address, plan.used.insert(address).inserted {
+        let label =
+          ["kw": "酷我", "wy": "网易云", "mg": "咪咕", "kg": "酷狗", "tx": "QQ音乐"][track.source]
+          ?? track.source
+        let route = [source.name, label, reply.quality].joined(separator: " · ")
+        return Stream(url: address, route: route, retry: plan.steps.isEmpty ? nil : plan)
+      }
+    }
+    try Task.checkCancellation()
+    if end <= Date() { throw Problem("获取播放地址超时，请稍后重试。") }
+    if !used.isEmpty { throw Problem("音源返回的音频无法播放，请切换音源或选择其他版本。") }
+    var message = unsupported ? "\(source.name) 不支持原曲平台。" : "\(source.name) 未取得《\(song.name)》的播放地址。"
+    if catalogFailed { message += "备用曲库连接失败。" }
+    if !codes.isEmpty {
+      message +=
+        "请求返回 HTTP " + codes.sorted().prefix(5).map { String($0) }.joined(separator: "、") + "。"
+    }
+    if codes.contains(429) {
+      message += "部分请求受限，请稍后重试。"
+    } else if codes.contains(403) {
+      message += "服务拒绝了请求，请检查音源。"
+    } else {
+      message += "请切换音源或选择其他版本。"
+    }
+    throw Problem(message)
+  }
+
+  static func equivalent(_ song: Song, in candidates: [Song]) -> Song? {
+    func key(_ value: String) -> String {
+      value.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+    let title = key(song.name)
+    let artist = key(song.artist)
+    guard !title.isEmpty, !artist.isEmpty, song.duration > 0 else { return nil }
+    return candidates.filter {
+      key($0.name) == title && key($0.artist) == artist && abs($0.duration - song.duration) <= 3
+    }.min { abs($0.duration - song.duration) < abs($1.duration - song.duration) }
+  }
+
+  private func run(_ song: Song, quality: String, route: NetworkRoute) async throws -> Reply {
+    guard let metadata = song.meta else { throw Problem("缺少曲目信息。") }
+    let settings = try JSONSerialization.jsonObject(with: JSONEncoder().encode(route))
+    let payload = try JSONSerialization.data(
+      withJSONObject: [
+        "scriptInfo": source.scriptInfo(try source.decoded()),
+        "structuredReply": true, "network": settings, "platform": song.source, "metadata": metadata,
+        "quality": quality,
+      ] as Fields)
+    let process = Process()
+    if Bundle.main.bundleURL.pathExtension == "app" {
+      process.executableURL = Bundle.main.bundleURL.appending(
+        path: "Contents/Helpers/MiyuvoSource.app/Contents/MacOS/MiyuvoSource")
+    } else if let tests = Bundle.allBundles.first(where: { $0.bundleURL.pathExtension == "xctest" })
+    {
+      process.executableURL = tests.bundleURL.deletingLastPathComponent().appending(
+        path: "MiyuvoSource")
+    } else {
+      process.executableURL = Bundle.main.executableURL?.deletingLastPathComponent().appending(
+        path: "MiyuvoSource")
+    }
+    let input = Pipe()
+    let output = Pipe()
+    process.standardInput = input
+    process.standardOutput = output
+    process.standardError = FileHandle.nullDevice
+    return try await withTaskCancellationHandler {
+      try await withCheckedThrowingContinuation { continuation in
+        DispatchQueue.global(qos: .userInitiated).async {
+          do {
+            try process.run()
+            DispatchQueue.global().asyncAfter(deadline: .now() + 18) {
+              if process.isRunning { process.terminate() }
+            }
+            try input.fileHandleForWriting.write(contentsOf: payload)
+            try input.fileHandleForWriting.close()
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            process.waitUntilExit()
+            switch process.terminationStatus {
+            case 0, 3, 5:
+              let reply = try JSONDecoder().decode(Reply.self, from: data)
+              continuation.resume(returning: reply)
+            case 4: throw Problem("音源脚本运行出错，请更新脚本或切换音源。")
+            case 15: throw Problem("音源响应超时，请检查网络或更换音源。")
+            default: throw Problem("音源进程未能完成请求，请更新音源或重试。")
+            }
+          } catch {
+            if process.isRunning { process.terminate() }
+            continuation.resume(throwing: error)
+          }
+        }
+      }
+    } onCancel: {
+      if process.isRunning { process.terminate() }
+    }
+  }
+
+  static func webURL(_ text: String) -> URL? {
+    guard text.utf8.count < 16384, let url = URL(string: text),
+      ["https", "http"].contains(url.scheme?.lowercased() ?? ""),
+      url.host != nil, url.user == nil, url.password == nil
+    else { return nil }
+    return url
+  }
+
+}

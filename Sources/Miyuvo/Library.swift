@@ -1,0 +1,328 @@
+import SwiftUI
+
+enum Page: Hashable {
+  case discover, browse, charts, radio, local, likes, recent
+  case shelf(Shelf)
+  case list(String)
+  case mix(Mix)
+  case search(String, Provider)
+  case queue
+  var title: String {
+    switch self {
+    case .discover: return "主页"
+    case .browse: return "歌单广场"
+    case .charts: return "排行榜"
+    case .shelf(let shelf): return shelf.chart ? "榜单详情" : "歌单详情"
+    case .radio: return "网络电台"
+    case .local: return "本地音乐"
+    case .likes: return "我喜欢"
+    case .recent: return "最近播放"
+    case .list: return "我的歌单"
+    case .mix(let mix): return mix.name
+    case .search: return "搜索结果"
+    case .queue: return "播放队列"
+    }
+  }
+}
+
+struct CollectionData: Codable {
+  var local = [Song]()
+  var likes = [Song]()
+  var recent = [Song]()
+  var lists = [Playlist]()
+  var last: Song? = nil
+
+  mutating func merge(_ playlists: [Playlist]) {
+    for list in playlists {
+      if let index = lists.firstIndex(where: { $0.id == list.id }) {
+        var positions = [String: Int]()
+        for (i, song) in lists[index].songs.enumerated() { positions[song.id] = i }
+        for song in list.songs {
+          if let i = positions[song.id] {
+            if song.needsSource { lists[index].songs[i] = song }
+          } else {
+            positions[song.id] = lists[index].songs.count
+            lists[index].songs.append(song)
+          }
+        }
+      } else {
+        lists.append(list)
+      }
+    }
+  }
+
+  func otherVersion(of song: Song) -> Song? {
+    let title = song.name.lowercased()
+    guard !title.isEmpty else { return nil }
+    return (local + recent + lists.flatMap(\.songs) + likes).first {
+      $0.id != song.id && $0.name.lowercased() == title && !$0.artist.isEmpty
+        && $0.artist != song.artist && ($0.local || $0.needsSource)
+    }
+  }
+
+  func search(_ term: String) -> [Song] {
+    var seen = Set<String>()
+    return (local + likes + lists.flatMap(\.songs) + recent).filter {
+      seen.insert($0.id).inserted
+        && [$0.name, $0.artist, $0.album].contains { $0.localizedCaseInsensitiveContains(term) }
+    }
+  }
+}
+
+@Observable @MainActor final class Library {
+  private(set) var page = Page.discover
+  let discovery = Discovery()
+  private(set) var past = [Page]()
+  private(set) var future = [Page]()
+  func back() {
+    while let target = past.popLast() {
+      guard valid(target) else { continue }
+      future.append(page)
+      show(target)
+      return
+    }
+  }
+  func forward() {
+    while let target = future.popLast() {
+      guard valid(target) else { continue }
+      past.append(page)
+      show(target)
+      return
+    }
+  }
+  private func valid(_ target: Page) -> Bool {
+    if case .list(let id) = target { return data.lists.contains { $0.id == id } }
+    return true
+  }
+  private func show(_ target: Page) {
+    page = target
+    if case .search(let term, let catalog) = target {
+      query = term
+      provider = catalog
+    } else {
+      query = ""
+    }
+    if case .shelf(let shelf) = target { discovery.select(shelf.source) }
+  }
+  func saveShelf(_ shelf: Shelf, songs: [Song]) {
+    guard !songs.isEmpty else { return }
+    if !data.lists.contains(where: { $0.id == shelf.id }) {
+      data.lists.append(Playlist(id: shelf.id, name: shelf.title, songs: songs))
+    }
+    go(.list(shelf.id))
+  }
+  @ObservationIgnored weak var searchField: NSTextField?
+  func focusSearch() {
+    guard let field = searchField, let window = field.window else { return }
+    window.makeKeyAndOrderFront(nil)
+    window.makeFirstResponder(field)
+    field.selectText(nil)
+  }
+  var query = ""
+  var provider =
+    Provider(rawValue: UserDefaults.standard.string(forKey: "catalog") ?? "") ?? .audius
+  {
+    didSet { UserDefaults.standard.set(provider.rawValue, forKey: "catalog") }
+  }
+  var matchCatalogs = UserDefaults.standard.object(forKey: "matchCatalogs") as? Bool ?? true {
+    didSet { UserDefaults.standard.set(matchCatalogs, forKey: "matchCatalogs") }
+  }
+  var useLXCache = UserDefaults.standard.object(forKey: "useLXCache") as? Bool ?? true {
+    didSet { UserDefaults.standard.set(useLXCache, forKey: "useLXCache") }
+  }
+  var showSources = false
+  var showCreate = false
+  var creatingWith = [Song]()
+  func beginPlaylist(_ songs: [Song] = []) {
+    var ids = Set<String>()
+    creatingWith = songs.filter { ids.insert($0.id).inserted }
+    showCreate = true
+  }
+  var notice: String?
+  var importing = false
+  var scripts = [Script]()
+  var activeID: String = UserDefaults.standard.string(forKey: "source") ?? "" {
+    didSet { UserDefaults.standard.set(activeID, forKey: "source") }
+  }
+  var active: Script? { scripts.first { $0.id == activeID } }
+  var quality = UserDefaults.standard.string(forKey: "quality") ?? "320k" {
+    didSet { UserDefaults.standard.set(quality, forKey: "quality") }
+  }
+  private let file: URL
+  private let scriptsFile: URL
+  private let writer = DispatchQueue(label: "Miyuvo.save", qos: .utility)
+  private var canSave = true
+  var data: CollectionData {
+    didSet { save() }
+  }
+  static func migrate(from old: URL, to root: URL) throws {
+    let fm = FileManager.default
+    guard
+      fm.fileExists(atPath: old.appending(path: "Library.json").path)
+        || fm.fileExists(atPath: old.appending(path: "Sources.json").path),
+      !fm.fileExists(atPath: root.path)
+    else { return }
+    let staging = root.deletingLastPathComponent().appending(path: ".Miyuvo-\(UUID().uuidString)")
+    try fm.createDirectory(at: staging, withIntermediateDirectories: true)
+    defer { try? fm.removeItem(at: staging) }
+    for file in ["Library.json", "Sources.json"] {
+      let item = old.appending(path: file)
+      if fm.fileExists(atPath: item.path) {
+        try fm.copyItem(at: item, to: staging.appending(path: file))
+      }
+    }
+    try fm.moveItem(at: staging, to: root)
+    let defaults = UserDefaults.standard
+    if let values = defaults.persistentDomain(forName: "org.sonora-player.mac") {
+      for key in ["catalog", "source", "quality", "volume", "showAlbums"]
+      where defaults.object(forKey: key) == nil {
+        if let value = values[key] { defaults.set(value, forKey: key) }
+      }
+    }
+  }
+  init(root: URL = LocalFiles.root) {
+    file = root.appending(path: "Library.json")
+    scriptsFile = root.appending(path: "Sources.json")
+    data = CollectionData()
+    do {
+      if root == LocalFiles.root {
+        try Self.migrate(from: URL.applicationSupportDirectory.appending(path: "Sonora"), to: root)
+        activeID = UserDefaults.standard.string(forKey: "source") ?? ""
+        quality = UserDefaults.standard.string(forKey: "quality") ?? "320k"
+        provider =
+          Provider(rawValue: UserDefaults.standard.string(forKey: "catalog") ?? "") ?? .audius
+      }
+      try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+      if FileManager.default.fileExists(atPath: file.path) {
+        data = try JSONDecoder().decode(CollectionData.self, from: Data(contentsOf: file))
+      }
+    } catch {
+      canSave = false
+      notice = "资料库读取失败，本次修改不会覆盖原文件。" + error.localizedDescription
+    }
+    if let bytes = try? Data(contentsOf: scriptsFile) {
+      scripts = (try? JSONDecoder().decode([Script].self, from: bytes)) ?? []
+    }
+    let saved = UserDefaults.standard.string(forKey: "shelfSource").flatMap(
+      ShelfSource.init(rawValue:))
+    discovery.select(saved ?? (active == nil ? .audius : .wy))
+  }
+  private func save() {
+    guard canSave else { return }
+    writer.async { [file, data, weak self] in
+      do { try JSONEncoder().encode(data).write(to: file, options: .atomic) } catch {
+        DispatchQueue.main.async { self?.notice = "资料库保存失败。" + error.localizedDescription }
+      }
+    }
+  }
+  func flush() { writer.sync {} }
+  private var sessionFile: URL { file.deletingLastPathComponent().appending(path: "Queue.json") }
+  func restoreSession() -> PlaybackSession? {
+    guard canSave, let data = try? Data(contentsOf: sessionFile),
+      let session = try? JSONDecoder().decode(PlaybackSession.self, from: data),
+      session.valid
+    else { return nil }
+    return session
+  }
+  func saveSession(_ session: PlaybackSession?) {
+    guard canSave else { return }
+    do {
+      if let session {
+        try JSONEncoder().encode(session).write(to: sessionFile, options: .atomic)
+      } else if FileManager.default.fileExists(atPath: sessionFile.path) {
+        try FileManager.default.removeItem(at: sessionFile)
+      }
+    } catch {
+      notice = "无法保存播放队列。" + error.localizedDescription
+    }
+  }
+  func go(_ dest: Page) {
+    guard dest != page else { return }
+    if valid(page) { past.append(page) }
+    if past.count > 50 { past.removeFirst() }
+    future.removeAll()
+    show(dest)
+  }
+  func search() {
+    let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
+    if !text.isEmpty { go(.search(text, provider)) }
+  }
+  func like(_ song: Song) {
+    if liked(song) {
+      data.likes.removeAll { $0.id == song.id }
+    } else {
+      data.likes.insert(song, at: 0)
+    }
+  }
+  func liked(_ song: Song) -> Bool { data.likes.contains { $0.id == song.id } }
+  func record(_ song: Song) {
+    var copy = data
+    copy.recent.removeAll { $0.id == song.id }
+    copy.recent.insert(song, at: 0)
+    copy.recent = Array(copy.recent.prefix(100))
+    copy.last = song
+    data = copy
+  }
+  func create(_ name: String) {
+    let list = Playlist(name: name, songs: creatingWith)
+    data.lists.append(list)
+    creatingWith = []
+    go(.list(list.id))
+  }
+  func add(_ song: Song, to list: Playlist) {
+    guard let index = data.lists.firstIndex(where: { $0.id == list.id }),
+      !data.lists[index].songs.contains(where: { $0.id == song.id })
+    else { return }
+    data.lists[index].songs.append(song)
+  }
+  func chooseFiles() {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.allowsMultipleSelection = true
+    panel.allowedContentTypes = [.audio, .mpeg4Movie]
+    panel.prompt = "导入音乐"
+    if panel.runModal() == .OK { load(panel.urls) }
+  }
+  func load(_ urls: [URL]) {
+    guard !importing else { return }
+    importing = true
+    go(.local)
+    Task {
+      defer { importing = false }
+      let songs = await LocalFiles.scan(urls)
+      guard !songs.isEmpty else {
+        notice = "没有找到可播放的本地音频。"
+        return
+      }
+      let ids = Set(songs.map(\.id))
+      data.local = data.local.filter { !ids.contains($0.id) } + songs
+    }
+  }
+  func importLX() {
+    Task {
+      do {
+        let lists = try await Task.detached { try LX.lists() }.value
+        guard let first = lists.first else { throw Problem("没有找到可导入的 LX 歌单。") }
+        data.merge(lists)
+        showSources = false
+        go(.list(first.id))
+      } catch { notice = error.localizedDescription }
+    }
+  }
+  func changeScripts(_ new: [Script]) throws {
+    try JSONEncoder().encode(new).write(to: scriptsFile, options: .atomic)
+    scripts = new
+    if active == nil { activeID = "" }
+  }
+  func importSources(from url: URL? = nil) {
+    do {
+      let incoming = try url.map { try LX.sources(at: $0) } ?? LX.sources()
+      let ids = Set(incoming.map(\.id))
+      if let active, incoming.contains(where: { $0.id == active.id && $0.script != active.script })
+      {
+        activeID = ""
+      }
+      try changeScripts(scripts.filter { !ids.contains($0.id) } + incoming)
+    } catch { notice = "无法导入音源。" + error.localizedDescription }
+  }
+}

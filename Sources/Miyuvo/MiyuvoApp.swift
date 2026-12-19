@@ -1,0 +1,745 @@
+import AppKit
+import SwiftUI
+
+@main enum Entry {
+  @MainActor static func main() {
+    MiyuvoApp.main()
+  }
+}
+
+@MainActor struct MiyuvoApp: App {
+  @AppStorage("appearance") private var appearance = Appearance.system
+  @State private var library: Library
+  @State private var player: Player
+  init() {
+    #if DEBUG
+      let preview = ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil
+      let lib =
+        preview
+        ? Library(
+          root: FileManager.default.temporaryDirectory.appending(
+            path: "MiyuvoPreview-" + UUID().uuidString))
+        : Library()
+      if preview {
+        let env = ProcessInfo.processInfo.environment
+        if env["MIYUVO_FIXTURE"] == "1" {
+          var track = Catalog.stations[0]
+          track.source = "local"
+          track.name = "Morning Light"
+          track.artist = "Miyuvo"
+          track.duration = 250
+          track.url = nil
+          lib.data.last = track
+          lib.data.recent = Array(Catalog.stations.prefix(6))
+        }
+        lib.discovery.select(env["MIYUVO_CATALOG"] == "audius" ? .audius : .wy)
+        switch env["MIYUVO_PAGE"] {
+        case "recent", "queue", "listening":
+          if env["MIYUVO_FIXTURE"] == "1" {
+            lib.data.recent = [
+              ("雾里", "南屿", "白昼漫游", "mist", 216),
+              ("A Little Blue", "The Noras", "Late Sessions", "jazz", 259),
+              ("Morning Light", "Miyuvo", "Still Water", "pool", 250),
+              ("月亮与潮汐", "林溪", "夜航", "moon", 301),
+              ("Interlude", "Noah Ellis", "Paper Keys", "piano", 134),
+              ("日落之前", "岛屿来信", "海岸线", "sunset", 233),
+            ].map { name, artist, album, art, duration in
+              Song(
+                id: art, name: name, artist: artist, album: album, art: art,
+                duration: Double(duration), url: nil, source: "local")
+            }
+            lib.data.last = lib.data.recent[2]
+          }
+          lib.go(env["MIYUVO_PAGE"] == "queue" ? .queue : .recent)
+        case "likes": lib.go(.likes)
+        case "local": lib.go(.local)
+        case "browse": lib.go(.browse)
+        case "charts": lib.go(.charts)
+        case "shelf": lib.go(.shelf(Shelf.highlights(lib.discovery.source)[0]))
+        default: break
+        }
+      }
+    #else
+      let lib = Library()
+    #endif
+    _library = State(initialValue: lib)
+    #if DEBUG
+      let player = Player(lib, system: !preview)
+      if preview, lib.page == .queue, lib.data.recent.count == 6 {
+        player.queue = lib.data.recent
+        player.index = 2
+        player.prioritize(5)
+        player.prioritize(5)
+        player.seek(83)
+      }
+      _player = State(initialValue: player)
+    #else
+      _player = State(initialValue: Player(lib))
+    #endif
+  }
+  var body: some Scene {
+    Window("Miyuvo", id: "main") {
+      GeometryReader { geometry in Shell(width: geometry.size.width) }
+        .environment(library).environment(player)
+        .preferredColorScheme(appearance.scheme)
+        #if DEBUG
+          .preferredColorScheme(
+            ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] == nil
+              ? nil
+              : (ProcessInfo.processInfo.environment["MIYUVO_THEME"] == "light" ? .light : .dark))
+        #endif
+        .frame(minWidth: 890, minHeight: 558)
+        .onReceive(
+          NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)
+        ) { _ in player.shutdown() }
+    }
+    .windowToolbarStyle(.unified(showsTitle: false))
+    .defaultSize(width: 1180, height: 815)
+    .commands {
+      CommandGroup(replacing: .newItem) {
+        Button("导入音乐…") { library.chooseFiles() }.keyboardShortcut("o")
+        Button("新建歌单…") {
+          library.beginPlaylist()
+        }.keyboardShortcut("n")
+        Button("音源与导入…") { library.showSources = true }.keyboardShortcut(
+          ",", modifiers: [.command, .shift])
+      }
+      CommandMenu("前往") {
+        Button("搜索…") { library.focusSearch() }.keyboardShortcut("f")
+        Divider()
+        Button("返回") { library.back() }.keyboardShortcut("[").disabled(library.past.isEmpty)
+        Button("前进") { library.forward() }.keyboardShortcut("]").disabled(library.future.isEmpty)
+        Divider()
+        Button("主页") { library.go(.discover) }.keyboardShortcut("1")
+        Button("歌单广场") { library.go(.browse) }.keyboardShortcut("2")
+        Button("排行榜") { library.go(.charts) }.keyboardShortcut("3")
+        Button("播放队列") { library.go(.queue) }.keyboardShortcut("4")
+      }
+      CommandMenu("播放") {
+        Button(player.panels.lyricsVisible ? "隐藏桌面歌词" : "显示桌面歌词") {
+          player.panels.toggleLyrics(player)
+        }.keyboardShortcut("l", modifiers: [.command, .shift])
+        Divider()
+        Button(player.playing ? "暂停" : "播放") { player.toggle() }
+          .keyboardShortcut("p").disabled(player.current == nil)
+        Button("上一首") { player.previous() }.keyboardShortcut(.leftArrow)
+        Button("下一首") { player.next() }.keyboardShortcut(.rightArrow)
+        Divider()
+        Button("后退 10 秒") { player.seek(player.progress.elapsed - 10) }
+          .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
+          .disabled(player.current?.live != false || player.progress.duration <= 0)
+        Button("前进 10 秒") { player.seek(player.progress.elapsed + 10) }
+          .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
+          .disabled(player.current?.live != false || player.progress.duration <= 0)
+      }
+    }
+    Settings {
+      Preferences().environment(library).environment(player)
+    }
+  }
+}
+
+extension Color {
+  static let miyuvo = Color(nsColor: .systemBlue)
+}
+
+struct Glyph: View {
+  var icon: String
+  var label: String
+  var size: CGFloat = 15
+  var action: () -> Void
+  @State private var hover = false
+  init(_ icon: String, _ label: String, _ size: CGFloat = 15, action: @escaping () -> Void) {
+    self.icon = icon
+    self.label = label
+    self.size = size
+    self.action = action
+  }
+  var body: some View {
+    Button(action: action) {
+      Image(systemName: icon).font(.system(size: size, weight: .medium))
+        .frame(width: size + 14, height: size + 14)
+        .background(.primary.opacity(hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7))
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).help(label).accessibilityLabel(label).onHover { hover = $0 }
+  }
+}
+
+struct Cover: View {
+  let key: String
+  var radius: CGFloat = 9
+  private static let cache: NSCache<NSString, NSImage> = {
+    let cache = NSCache<NSString, NSImage>()
+    cache.countLimit = 48
+    return cache
+  }()
+  @State private var remote: (key: String, image: NSImage)?
+  init(_ key: String, _ radius: CGFloat = 9) {
+    self.key = key
+    self.radius = radius
+  }
+  static func image(_ name: String) -> NSImage? {
+    if let cached = cache.object(forKey: name as NSString) { return cached }
+    let file =
+      name.hasPrefix("/")
+      ? URL(fileURLWithPath: name)
+      : Bundle.main.url(forResource: name, withExtension: "jpg")
+        ?? URL(fileURLWithPath: "Resources/\(name).jpg")
+    guard let image = NSImage(contentsOf: file) else { return nil }
+    cache.setObject(image, forKey: name as NSString)
+    return image
+  }
+  @MainActor static func load(_ key: String) async -> NSImage? {
+    if !key.hasPrefix("https://") { return image(key) }
+    if let cached = cache.object(forKey: key as NSString) { return cached }
+    guard let url = URL(string: key),
+      let (data, _) = try? await AppNetwork.shared.session.data(from: url),
+      !Task.isCancelled, data.count <= 10_000_000, let image = NSImage(data: data)
+    else { return nil }
+    cache.setObject(image, forKey: key as NSString)
+    return image
+  }
+  var body: some View {
+    GeometryReader { geo in
+      let net = key.hasPrefix("https://")
+      let cover =
+        net
+        ? (remote?.key == key ? remote?.image : Self.cache.object(forKey: key as NSString))
+        : Self.image(key)
+      ZStack {
+        if let cover {
+          Image(nsImage: cover).resizable().scaledToFill()
+        } else {
+          Rectangle().fill(.primary.opacity(0.055))
+          Image(systemName: "music.note").font(
+            .system(size: min(geo.size.width, geo.size.height) * 0.29, weight: .medium)
+          ).foregroundStyle(.quaternary)
+        }
+      }.frame(width: geo.size.width, height: geo.size.height)
+        .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
+        .task(id: [
+          key, AppNetwork.shared.route.mode.rawValue, AppNetwork.shared.route.host,
+          String(AppNetwork.shared.route.port),
+        ]) {
+          remote = nil
+          if net {
+            let result = await Self.load(key)
+            if !Task.isCancelled, let result { remote = (key, result) }
+          }
+        }
+    }
+  }
+}
+
+private struct SidebarMaterial: NSViewRepresentable {
+  func makeNSView(context: Context) -> NSVisualEffectView {
+    let view = NSVisualEffectView()
+    view.material = .sidebar
+    view.blendingMode = .behindWindow
+    view.state = .followsWindowActiveState
+    return view
+  }
+  func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+enum Layout {
+  static let sidebar: CGFloat = 208
+  static let playerWidth: CGFloat = 708
+  static let playerHeight: CGFloat = 56
+  static let playerBottom: CGFloat = 18
+  static let indicatorBottom = playerHeight + playerBottom
+  static let endSpace = indicatorBottom + 24
+  static func navigationStart(_ width: CGFloat) -> CGFloat {
+    sidebar + inset(width - sidebar)
+  }
+  // Balance the two flexible spaces around search using the unified toolbar's outer margins.
+  static let toolbarOrigin: CGFloat = 92
+  static let toolbarTrailing: CGFloat = 4
+  static let toolsWidth: CGFloat = 150
+  static let navigationWidth = sidebar + toolsWidth + toolbarTrailing - toolbarOrigin
+  static let compactThreshold: CGFloat = 1000
+  static let compactSearch: CGFloat = 276
+  static let regularSearch: CGFloat = 410
+  static let topicSpacing: CGFloat = 5
+  static func topicWidth(_ title: String) -> CGFloat { CGFloat(title.count) * 13 + 22 }
+  static func topicRows(_ labels: [String], width: CGFloat) -> [Range<Int>] {
+    let required = labels.reduce(-topicSpacing) { $0 + topicWidth($1) + topicSpacing }
+    guard width < required, labels.count > 1 else { return [labels.indices] }
+    // Both current catalogs fit in at most two rows at the minimum window width.
+    let split = (labels.count + 1) / 2
+    return [0..<split, split..<labels.count]
+  }
+  static func columns(_ width: CGFloat) -> Int {
+    max(4, min(8, Int((width - inset(width) * 2 + 20) / 171)))
+  }
+  static func inset(_ width: CGFloat) -> CGFloat { width < 760 ? 22 : 34 }
+}
+
+struct Sidebar: View {
+  @Environment(Library.self) private var lib
+  @State private var deleting: Playlist?
+  @State private var renaming: Playlist?
+  @State private var newName = ""
+  private func section(_ label: String) -> some View {
+    Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(
+      .leading, 7)
+  }
+  func row(_ page: Page, _ icon: String, _ title: String? = nil) -> some View {
+    let selected: Bool
+    if case .shelf(let item) = lib.page {
+      selected = page == (item.chart ? .charts : .browse)
+    } else {
+      selected = page == lib.page
+    }
+    return Button {
+      lib.go(page)
+    } label: {
+      HStack(spacing: 8) {
+        Image(systemName: icon).font(.system(size: 15, weight: .light)).symbolVariant(.none).frame(
+          width: 19
+        )
+        .foregroundStyle(Color.miyuvo)
+        Text(title ?? page.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
+          .lineLimit(1)
+        Spacer(minLength: 0)
+      }.padding(.horizontal, 14).frame(height: 32)
+        .background(
+          selected ? Color.primary.opacity(0.085) : Color.clear,
+          in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+        )
+        .contentShape(Rectangle())
+    }.buttonStyle(.plain).help(title ?? page.title)
+  }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 0) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 0) {
+          row(.discover, "house")
+          row(.browse, "square.grid.2x2")
+          row(.charts, "list.number")
+          row(.radio, "dot.radiowaves.left.and.right")
+          section("资料库").padding(.top, 16).padding(.bottom, 4)
+          row(.recent, "clock")
+          row(.likes, "heart")
+          row(.local, "music.note").contextMenu { Button("导入音乐…") { lib.chooseFiles() } }
+          HStack {
+            section("我的歌单")
+            Spacer()
+            Glyph("plus", "新建歌单", 12) {
+              lib.beginPlaylist()
+            }
+          }.padding(.trailing, 6).foregroundStyle(.secondary).padding(.top, 12)
+          ForEach(lib.data.lists) { list in
+            row(.list(list.id), "music.note.list", list.name)
+              .contextMenu {
+                Button("重命名…") {
+                  newName = list.name
+                  renaming = list
+                }
+                Button("删除歌单", role: .destructive) { deleting = list }
+              }
+          }
+          if lib.data.lists.isEmpty {
+            Button {
+              lib.showSources = true
+            } label: {
+              Label("导入 LX 歌单", systemImage: "square.and.arrow.down")
+                .font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, 12).padding(
+                  .top, 6)
+            }.buttonStyle(.plain)
+          }
+        }.padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 12)
+      }.scrollIndicators(.hidden)
+      Divider().opacity(0.52)
+      HStack(spacing: 6) {
+        Button {
+          lib.showSources = true
+        } label: {
+          HStack(spacing: 9) {
+            Image(systemName: "waveform").font(.system(size: 15, weight: .medium))
+              .foregroundStyle(Color.miyuvo).frame(width: 28, height: 28).background(
+                .blue.opacity(0.1), in: Circle())
+            VStack(alignment: .leading, spacing: 2) {
+              Text("音源与导入").font(.system(size: 12, weight: .medium))
+              Text(lib.active?.name ?? "选择音源").font(.system(size: 11)).foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+          }.contentShape(Rectangle())
+        }.buttonStyle(.plain).help("音源与导入")
+        Spacer(minLength: 0)
+        SettingsLink {
+          Image(systemName: "gearshape").font(.system(size: 15)).frame(width: 30, height: 30)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).help("设置  ⌘,").accessibilityLabel("设置")
+      }.padding(.horizontal, 16).frame(height: 58)
+    }.frame(width: Layout.sidebar)
+      .background(SidebarMaterial().ignoresSafeArea())
+      .alert(
+        "重命名歌单", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
+      ) {
+        TextField("歌单名称", text: $newName)
+        Button("取消", role: .cancel) {}
+        Button("保存") {
+          if let i = lib.data.lists.firstIndex(where: { $0.id == renaming?.id }) {
+            lib.data.lists[i].name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+          }
+        }.disabled(newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      }
+      .alert(
+        "删除「\(deleting?.name ?? "")」？",
+        isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+      ) {
+        Button("取消", role: .cancel) {}
+        Button("删除", role: .destructive) {
+          if let deleting {
+            lib.data.lists.removeAll { $0.id == deleting.id }
+            if lib.page == .list(deleting.id) { lib.go(.discover) }
+          }
+        }
+      } message: {
+        Text("仅删除 Miyuvo 中的歌单，保留所有音频文件。")
+      }
+  }
+}
+
+struct Shell: View {
+  let width: CGFloat
+  @AppStorage("shelfSource") private var saved = ""
+  var exploring: Bool { [.discover, .browse, .charts].contains(lib.page) }
+  @Environment(\.openSettings) private var openSettings
+  @AppStorage("settingsTab") private var settingsTab = SettingsTab.network
+  @Environment(Library.self) var lib
+  @Environment(Player.self) var player
+  @State private var name = ""
+  @State private var details = false
+  @State private var editingSearch = false
+  @FocusState private var filtering: Bool
+  @State private var over = false
+  var body: some View {
+    @Bindable var lib = lib
+    HStack(spacing: 0) {
+      Sidebar()
+      Group {
+        if exploring {
+          ExploreView(page: lib.page, filterFocus: $filtering)
+        } else {
+          Content(
+            page: lib.page, inset: Layout.inset(width - Layout.sidebar), filterFocus: $filtering)
+        }
+      }.id(lib.page)
+        .contentMargins(.bottom, Layout.indicatorBottom, for: .scrollIndicators)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
+        .overlay(alignment: .bottom) {
+          BottomBar(details: $details).frame(maxWidth: Layout.playerWidth)
+            .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
+        }
+    }
+    .tint(.miyuvo)
+    .toolbarBackground(.hidden, for: .windowToolbar)
+    .toolbar {
+      if #available(macOS 26.0, *) {
+        ToolbarItem(placement: .navigation) { navigation }
+          .sharedBackgroundVisibility(.hidden)
+        ToolbarSpacer(.flexible, placement: .primaryAction)
+        // Separate items let AppKit recompute the toolbar width when crossing this breakpoint.
+        if width < Layout.compactThreshold {
+          ToolbarItem(placement: .primaryAction) { searchBar(Layout.compactSearch) }
+            .sharedBackgroundVisibility(.hidden)
+        } else {
+          ToolbarItem(placement: .primaryAction) { searchBar(Layout.regularSearch) }
+            .sharedBackgroundVisibility(.hidden)
+        }
+        ToolbarSpacer(.flexible, placement: .primaryAction)
+        ToolbarItem(placement: .primaryAction) { toolbarTools }.sharedBackgroundVisibility(.hidden)
+      } else {
+        ToolbarItem(placement: .navigation) { navigation }
+        ToolbarItem(placement: .principal) {
+          searchBar(width < Layout.compactThreshold ? Layout.compactSearch : Layout.regularSearch)
+        }
+        ToolbarItem(placement: .primaryAction) { toolbarTools }
+      }
+    }
+    .onChange(of: AppNetwork.shared.route) { _, _ in lib.discovery.clear() }
+    .dropDestination(for: URL.self) { urls, _ in
+      let files = urls.filter(\.isFileURL)
+      guard !files.isEmpty else { return false }
+      lib.load(files)
+      return true
+    } isTargeted: {
+      over = $0
+    }
+    .overlay {
+      if over {
+        RoundedRectangle(cornerRadius: 15).stroke(Color.miyuvo, lineWidth: 5).allowsHitTesting(
+          false)
+      }
+    }
+    .background {
+      if !editingSearch && !filtering && !lib.showCreate && !lib.showSources && !details {
+        Button("") { player.toggle() }.keyboardShortcut(.space, modifiers: []).frame(
+          width: 0, height: 0
+        ).opacity(0)
+      }
+    }
+    .sheet(isPresented: $lib.showSources) { SourcePanel() }
+    .sheet(isPresented: $details) { Details() }
+    .alert("新建歌单", isPresented: $lib.showCreate) {
+      TextField("歌单名称", text: $name)
+      Button("取消", role: .cancel) {
+        name = ""
+        lib.creatingWith = []
+      }
+      Button("创建") {
+        lib.create(name.trimmingCharacters(in: .whitespacesAndNewlines))
+        name = ""
+      }
+      .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+    .alert(
+      "Miyuvo",
+      isPresented: Binding(
+        get: { lib.notice != nil && !lib.showSources }, set: { if !$0 { lib.notice = nil } })
+    ) {
+      if player.failure != nil && player.failure == lib.notice {
+        Button("重试") {
+          lib.notice = nil
+          player.toggle()
+        }
+        if player.current?.local == false {
+          Button("网络设置…") {
+            lib.notice = nil
+            settingsTab = .network
+            openSettings()
+          }
+        }
+        if player.current?.needsSource == true {
+          if let duration = player.alternativeDuration {
+            Button("仍播放此音频（" + duration + "）") {
+              lib.notice = nil
+              player.playUnverified()
+            }
+          } else if let song = player.current, let other = lib.data.otherVersion(of: song) {
+            Button("播放 " + other.artist + " 版（" + clock(other.duration) + "）") {
+              lib.notice = nil
+              player.playAlternative(other)
+            }
+          }
+          Button("切换音源…") {
+            lib.notice = nil
+            lib.showSources = true
+          }
+        }
+      }
+      Button("好", role: .cancel) { lib.notice = nil }
+    } message: {
+      Text(lib.notice ?? "")
+    }
+    .onAppear {
+      NSApplication.shared.activate(ignoringOtherApps: true)
+      NSApplication.shared.windows.first?.isMovableByWindowBackground = true
+      #if DEBUG
+        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+          ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "listening"
+        {
+          player.lyrics = Line.parse(
+            """
+            [00:00]天刚亮
+            [00:08]窗边的风翻过一页
+            [00:15]街角的咖啡正好
+            [00:22]让时间慢慢走
+            [00:29]第一束光落在肩头
+            [00:36]湖面轻轻晃动
+            [00:42]留一段清晨给自己
+            [00:50]随风停留
+            [00:58]等一场日出
+            """)
+          player.seek(31)
+          details = true
+        }
+        capturePreview()
+      #endif
+    }
+  }
+  private var toolbarTools: some View {
+    tools.frame(width: Layout.toolsWidth, alignment: .trailing)
+  }
+
+  private var navigation: some View {
+    HStack(spacing: 0) {
+      Glyph("chevron.left", "返回", 14) { lib.back() }.disabled(lib.past.isEmpty).help("返回  ⌘[")
+      Glyph("chevron.right", "前进", 14) { lib.forward() }.disabled(lib.future.isEmpty).help("前进  ⌘]")
+    }.padding(.horizontal, 6).frame(height: 34).miyuvoGlass(18)
+      .padding(.leading, Layout.navigationStart(width) - Layout.toolbarOrigin)
+      .frame(width: Layout.navigationWidth, alignment: .leading)
+  }
+  @ViewBuilder var tools: some View {
+    if exploring {
+      HStack(spacing: 0) {
+        ForEach(ShelfSource.allCases, id: \.self) { source in
+          let selected = source == lib.discovery.source
+          Button {
+            saved = source.rawValue
+            lib.discovery.select(source)
+          } label: {
+            Text(source.rawValue).font(.system(size: 12, weight: selected ? .semibold : .regular))
+              .frame(width: 70, height: 28)
+              .background(selected ? Color.primary.opacity(0.09) : Color.clear, in: Capsule())
+              .contentShape(Capsule())
+          }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
+        }
+      }.padding(3).miyuvoGlass(18).help("切换歌单和榜单平台").padding(.trailing, 4)
+    } else {
+      Button {
+        lib.chooseFiles()
+      } label: {
+        Label("导入音乐", systemImage: "plus")
+          .labelStyle(.titleAndIcon).font(.system(size: 12, weight: .medium))
+          .padding(.horizontal, 13).frame(height: 34).contentShape(Capsule())
+      }.buttonStyle(.plain).miyuvoGlass(18).help("导入本地音乐  ⌘O").padding(.trailing, 4)
+    }
+  }
+  private func searchBar(_ width: CGFloat) -> some View {
+    ToolbarSearch(width: width, editing: $editingSearch).environment(lib)
+  }
+  #if DEBUG
+    func capturePreview() {
+      guard let path = ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] else { return }
+      if let target = NSApp.windows.first(where: { $0.frame.width > 800 }),
+        let value = ProcessInfo.processInfo.environment["MIYUVO_WIDTH"], let w = Double(value)
+      {
+        target.setFrame(NSRect(x: 50, y: 50, width: w, height: w < 950 ? 610 : 900), display: true)
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+        guard
+          let view = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 800 })?
+            .contentView
+        else { return }
+        if let window = view.window, let close = window.standardWindowButton(.closeButton) {
+          print(
+            "close", close.convert(close.bounds, to: nil), "window", window.frame.size, "layout",
+            window.contentLayoutRect)
+        }
+        let key = ProcessInfo.processInfo.environment["MIYUVO_THEME"] ?? "dark"
+        let canvas = view.window?.attachedSheet?.contentView ?? view.superview ?? view
+        if let rep = canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds) {
+          canvas.cacheDisplay(in: canvas.bounds, to: rep)
+          try? rep.representation(using: .png, properties: [:])?.write(
+            to: URL(fileURLWithPath: path + key + ".png"))
+        }
+        exit(0)
+      }
+    }
+  #endif
+}
+
+private struct ToolbarSearch: View {
+  @Environment(Library.self) var lib
+  let width: CGFloat
+  @Binding var editing: Bool
+  var body: some View {
+    HStack(spacing: 8) {
+      Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(
+        .secondary)
+      SearchInput(library: lib, editing: $editing).frame(maxWidth: .infinity).frame(height: 17)
+      if !lib.query.isEmpty {
+        Button {
+          lib.query = ""
+          lib.focusSearch()
+        } label: {
+          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+        }
+        .buttonStyle(.plain).accessibilityLabel("清除搜索")
+      }
+      Divider().frame(height: 14)
+      Menu {
+        ForEach(Provider.allCases) { provider in
+          Button {
+            lib.provider = provider
+            if case .search = lib.page { lib.search() } else { lib.focusSearch() }
+          } label: {
+            if provider == lib.provider {
+              Label(provider.rawValue, systemImage: "checkmark")
+            } else {
+              Text(provider.rawValue)
+            }
+          }
+        }
+      } label: {
+        Text(lib.provider.rawValue).font(.system(size: 12, weight: .medium))
+      }.menuStyle(.borderlessButton).fixedSize().help("切换搜索曲库")
+    }.padding(.horizontal, 13).frame(width: width, height: 34)
+      .onChange(of: lib.page) { _, _ in
+        if let field = lib.searchField, field.currentEditor() != nil {
+          field.window?.makeFirstResponder(nil)
+        }
+        editing = false
+      }
+      .onDisappear { editing = false }
+      .miyuvoGlass(18)
+      .overlay {
+        Capsule().strokeBorder(
+          editing ? Color.miyuvo.opacity(0.6) : Color.primary.opacity(0.065),
+          lineWidth: editing ? 2.5 : 1)
+      }
+  }
+}
+
+// Keep the field editor in the title bar reachable from the app menu.
+private struct SearchInput: NSViewRepresentable {
+  let library: Library
+  @Binding var editing: Bool
+
+  func makeCoordinator() -> Coordinator { Coordinator(self) }
+  func makeNSView(context: Context) -> NSTextField {
+    let field = NSTextField()
+    field.placeholderString = "搜索歌曲或艺人"
+    field.setAccessibilityLabel("搜索歌曲或艺人")
+    field.isBezeled = false
+    field.drawsBackground = false
+    field.focusRingType = .none
+    field.font = .systemFont(ofSize: 13)
+    field.usesSingleLineMode = true
+    field.lineBreakMode = .byTruncatingTail
+    field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+    field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    field.delegate = context.coordinator
+    field.target = context.coordinator
+    field.action = #selector(Coordinator.submit(_:))
+    library.searchField = field
+    return field
+  }
+  func updateNSView(_ field: NSTextField, context: Context) {
+    context.coordinator.input = self
+    if field.stringValue != library.query
+      && (field.currentEditor() as? NSTextView)?.hasMarkedText() != true
+    {
+      field.stringValue = library.query
+    }
+  }
+
+  @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
+    var input: SearchInput
+    init(_ input: SearchInput) { self.input = input }
+    func controlTextDidBeginEditing(_ notification: Notification) { input.editing = true }
+    func controlTextDidEndEditing(_ notification: Notification) { input.editing = false }
+    func controlTextDidChange(_ notification: Notification) {
+      guard let field = notification.object as? NSTextField else { return }
+      input.library.query = field.stringValue
+    }
+    @objc func submit(_ field: NSTextField) {
+      input.library.query = field.stringValue
+      field.window?.makeFirstResponder(nil)
+      input.library.search()
+    }
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool
+    {
+      guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+      input.library.query = ""
+      control.window?.makeFirstResponder(nil)
+      input.editing = false
+      return true
+    }
+  }
+}
