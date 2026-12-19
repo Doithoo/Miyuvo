@@ -76,69 +76,122 @@ private struct DesktopLyrics: View {
   }
 }
 
-struct Details: View {
-  @Environment(Player.self) var player
-  @Environment(\.dismiss) var dismiss
-  @Environment(\.colorScheme) var scheme
+struct ListeningLayout {
+  let compact: Bool
+  let gap: CGFloat
+  let cover: CGFloat
+  let controls: CGFloat
+  let lines: CGFloat
+  let lineHeight: CGFloat
+  let lyricSize: CGFloat
+  init(_ size: CGSize, lyrics: Bool) {
+    let width = max(0, size.width)
+    let height = max(0, size.height)
+    compact = height < 660 || width < 760
+    let margin = min(90, width * 0.063)
+    let available = min(1320, max(0, width - margin * 2))
+    gap = lyrics ? min(110, width * 0.075) : 0
+    let column = lyrics ? (available - gap) * 0.47 : available
+    let maxSide = lyrics ? min(554, column) : min(650, available * 0.78)
+    let room = max(0, height - (compact ? 206 : 264))
+    cover = floor(max(0, min(room, maxSide, height * 0.58)))
+    controls = lyrics ? max(cover, min(350, column)) : min(available, max(cover, 480))
+    lines = lyrics ? min(available - gap - controls, 600) : 0
+    lineHeight = min(max(0, height - 36), cover + (compact ? 158 : 208))
+    lyricSize = max(19, min(31, lines / 17))
+  }
+}
+
+struct ListeningView: View {
+  @Environment(Library.self) private var lib
+  @Environment(Player.self) private var player
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.accessibilityReduceMotion) private var reduce
   @State private var hue = Color.indigo
-  @Environment(\.accessibilityReduceMotion) var reduce
   var body: some View {
-    let song = player.current
-    let desktop = player.panels.lyricsVisible
-    VStack(spacing: 0) {
-      HStack(spacing: 10) {
-        Glyph("chevron.down", "收起") { dismiss() }.keyboardShortcut(.cancelAction)
-        Text("正在播放").font(.headline)
-        Text(player.route).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-        Spacer()
-        Button {
-          player.panels.toggleLyrics(player)
-        } label: {
-          Label("桌面歌词", systemImage: desktop ? "captions.bubble.fill" : "captions.bubble")
-        }.buttonStyle(.plain).foregroundStyle(desktop ? Color.miyuvo : Color.primary)
-      }.padding(.horizontal, 22).frame(height: 56)
-      if let song {
-        HStack(spacing: 44) {
-          VStack(spacing: 9) {
-            Cover(song.art, 16).frame(width: 268, height: 268).shadow(
-              color: .black.opacity(0.19), radius: 19, y: 10
-            ).padding(.bottom, 15)
-            Text(song.name).font(.title2.bold()).lineLimit(1)
-            Text([song.artist, song.album].filter { !$0.isEmpty }.joined(separator: " · "))
-              .lineLimit(1).foregroundStyle(.secondary)
-            if !song.live { TimelineBar().padding(.top, 6) }
-            HStack(spacing: 24) {
-              Glyph("backward.fill", "上一首", 18) { player.previous() }
-              PlayButton().keyboardShortcut(.space, modifiers: [])
-              Glyph("forward.fill", "下一首", 18) { player.next() }
-            }.padding(.top, 4)
-          }.frame(width: 300)
-          if !player.lyrics.isEmpty { Lyrics().frame(width: 336) }
-        }.frame(maxHeight: .infinity).padding(.bottom, 24)
-          .overlay(alignment: .bottom) {
-            if player.lyrics.isEmpty && !song.live {
-              Text(song.local ? "暂无歌词，可在歌曲旁放置同名 .lrc 文件" : "暂无同步歌词").font(.caption).foregroundStyle(
-                .secondary
-              ).padding(.bottom, 9)
-            }
+    GeometryReader { geo in
+      let hasLyrics = !player.lyrics.isEmpty
+      let layout = ListeningLayout(geo.size, lyrics: hasLyrics)
+      HStack(spacing: layout.gap) {
+        if let song = player.current {
+          record(song, layout, lyrics: hasLyrics)
+          if hasLyrics {
+            Lyrics(height: layout.lineHeight, fontSize: layout.lyricSize)
+              .frame(width: layout.lines, height: layout.lineHeight)
           }
-      } else {
-        Spacer()
+        }
+      }.frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(reduce ? nil : .easeInOut(duration: 0.28), value: hasLyrics)
+    }.background {
+      let dark = scheme == .dark
+      ZStack {
+        Color(nsColor: .windowBackgroundColor)
+        LinearGradient(
+          colors: [
+            hue.opacity(dark ? 0.46 : 0.34), hue.opacity(dark ? 0.13 : 0.07),
+            hue.opacity(dark ? 0.28 : 0.17),
+          ], startPoint: .topLeading, endPoint: .bottomTrailing)
+      }.ignoresSafeArea(edges: .top)
+    }.background {
+      Button("收起正在播放") { lib.listening = false }.keyboardShortcut(.cancelAction).frame(
+        width: 0, height: 0
+      ).opacity(0)
+    }.task(id: player.current?.art) {
+      let image = await Cover.load(player.current?.art ?? "")
+      guard !Task.isCancelled else { return }
+      let color = Self.tint(image)
+      withAnimation(reduce ? nil : .easeInOut(duration: 0.55)) { hue = color }
+    }
+  }
+
+  private func record(_ song: Song, _ layout: ListeningLayout, lyrics: Bool) -> some View {
+    let compact = layout.compact
+    let info = [song.artist, song.album].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+    return VStack(spacing: 0) {
+      Cover(song.art, min(23, layout.cover * 0.046))
+        .frame(width: layout.cover, height: layout.cover)
+        .shadow(
+          color: .black.opacity(scheme == .dark ? 0.34 : 0.18), radius: layout.cover * 0.055,
+          y: layout.cover * 0.032
+        )
+        .padding(.bottom, compact ? 20 : 32)
+      VStack(alignment: lyrics ? .leading : .center, spacing: 6) {
+        Text(song.name).font(.system(size: compact ? 21 : 27, weight: .bold))
+          .lineLimit(1).minimumScaleFactor(0.8).help(song.name)
+        if !info.isEmpty {
+          Text(info).font(.system(size: compact ? 13 : 15)).foregroundStyle(.secondary)
+            .lineLimit(2).multilineTextAlignment(lyrics ? .leading : .center).help(info)
+        }
+      }.padding(.trailing, lyrics ? 40 : 0).frame(
+        maxWidth: .infinity, alignment: lyrics ? .leading : .center
+      )
+      .overlay(alignment: .trailing) {
+        if lyrics { favorite(song) }
       }
-    }.frame(width: 784, height: 536)
-      .background {
-        let dark = scheme == .dark
-        ZStack {
-          Color(nsColor: .windowBackgroundColor)
-          LinearGradient(
-            colors: [hue.opacity(dark ? 0.42 : 0.34), hue.opacity(0.06), hue.opacity(0.2)],
-            startPoint: .topLeading, endPoint: .bottomTrailing)
-        }.ignoresSafeArea()
-      }.task(id: song?.art) {
-        let image = await Cover.load(song?.art ?? "")
-        guard !Task.isCancelled else { return }
-        withAnimation(reduce ? nil : .easeInOut(duration: 0.6)) { hue = Self.tint(image) }
-      }.onChange(of: song?.id) { _, id in if id == nil { dismiss() } }
+      .padding(.bottom, compact ? 14 : 21)
+      if song.live {
+        Label("直播", systemImage: "waveform").font(.callout).foregroundStyle(.secondary)
+      } else {
+        TimelineBar()
+      }
+      HStack(spacing: max(8, min(34, (layout.controls - 192) / 4))) {
+        Glyph("shuffle", "随机播放", 16) { player.shuffle.toggle() }
+          .foregroundStyle(player.shuffle ? Color.miyuvo : Color.secondary)
+        Glyph("backward.fill", "上一首", compact ? 19 : 21) { player.previous() }
+        PlayButton(diameter: compact ? 46 : 54).keyboardShortcut(.space, modifiers: [])
+        Glyph("forward.fill", "下一首", compact ? 19 : 21) { player.next() }
+        Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.label, 16) {
+          player.loop = player.loop.next
+        }
+        .foregroundStyle(player.loop == .off ? Color.secondary : Color.miyuvo)
+      }.frame(maxWidth: .infinity)
+        .overlay(alignment: .trailing) { if !lyrics { favorite(song) } }
+        .padding(.top, compact ? 12 : 20)
+    }.frame(width: layout.controls)
+  }
+  private func favorite(_ song: Song) -> some View {
+    Glyph(lib.liked(song) ? "heart.fill" : "heart", "喜欢或取消喜欢", 17) { lib.like(song) }
+      .foregroundStyle(lib.liked(song) ? Color.miyuvo : Color.secondary)
   }
   private static func tint(_ image: NSImage?) -> Color {
     guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
@@ -171,6 +224,8 @@ struct Details: View {
 }
 
 private struct Lyrics: View {
+  let height: CGFloat
+  let fontSize: CGFloat
   @Environment(Player.self) var player
   @Environment(\.accessibilityReduceMotion) var reduce
   var body: some View {
@@ -178,23 +233,24 @@ private struct Lyrics: View {
     let active = Line.active(lines, at: player.progress.elapsed)
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: 18) {
+        LazyVStack(alignment: .leading, spacing: fontSize * 0.88) {
           ForEach(lines) { line in
             Button {
               player.seek(line.time)
             } label: {
-              Text(line.text).font(.system(size: 21, weight: .semibold)).lineSpacing(4)
+              Text(line.text).font(.system(size: fontSize, weight: .semibold)).lineSpacing(4)
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(line.id == active ? .primary : .secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).id(line.id)
           }
-        }.padding(.vertical, 206)
+        }.padding(.vertical, height / 2)
       }.scrollIndicators(.hidden)
         .mask(
           LinearGradient(
             colors: [.clear, .black, .black, .black, .clear], startPoint: .top, endPoint: .bottom)
         )
+        .onChange(of: height) { _, _ in proxy.scrollTo(active ?? 0, anchor: .center) }
         .onChange(of: active, initial: true) { old, i in
           withAnimation(reduce || old == nil ? nil : .easeInOut(duration: 0.3)) {
             proxy.scrollTo(i ?? 0, anchor: .center)

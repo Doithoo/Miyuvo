@@ -1,6 +1,6 @@
 # Miyuvo · 觅悠
 
-读作 Mi–yu–vo，当前版本为 1.0.0。
+读作 Mi–yu–vo，当前版本为 1.0.1。
 
 一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。播放器源码和原创插画采用 MIT 许可。
 
@@ -103,9 +103,9 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 - `Resources/` 中的原创插画和图标可用 Python 和 Pillow 分别运行 `scripts/artwork.py` 和 `scripts/icon.py` 重新生成。正常构建直接使用已有图像。
 - `LICENSE` 仅涵盖本项目提供的代码和原创素材。在线音频、专辑封面、歌词及外部脚本的权利归各自权利人所有。
 
-## 0.6 · 正在播放
+## 正在播放
 
-点击播放栏的封面或歌词图标打开随封面变色的播放页。点击歌词跳转，Esc 收起。按 ⇧⌘L 显示或隐藏置顶桌面歌词，可拖动定位。支持同名 UTF-8 LRC、同时间戳的翻译及毫秒偏移。
+点击播放栏的封面、歌名或歌词图标，在主内容区展开正在播放。同步歌词与封面并排显示，点击歌词可跳转。没有同步歌词时封面居中。点击左上角向下箭头、按 Esc 或 ⌘[ 回到原页面，也可以直接点击侧栏切换页面。按 ⇧⌘L 显示或隐藏置顶桌面歌词，可拖动定位。支持同名 UTF-8 LRC、同时间戳的翻译及毫秒偏移。
 
 ## 0.7 · 整理歌单
 
@@ -133,4 +133,4 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 维护者运行 `./scripts/release.sh` 生成安装包、源码包、校验文件和签名更新清单。发布时同一 Release 应包含全部四个文件。签名脚本只读取本机 `~/Library/Application Support/MiyuvoRelease/signing.key`。请单独加密备份私钥，切勿提交或上传。已有更新通道请勿重新生成密钥。独立分支如要创建自己的更新通道，需修改仓库标识，在全新发行环境移除分支中的旧公钥后运行 `swift scripts/sign-release.swift --initialize`，只提交新公钥。
 
-在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/1.0.0" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
+在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/1.0.1" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。

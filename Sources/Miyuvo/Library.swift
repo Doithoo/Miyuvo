@@ -71,10 +71,17 @@ struct CollectionData: Codable {
 
 @Observable @MainActor final class Library {
   private(set) var page = Page.discover
+  // Listening leaves the browsed page and its navigation stacks intact.
+  var listening = false
+  var canGoBack: Bool { listening || !past.isEmpty }
   let discovery = Discovery()
   private(set) var past = [Page]()
   private(set) var future = [Page]()
   func back() {
+    if listening {
+      listening = false
+      return
+    }
     while let target = past.popLast() {
       guard valid(target) else { continue }
       future.append(page)
@@ -95,6 +102,7 @@ struct CollectionData: Codable {
     return true
   }
   private func show(_ target: Page) {
+    listening = false
     page = target
     if case .search(let term, let catalog) = target {
       query = term
@@ -112,7 +120,14 @@ struct CollectionData: Codable {
     go(.list(shelf.id))
   }
   @ObservationIgnored weak var searchField: NSTextField?
+  @ObservationIgnored var focusWhenReady = false
   func focusSearch() {
+    if listening {
+      focusWhenReady = true
+      listening = false
+      return
+    }
+    focusWhenReady = false
     guard let field = searchField, let window = field.window else { return }
     window.makeKeyAndOrderFront(nil)
     window.makeFirstResponder(field)
@@ -238,6 +253,7 @@ struct CollectionData: Codable {
     }
   }
   func go(_ dest: Page) {
+    listening = false
     guard dest != page else { return }
     if valid(page) { past.append(page) }
     if past.count > 50 { past.removeFirst() }

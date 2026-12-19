@@ -3,15 +3,12 @@ import SwiftUI
 struct BottomBar: View {
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
-  @Binding var details: Bool
-  @State private var previousVolume = 0.65
-  @State private var showVolume = false
 
   var body: some View {
     HStack(spacing: 12) {
       transport.frame(width: 158)
       nowPlaying.frame(maxWidth: .infinity)
-      utilities.frame(width: 158, alignment: .trailing)
+      PlaybackTools(immersive: false).frame(width: 158, alignment: .trailing)
     }.padding(.horizontal, 14).frame(height: Layout.playerHeight)
       .miyuvoGlass(Layout.playerHeight / 2)
   }
@@ -47,14 +44,14 @@ struct BottomBar: View {
     if let song = player.current {
       HStack(spacing: 10) {
         Button {
-          details = true
+          lib.listening = true
         } label: {
           Cover(song.art, 6).frame(width: 36, height: 36)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.06)))
         }.buttonStyle(ArtworkButton()).accessibilityLabel("正在播放与歌词")
         VStack(spacing: 1) {
           Button {
-            details = true
+            lib.listening = true
           } label: {
             HStack(spacing: 5) {
               Text(song.name).font(.system(size: 13, weight: .semibold)).layoutPriority(1)
@@ -81,7 +78,15 @@ struct BottomBar: View {
     }
   }
 
-  private var utilities: some View {
+}
+
+struct PlaybackTools: View {
+  @Environment(Library.self) var lib
+  @Environment(Player.self) var player
+  let immersive: Bool
+  @State private var previousVolume = 0.65
+  @State private var showVolume = false
+  var body: some View {
     @Bindable var player = player
     return HStack(spacing: 5) {
       Menu {
@@ -109,12 +114,20 @@ struct BottomBar: View {
               ? Color(nsColor: .secondaryLabelColor) : Color.miyuvo)
       }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 26)
         .help(player.stopAfterTrack ? "播完这首停止" : "定时停止播放").accessibilityLabel("定时停止播放")
-      Glyph("quote.bubble", "歌词", 16) { details = true }.disabled(player.current == nil)
+      if immersive {
+        let desktop = player.panels.lyricsVisible
+        Glyph(
+          desktop ? "captions.bubble.fill" : "captions.bubble", desktop ? "隐藏桌面歌词" : "显示桌面歌词", 16
+        ) { player.panels.toggleLyrics(player) }
+        .foregroundStyle(desktop ? Color.miyuvo : Color.primary)
+      } else {
+        Glyph("quote.bubble", "歌词", 16) { lib.listening = true }.disabled(player.current == nil)
+      }
       Glyph("list.bullet", "播放队列", 17) { lib.go(.queue) }
         .foregroundStyle(lib.page == .queue ? Color.miyuvo : Color(nsColor: .labelColor))
       Divider().frame(height: 16).padding(.horizontal, 2)
       Glyph(volumeIcon, "音量", 16) { showVolume.toggle() }
-        .popover(isPresented: $showVolume, arrowEdge: .top) {
+        .popover(isPresented: $showVolume, arrowEdge: immersive ? .bottom : .top) {
           HStack(spacing: 9) {
             Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
             Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
@@ -141,15 +154,16 @@ struct BottomBar: View {
 }
 
 struct PlayButton: View {
+  var diameter: CGFloat = 38
   @Environment(Player.self) var player
   var body: some View {
     Button {
       player.toggle()
     } label: {
-      Circle().fill(.primary).frame(width: 38, height: 38)
+      Circle().fill(.primary).frame(width: diameter, height: diameter)
         .overlay {
           Image(systemName: player.playing ? "pause.fill" : "play.fill")
-            .font(.system(size: 16, weight: .bold)).foregroundStyle(
+            .font(.system(size: diameter * 0.42, weight: .bold)).foregroundStyle(
               Color(nsColor: .textBackgroundColor)
             )
             .offset(x: player.playing ? 0 : 1)

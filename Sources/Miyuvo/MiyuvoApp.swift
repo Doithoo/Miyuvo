@@ -43,7 +43,7 @@ import SwiftUI
         }
         lib.discovery.select(env["MIYUVO_CATALOG"] == "audius" ? .audius : .wy)
         switch env["MIYUVO_PAGE"] {
-        case "recent", "queue", "listening", "playlist":
+        case "recent", "queue", "listening", "playlist", "instrumental":
           if env["MIYUVO_FIXTURE"] == "1" {
             lib.data.recent = [
               ("雾里", "南屿", "白昼漫游", "mist", 216),
@@ -60,6 +60,12 @@ import SwiftUI
             lib.data.last = lib.data.recent[2]
           }
           lib.go(env["MIYUVO_PAGE"] == "queue" ? .queue : .recent)
+          if env["MIYUVO_PAGE"] == "instrumental" {
+            lib.data.last?.name = "The Eternal Vow"
+            lib.data.last?.artist = "National Cinema Symphony Orchestra"
+            lib.data.last?.album = "China: A Romantic Journey"
+            lib.data.last?.art = "sunset"
+          }
           if env["MIYUVO_PAGE"] == "playlist" {
             let list = Playlist(name: "白昼漫游", songs: lib.data.recent)
             lib.data.lists = [list, Playlist(name: "长篇曲目", rule: SmartRule(minimum: 4))]
@@ -127,7 +133,7 @@ import SwiftUI
       CommandMenu("前往") {
         Button("搜索…") { library.focusSearch() }.keyboardShortcut("f")
         Divider()
-        Button("返回") { library.back() }.keyboardShortcut("[").disabled(library.past.isEmpty)
+        Button("返回") { library.back() }.keyboardShortcut("[").disabled(!library.canGoBack)
         Button("前进") { library.forward() }.keyboardShortcut("]").disabled(library.future.isEmpty)
         Divider()
         Button("主页") { library.go(.discover) }.keyboardShortcut("1")
@@ -330,7 +336,9 @@ struct Sidebar: View {
   }
   func row(_ page: Page, _ icon: String, _ title: String? = nil) -> some View {
     let selected: Bool
-    if case .shelf(let item) = lib.page {
+    if lib.listening {
+      selected = false
+    } else if case .shelf(let item) = lib.page {
       selected = page == (item.chart ? .charts : .browse)
     } else {
       selected = page == lib.page
@@ -461,7 +469,7 @@ struct Shell: View {
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
   @State private var name = ""
-  @State private var details = false
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var editingSearch = false
   @FocusState private var filtering: Bool
   @State private var over = false
@@ -481,9 +489,17 @@ struct Shell: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
         .overlay(alignment: .bottom) {
-          BottomBar(details: $details).frame(maxWidth: Layout.playerWidth)
+          BottomBar().frame(maxWidth: Layout.playerWidth)
             .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
         }
+        .opacity(lib.listening ? 0 : 1)
+        .allowsHitTesting(!lib.listening)
+        .accessibilityHidden(lib.listening)
+        .disabled(lib.listening)
+        .overlay {
+          if lib.listening { ListeningView() }
+        }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: lib.listening)
     }
     .tint(.miyuvo)
     .toolbarBackground(.hidden, for: .windowToolbar)
@@ -526,7 +542,7 @@ struct Shell: View {
       }
     }
     .background {
-      if !editingSearch && !filtering && !lib.showCreate && !lib.showSources && !details {
+      if !editingSearch && !filtering && !lib.showCreate && !lib.showSources && !lib.listening {
         Button("") { player.toggle() }.keyboardShortcut(.space, modifiers: []).frame(
           width: 0, height: 0
         ).opacity(0)
@@ -534,7 +550,13 @@ struct Shell: View {
     }
     .sheet(isPresented: $lib.showSources) { SourcePanel() }
     .sheet(item: $lib.ruleDraft) { RuleEditor(list: $0) }
-    .sheet(isPresented: $details) { Details() }
+    .onChange(of: player.current?.id) { _, id in if id == nil { lib.listening = false } }
+    .onChange(of: lib.listening) { _, shown in
+      if shown {
+        filtering = false
+        editingSearch = false
+      }
+    }
     .alert("新建歌单", isPresented: $lib.showCreate) {
       TextField("歌单名称", text: $name)
       Button("取消", role: .cancel) {
@@ -606,7 +628,12 @@ struct Shell: View {
             [00:58]等一场日出
             """)
           player.seek(31)
-          details = true
+          lib.listening = true
+        }
+        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+          ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "instrumental"
+        {
+          lib.listening = true
         }
         if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
           ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "mini"
@@ -618,16 +645,30 @@ struct Shell: View {
     }
   }
   private var toolbarTools: some View {
-    tools.frame(width: Layout.toolsWidth, alignment: .trailing)
+    Group {
+      if lib.listening {
+        PlaybackTools(immersive: true).padding(.horizontal, 8).frame(height: 34).miyuvoGlass(18)
+      } else {
+        tools
+      }
+    }.frame(width: Layout.toolsWidth, alignment: .trailing)
   }
 
   private var navigation: some View {
-    HStack(spacing: 0) {
-      Glyph("chevron.left", "返回", 14) { lib.back() }.disabled(lib.past.isEmpty).help("返回  ⌘[")
-      Glyph("chevron.right", "前进", 14) { lib.forward() }.disabled(lib.future.isEmpty).help("前进  ⌘]")
-    }.padding(.horizontal, 6).frame(height: 34).miyuvoGlass(18)
-      .padding(.leading, Layout.navigationStart(width) - Layout.toolbarOrigin)
-      .frame(width: Layout.navigationWidth, alignment: .leading)
+    Group {
+      if lib.listening {
+        Glyph("chevron.down", "收起正在播放", 14) { lib.listening = false }
+          .frame(width: 34, height: 34).miyuvoGlass(17)
+      } else {
+        HStack(spacing: 0) {
+          Glyph("chevron.left", "返回", 14) { lib.back() }.disabled(lib.past.isEmpty).help("返回  ⌘[")
+          Glyph("chevron.right", "前进", 14) { lib.forward() }.disabled(lib.future.isEmpty).help(
+            "前进  ⌘]")
+        }.padding(.horizontal, 6).frame(height: 34).miyuvoGlass(18)
+      }
+    }
+    .padding(.leading, Layout.navigationStart(width) - Layout.toolbarOrigin)
+    .frame(width: Layout.navigationWidth, alignment: .leading)
   }
   @ViewBuilder var tools: some View {
     if exploring {
@@ -656,7 +697,19 @@ struct Shell: View {
     }
   }
   private func searchBar(_ width: CGFloat) -> some View {
-    ToolbarSearch(width: width, editing: $editingSearch).environment(lib)
+    Group {
+      if lib.listening {
+        HStack(spacing: 8) {
+          Text("正在播放").font(.headline)
+          if !player.route.isEmpty {
+            Text(player.route).foregroundStyle(.secondary).font(.callout).lineLimit(1)
+          }
+        }.frame(width: width, height: 34)
+      } else {
+        ToolbarSearch(width: width, editing: $editingSearch).environment(lib)
+          .onAppear { if lib.focusWhenReady { DispatchQueue.main.async { lib.focusSearch() } } }
+      }
+    }
   }
   #if DEBUG
     func capturePreview() {

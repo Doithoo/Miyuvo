@@ -39,3 +39,52 @@ final class LayoutTests: XCTestCase {
     XCTAssertGreaterThanOrEqual(Layout.endSpace - Layout.indicatorBottom, 20)
   }
 }
+
+extension LayoutTests {
+  func testListeningFitsTheDetailPane() {
+    for width: CGFloat in [890, 1000, 1180, 1344, 1728, 2048] {
+      for height: CGFloat in [558, 620, 660, 815, 1030, 1400] {
+        let size = CGSize(width: width - Layout.sidebar, height: height)
+        for lyrics in [true, false] {
+          let layout = ListeningLayout(size, lyrics: lyrics)
+          XCTAssertGreaterThanOrEqual(layout.cover, 250)
+          XCTAssertLessThanOrEqual(layout.cover, layout.controls)
+          XCTAssertLessThanOrEqual(layout.cover + (layout.compact ? 206 : 264), height)
+          XCTAssertLessThanOrEqual(layout.gap + layout.controls + layout.lines, size.width)
+          XCTAssertLessThan(layout.lineHeight, height)
+          if lyrics {
+            XCTAssertGreaterThanOrEqual(layout.lines, 280)
+          } else {
+            XCTAssertEqual(layout.lines + layout.gap, 0)
+          }
+        }
+      }
+    }
+  }
+
+  @MainActor func testListeningPreservesBrowserHistory() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let lib = Library(root: root)
+    lib.listening = true
+    XCTAssertTrue(lib.canGoBack)
+    lib.back()
+    XCTAssertFalse(lib.listening)
+    XCTAssertFalse(lib.canGoBack)
+    lib.go(.recent)
+    lib.go(.queue)
+    lib.back()
+    lib.listening = true
+    lib.back()
+    XCTAssertEqual(lib.page, .recent)
+    XCTAssertEqual(lib.past, [.discover])
+    XCTAssertEqual(lib.future, [.queue])
+    lib.listening = true
+    lib.go(.recent)
+    XCTAssertFalse(lib.listening)
+    lib.listening = true
+    lib.go(.likes)
+    XCTAssertFalse(lib.listening)
+    XCTAssertEqual(lib.past, [.discover, .recent])
+  }
+}
