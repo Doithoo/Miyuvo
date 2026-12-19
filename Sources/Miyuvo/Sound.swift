@@ -310,7 +310,7 @@ struct SoundPane: View {
         }
         Toggle("音量均衡", isOn: $player.sound.normalize)
       } footer: {
-        Text("适用于本地音频和已下载文件。无缝与交叉渐变需要采样率和声道一致。同一艺人的同专辑曲目保留原始衔接。")
+        Text("本地衔接需要采样率和声道一致。在线交叉渐变需开启提前缓冲。按曲序连续播放同专辑时保留原始衔接。")
       }
       Section {
         Toggle("五段均衡器", isOn: $player.sound.equalize)

@@ -864,6 +864,7 @@ struct Shell: View {
           player.toggle()
         }
         Menu {
+          Button("播放诊断…") { settingsTab = .playback; openSettings() }
           Button("音效与输出…") {
             lib.notice = nil
             settingsTab = .sound
@@ -960,10 +961,7 @@ struct Shell: View {
           Text(status).font(.headline)
         }.buttonStyle(.plain)
           .popover(isPresented: $showInfo) {
-            VStack(alignment: .leading, spacing: 8) {
-              Text("播放信息").font(.headline)
-              ForEach(player.playbackDetails, id: \.self) { Text($0).foregroundStyle(.secondary) }
-            }.padding(18)
+            PlaybackInformation()
           }
           .hoverHint(player.route.isEmpty ? status : player.route)
           .frame(width: Layout.listeningTitleWidth, height: 34)

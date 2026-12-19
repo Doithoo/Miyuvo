@@ -1,0 +1,54 @@
+import SwiftUI
+
+struct PlaybackAttempt: Identifiable {
+  let id = UUID()
+  let date = Date()
+  let name, stage, result: String
+  var label: String {
+    [name, stage, result].map { value in
+      let text = String(value.prefix(96))
+      return text.contains("://") || text.contains("?") || text.contains("=") ? "已隐藏" : text
+    }.joined(separator: " · ")
+  }
+}
+extension Resolution.Stream {
+  var support: String {
+    let known = platforms.compactMap {
+      ["wy": "网易云", "kw": "酷我", "kg": "酷狗", "tx": "QQ音乐", "mg": "咪咕"][$0]
+    }
+    return known.isEmpty ? "" : " · 声明支持 " + known.joined(separator: "、")
+  }
+}
+struct PlaybackLog: View {
+  @Environment(Library.self) var lib
+  var body: some View {
+    DisclosureGroup("本次运行 · \(lib.attempts.count) 条记录") {
+      if lib.attempts.isEmpty {
+        Text("暂无记录").foregroundStyle(.secondary)
+      } else {
+        ScrollView {
+          VStack(alignment: .leading, spacing: 7) {
+            ForEach(lib.attempts) { event in
+              HStack(alignment: .firstTextBaseline) {
+                Text(event.date, style: .time).monospacedDigit().foregroundStyle(.secondary)
+                Text(event.label).fixedSize(horizontal: false, vertical: true)
+              }
+            }
+          }.frame(maxWidth: .infinity, alignment: .leading)
+        }.frame(maxHeight: 175)
+        Button("清空记录") { lib.attempts.removeAll() }
+      }
+    }.font(.callout)
+  }
+}
+struct PlaybackInformation: View {
+  @Environment(Player.self) var player
+  var body: some View {
+    VStack(alignment: .leading, spacing: 9) {
+      Text("播放信息").font(.headline)
+      ForEach(player.playbackDetails, id: \.self) { Text($0).foregroundStyle(.secondary) }
+      Divider()
+      PlaybackLog()
+    }.padding(18).frame(width: 340)
+  }
+}

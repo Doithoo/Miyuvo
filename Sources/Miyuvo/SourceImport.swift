@@ -74,7 +74,7 @@ struct SourceSettings: View {
         }
       }
       if let active = lib.active {
-        Text(lib.sourceStatus[active.id] ?? "本次使用尚未验证播放").foregroundStyle(.secondary)
+        Text(lib.health(active.id)).foregroundStyle(.secondary)
         if lib.scripts.count > 1 {
           DisclosureGroup("备用音源 · \(lib.fallbackIDs.filter{$0 != active.id}.count)") {
             Text("默认关闭。仅勾选你信任的脚本。获取地址失败后会按顺序向它们发送歌曲信息。").font(.callout).foregroundStyle(.secondary)
@@ -95,7 +95,7 @@ struct SourceSettings: View {
                     })
                 ).toggleStyle(.checkbox)
                 Spacer()
-                Text(lib.sourceStatus[script.id] ?? "尚未验证").font(.caption).foregroundStyle(
+                Text(lib.health(script.id)).font(.caption).foregroundStyle(
                   .secondary)
                 if let i = lib.fallbackIDs.firstIndex(of: script.id), i > 0 {
                   Button("置顶") {

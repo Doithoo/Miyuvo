@@ -23,6 +23,17 @@ struct Song: Identifiable, Codable, Equatable {
   var url: URL?
   var source: String
   var meta: String? = nil
+  var trackNumber: Int?
+  var discNumber: Int?
+  var releaseYear: Int?
+  var albumArtist: String?
+  var genre: String?
+  var albumOwner: String { albumArtist?.isEmpty == false ? albumArtist! : artist }
+  func precedes(_ next: Song) -> Bool {
+    guard album == next.album, !album.isEmpty, album != "本地音乐", albumOwner == next.albumOwner else { return false }
+    guard let n = trackNumber, let m = next.trackNumber else { return true }
+    return discNumber == next.discNumber ? m == n + 1 : (next.discNumber ?? 1) == (discNumber ?? 1) + 1 && m == 1
+  }
   var coverSeed: String { album.isEmpty ? name : album }
   var live: Bool { source == "radio" }
   var local: Bool { source == "local" }

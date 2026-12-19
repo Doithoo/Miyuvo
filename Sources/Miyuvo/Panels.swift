@@ -5,11 +5,16 @@ struct BottomBar: View {
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
 
+  @State private var details = false
   var body: some View {
     HStack(spacing: 12) {
       transport.frame(width: 158)
       HStack(spacing: 5) {
         nowPlaying.frame(maxWidth: .infinity)
+        if player.current != nil {
+          Glyph("info.circle", "播放信息与诊断", 14) { details.toggle() }
+            .popover(isPresented:$details) { PlaybackInformation() }
+        }
         if let song = player.current, song.supportsDownload {
           TrackDownloadButton(song: song).fixedSize()
         }

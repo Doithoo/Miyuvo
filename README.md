@@ -1,6 +1,6 @@
 # Miyuvo · 觅悠
 
-读作 Mi–yu–vo，当前版本为 3.2.1。
+读作 Mi–yu–vo，当前版本为 3.3.0。
 
 一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。播放器源码和原创插画采用 MIT 许可。
 

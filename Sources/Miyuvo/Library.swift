@@ -248,7 +248,23 @@ struct CollectionData: Codable {
   var fallbackIDs = [String]() {
     didSet { searchDefaults?.set(fallbackIDs, forKey: "fallbackIDs") }
   }
-  var sourceStatus = [String: String]()
+  var sourceStatus = [String: String]() { didSet { searchDefaults?.set(sourceStatus,forKey:"sourceHealth") } }
+  var successes = [String: Date]() { didSet { searchDefaults?.set(successes,forKey:"sourcePlayed") } }
+  var capabilities = [String: String]() { didSet { searchDefaults?.set(capabilities,forKey:"sourceCapabilities") } }
+  var attempts = [PlaybackAttempt]()
+  func report(_ name:String, _ stage:String, _ result:String) {
+    attempts.insert(PlaybackAttempt(name:name,stage:stage,result:result),at:0)
+    if attempts.count > 40 { attempts.removeLast() }
+  }
+  func health(_ id:String) -> String {
+    let when = successes[id].map { " · 上次成功 " + $0.formatted(date:.abbreviated,time:.shortened) } ?? ""
+    return (sourceStatus[id] ?? "尚未验证") + when + (capabilities[id] ?? "")
+  }
+  func allows(_ script: Script, primary: Script) -> Bool {
+    activeID == primary.id && active?.script == primary.script && !AppNetwork.shared.offline &&
+    (script.id == primary.id || fallbackIDs.contains(script.id)) &&
+    scripts.contains { $0.id == script.id && $0.script == script.script }
+  }
   var aliasSong: Song?
   var aliasName = ""
   var showSources = false
@@ -264,7 +280,7 @@ struct CollectionData: Codable {
   var importing = false
   var scripts = [Script]()
   var activeID: String = UserDefaults.standard.string(forKey: "source") ?? "" {
-    didSet { UserDefaults.standard.set(activeID, forKey: "source") }
+    didSet { searchDefaults?.set(activeID, forKey: "source") }
   }
   var active: Script? { scripts.first { $0.id == activeID } }
   var quality = UserDefaults.standard.string(forKey: "quality") ?? "320k" {
@@ -315,6 +331,9 @@ struct CollectionData: Codable {
   init(root: URL = LocalFiles.root, searchDefaults defaults: UserDefaults? = nil) {
     searchDefaults = defaults ?? (root == LocalFiles.root ? .standard : nil)
     downloads = Downloads(root: root)
+    sourceStatus = searchDefaults?.dictionary(forKey:"sourceHealth") as? [String:String] ?? [:]
+    successes = searchDefaults?.dictionary(forKey:"sourcePlayed") as? [String:Date] ?? [:]
+    capabilities = searchDefaults?.dictionary(forKey:"sourceCapabilities") as? [String:String] ?? [:]
     fallbackIDs = searchDefaults?.stringArray(forKey: "fallbackIDs") ?? []
     file = root.appending(path: "Library.json")
     scriptsFile = root.appending(path: "Sources.json")
@@ -525,7 +544,10 @@ struct CollectionData: Codable {
     fallbackIDs = fallbackIDs.filter { id in
       new.contains { $0.id == id && $0.script == scripts.first(where: { $0.id == id })?.script }
     }
-    sourceStatus = [:]
+    let kept = Set(new.filter { s in scripts.contains { $0.id == s.id && $0.script == s.script } }.map(\.id))
+    sourceStatus = sourceStatus.filter { kept.contains($0.key) }
+    successes = successes.filter { kept.contains($0.key) }
+    capabilities = capabilities.filter { kept.contains($0.key) }
     scripts = new
     if active?.script != previous?.script || active == nil { activeID = "" }
   }

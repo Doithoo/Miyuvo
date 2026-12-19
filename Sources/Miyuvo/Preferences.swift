@@ -185,12 +185,13 @@ struct Preferences: View {
             ForEach([LoopMode.off, .all, .one], id: \.self) { Text($0.label) }
           }
           Toggle("随机播放", isOn: $player.shuffle)
-          Toggle("提前获取下一首播放地址", isOn: $player.prepareOnline)
-          Text("在曲末提前约 7 秒将下一首的曲目信息发送给当前音源。仅限在线播放，可随时关闭。").font(.callout).foregroundStyle(
+          Toggle("提前缓冲下一首", isOn: $player.prepareOnline)
+          Text("曲末约 10 秒将下一首信息发送给当前音源，预读音频会消耗流量。交叉渐变仅在音频就绪时生效。").font(.callout).foregroundStyle(
             .secondary)
           Toggle("退出时记住播放队列和进度", isOn: $player.rememberQueue)
             .hoverHint("重新打开时保持暂停，点击播放后从上次的位置继续。直播电台从当前直播收听。")
         }
+        Section("播放诊断") { PlaybackLog() }
         ContinuitySettings()
         SourceSettings()
       }
@@ -328,15 +329,21 @@ struct Preferences: View {
             matchCatalogs: library.matchCatalogs
           ).stream()
           try Task.checkCancellation()
+          library.report(source.name,"测试取址","成功")
+          library.sourceStatus[source.id] = "测试取址成功"
+          library.capabilities[source.id] = stream.support
           result = stream.route + " 已取得地址，未播放音频。"
         } else {
           let ms = try await AppNetwork.probe(route)
           try Task.checkCancellation()
+          library.report("Audius","网络","连接成功 · \(ms) ms")
           result = "Audius 可用 · \(ms) 毫秒。自定义音源需单独测试。"
         }
         failed = false
       } catch {
         guard !Task.isCancelled else { return }
+        library.report(source?.name ?? "Audius",source == nil ? "网络" : "测试取址","失败")
+        if let source { library.sourceStatus[source.id] = "测试取址失败" }
         failed = true
         if error is Problem {
           result = error.localizedDescription
