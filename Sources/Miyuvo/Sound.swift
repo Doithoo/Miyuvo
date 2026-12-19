@@ -1,0 +1,258 @@
+import AVFoundation
+import Accelerate
+import SwiftUI
+
+struct Sound: Codable, Equatable {
+  enum Transition: String, CaseIterable, Codable {
+    case normal = "标准"
+    case continuous = "无缝"
+    case fade = "淡入淡出"
+  }
+  var equalize = false
+  var bands = [Float](repeating: 0, count: 5)
+  var normalize = false
+  var transition = Transition.continuous
+  var seconds = 2.0
+  static let frequencies: [Float] = [80, 300, 1000, 3500, 10000]
+  static func load() -> Self {
+    guard let bytes = UserDefaults.standard.data(forKey: "sound"),
+      let value = try? JSONDecoder().decode(Self.self, from: bytes), value.bands.count == 5,
+      value.bands.allSatisfy({ (-9...9).contains($0) }), (1...8).contains(value.seconds)
+    else { return Sound() }
+    return value
+  }
+  func envelope(_ time: Double, _ length: Double) -> Float {
+    guard transition == .fade, length > 0 else { return 1 }
+    return Float(max(0, min(1, min(time, length - time) / min(seconds, length / 2))))
+  }
+  // Estimate RMS and peak from distributed windows, keeping analysis cost bounded.
+  static func gain(_ url: URL) -> Float {
+    guard let file = try? AVAudioFile(forReading: url), file.length > 0,
+      let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 16384),
+      let channels = buffer.floatChannelData
+    else { return 0 }
+    let windows = min(24, Int((file.length + 16383) / 16384))
+    var sum: Float = 0
+    var peak: Float = 0
+    var count: Float = 0
+    for i in 0..<windows {
+      if Task.isCancelled { return 0 }
+      file.framePosition = max(0, file.length - 16384) * Int64(i) / Int64(max(1, windows - 1))
+      guard (try? file.read(into: buffer)) != nil, buffer.frameLength > 0 else { continue }
+      for ch in 0..<Int(file.processingFormat.channelCount) {
+        var energy: Float = 0
+        var maximum: Float = 0
+        let n = vDSP_Length(buffer.frameLength)
+        vDSP_svesq(channels[ch], 1, &energy, n)
+        vDSP_maxmgv(channels[ch], 1, &maximum, n)
+        peak = max(peak, maximum)
+        sum += energy
+        count += Float(n)
+      }
+    }
+    guard count > 0, peak > 0.001, sum.isFinite, sum > 0 else { return 0 }
+    return max(-16, min(6, -18 - 10 * log10(sum / count), -1 - 20 * log10(peak)))
+  }
+}
+
+@MainActor final class LocalAudio {
+  private let engine = AVAudioEngine()
+  private let node = AVAudioPlayerNode()
+  private let eq = AVAudioUnitEQ(numberOfBands: 5)
+  private var file: AVAudioFile
+  private var queued: AVAudioFile?
+  private var origin: Int64 = 0
+  private var generation = 0
+  private var clockTask: Task<Void, Never>?
+  private var scan: Task<Float, Never>?
+  private var gain: Float = 0
+  private var options: Sound
+  var volume: Float
+  var onInterrupted: (() -> Void)?
+  var onTick: ((Double) -> Void)?
+  var onEnd: ((Bool) -> Void)?
+  var duration: Double { Double(file.length) / file.processingFormat.sampleRate }
+  var hasNext: Bool { queued != nil }
+  var elapsed: Double {
+    guard let at = node.lastRenderTime, let time = node.playerTime(forNodeTime: at) else {
+      return max(0, -Double(origin) / file.processingFormat.sampleRate)
+    }
+    return max(
+      0, min(duration, Double(time.sampleTime - origin) / file.processingFormat.sampleRate))
+  }
+  static func read(_ url: URL) -> AVAudioFile? {
+    guard url.isFileURL, let f = try? AVAudioFile(forReading: url), f.length > 0,
+      f.length <= Int64(UInt32.max),
+      (1...2).contains(f.processingFormat.channelCount),
+      (8000...192000).contains(f.processingFormat.sampleRate)
+    else { return nil }
+    return f
+  }
+  init(_ file: AVAudioFile, sound: Sound, volume: Float) throws {
+    self.file = file
+    self.volume = volume
+    options = sound
+    engine.attach(node)
+    engine.attach(eq)
+    engine.connect(node, to: eq, format: file.processingFormat)
+    engine.connect(eq, to: engine.mainMixerNode, format: file.processingFormat)
+    guard engine.outputNode.outputFormat(forBus: 0).channelCount > 0 else {
+      throw Problem("没有音频输出")
+    }
+    configure(sound)
+    try engine.start()
+    analyze()
+  }
+  func configure(_ sound: Sound) {
+    let changed = options.normalize != sound.normalize
+    options = sound
+    for (i, band) in eq.bands.enumerated() {
+      band.filterType = .parametric
+      band.bandwidth = 1.5
+      band.frequency = min(Sound.frequencies[i], Float(file.processingFormat.sampleRate) * 0.45)
+      band.gain = sound.bands[i]
+      band.bypass = !sound.equalize
+    }
+    if changed { analyze() }
+    applyGain()
+  }
+  private func applyGain() {
+    let headroom = options.equalize ? max(0, options.bands.max() ?? 0) : 0
+    eq.globalGain = (options.normalize ? gain : 0) - headroom
+  }
+  private func analyze() {
+    scan?.cancel()
+    gain = 0
+    applyGain()
+    guard options.normalize else { return }
+    let url = file.url
+    let job = Task.detached(priority: .utility) { Sound.gain(url) }
+    scan = job
+    Task { [weak self] in
+      let db = await job.value
+      guard let self, !job.isCancelled else { return }
+      self.gain = db
+      self.applyGain()
+    }
+  }
+  func start(at seconds: Double, playing: Bool) {
+    generation += 1
+    node.stop()
+    queued = nil
+    let first = min(
+      file.length - 1, Int64(max(0, min(duration, seconds)) * file.processingFormat.sampleRate))
+    origin = -first
+    schedule(file, from: first)
+    node.volume = volume * options.envelope(seconds, duration)
+    if playing { resume() } else { clockTask?.cancel() }
+  }
+  func append(_ next: AVAudioFile) -> Bool {
+    guard queued == nil, next.processingFormat == file.processingFormat else { return false }
+    queued = next
+    schedule(next, from: 0)
+    return true
+  }
+  private func schedule(_ segment: AVAudioFile, from first: Int64) {
+    let token = generation
+    node.scheduleSegment(
+      segment, startingFrame: first, frameCount: UInt32(segment.length - first), at: nil,
+      completionCallbackType: .dataPlayedBack
+    ) { [weak self] _ in
+      Task { @MainActor in
+        guard let self, self.generation == token else { return }
+        if let next = self.queued {
+          self.origin += self.file.length
+          self.file = next
+          self.queued = nil
+          self.analyze()
+          self.onEnd?(true)
+        } else {
+          self.onEnd?(false)
+        }
+      }
+    }
+  }
+  func resume() {
+    if !engine.isRunning { try? engine.start() }
+    guard engine.isRunning else {
+      onInterrupted?()
+      return
+    }
+    node.play()
+    clockTask?.cancel()
+    clockTask = Task { [weak self] in
+      while !Task.isCancelled {
+        guard let self else { return }
+        guard self.engine.isRunning else {
+          self.onInterrupted?()
+          return
+        }
+        let time = self.elapsed
+        self.node.volume = self.volume * self.options.envelope(time, self.duration)
+        self.onTick?(time)
+        try? await Task.sleep(for: .milliseconds(self.options.transition == .fade ? 40 : 140))
+      }
+    }
+  }
+  func pause() {
+    clockTask?.cancel()
+    node.pause()
+  }
+  func stop() {
+    generation += 1
+    clockTask?.cancel()
+    scan?.cancel()
+    node.stop()
+    engine.stop()
+    queued = nil
+  }
+}
+
+struct SoundPane: View {
+  @Environment(Player.self) private var player
+  var body: some View {
+    @Bindable var player = player
+    return Form {
+      Section {
+        Picker("曲目衔接", selection: $player.sound.transition) {
+          ForEach(Sound.Transition.allCases, id: \.self) { Text($0.rawValue) }
+        }.pickerStyle(.segmented)
+        if player.sound.transition == .fade {
+          Slider(value: $player.sound.seconds, in: 1...8, step: 1) {
+            Text("淡入和淡出各 \(Int(player.sound.seconds)) 秒")
+          }
+        }
+        Toggle("音量均衡", isOn: $player.sound.normalize)
+      } footer: {
+        Text("适用于本地音频和兼容的 LX 缓存。无缝衔接需要下一首是采样率、声道一致的本地文件。")
+      }
+      Section {
+        Toggle("五段均衡器", isOn: $player.sound.equalize)
+        HStack {
+          ForEach(["平直", "人声", "低音", "明亮"], id: \.self) { title in
+            Button(title) {
+              player.sound.bands =
+                switch title {
+                case "人声": [-2, 0, 3, 2, 0]
+                case "低音": [5, 2, 0, -1, 0]
+                case "明亮": [-1, 0, 1, 3, 4]
+                default: [0, 0, 0, 0, 0]
+                }
+              player.sound.equalize = true
+            }
+          }
+        }
+        ForEach(0..<5, id: \.self) { i in
+          HStack {
+            Text(["80 Hz", "300 Hz", "1 kHz", "3.5 kHz", "10 kHz"][i]).frame(
+              width: 65, alignment: .leading)
+            Slider(value: $player.sound.bands[i], in: -9...9, step: 1).accessibilityLabel(
+              "\(Int(Sound.frequencies[i])) 赫兹")
+            Text(String(format: "%+.0f dB", player.sound.bands[i])).monospacedDigit().frame(
+              width: 52, alignment: .trailing)
+          }.disabled(!player.sound.equalize)
+        }
+      }
+    }
+  }
+}

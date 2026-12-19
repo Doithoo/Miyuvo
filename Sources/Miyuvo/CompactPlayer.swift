@@ -7,7 +7,7 @@ import SwiftUI
   @ObservationIgnored private var keys = [EventHotKeyRef]()
   @ObservationIgnored private var handler: EventHandlerRef?
   var issue: String?
-  var enabled: Bool { !keys.isEmpty }
+  private(set) var enabled = false
   func setup(_ player: Player, enabled: Bool) {
     stop()
     issue = nil
@@ -49,6 +49,7 @@ import SwiftUI
       }
       keys.append(ref)
     }
+    self.enabled = true
   }
   func perform(_ id: UInt32) {
     guard let player else { return }
@@ -62,6 +63,7 @@ import SwiftUI
   func stop() {
     keys.forEach { UnregisterEventHotKey($0) }
     keys = []
+    enabled = false
     if let handler {
       RemoveEventHandler(handler)
       self.handler = nil

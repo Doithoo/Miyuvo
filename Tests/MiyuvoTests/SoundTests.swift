@@ -1,0 +1,67 @@
+import AVFoundation
+import XCTest
+
+@testable import Miyuvo
+
+final class SoundTests: XCTestCase {
+  private func track(_ name: String, _ seconds: Double, _ folder: URL, level: Float = 0) throws
+    -> Song
+  {
+    let url = folder.appending(path: name + ".wav")
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
+    let file = try AVAudioFile(forWriting: url, settings: format.settings)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: UInt32(seconds * 44100))!
+    buffer.frameLength = buffer.frameCapacity
+    for c in 0...1 {
+      buffer.floatChannelData![c].initialize(repeating: level, count: Int(buffer.frameLength))
+    }
+    try file.write(from: buffer)
+    return Song(
+      id: name, name: name, artist: "", album: "", art: "", duration: seconds, url: url,
+      source: "local")
+  }
+  func testGainAndFade() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let loud = try track("loud", 1, folder, level: 0.5)
+    let quiet = try track("quiet", 1, folder, level: 0.005)
+    XCTAssertEqual(Sound.gain(loud.url!), -12, accuracy: 0.1)
+    XCTAssertEqual(Sound.gain(quiet.url!), 6)
+    var sound = Sound()
+    sound.transition = .fade
+    XCTAssertEqual(sound.envelope(1, 10), 0.5)
+    XCTAssertEqual(sound.envelope(5, 10), 1)
+    XCTAssertEqual(sound.envelope(9, 10), 0.5)
+    XCTAssertEqual(sound.envelope(10, 10), 0)
+  }
+  @MainActor func testGaplessPriorityAndSleep() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let player = Player(Library(root: folder), system: false)
+    defer { player.shutdown() }
+    player.shuffle = false
+    player.loop = .off
+    player.sound.equalize = true
+    player.sound.normalize = true
+    let a = try track("a", 1.2, folder)
+    let b = try track("b", 3, folder)
+    let c = try track("c", 1.5, folder)
+    try "[00:00]Hello".write(to: folder.appending(path: "c.lrc"), atomically: true, encoding: .utf8)
+    player.play([a, b])
+    try await Task.sleep(for: .milliseconds(450))
+    player.enqueue(c)
+    for _ in 0..<28 where player.index == 0 { try await Task.sleep(for: .milliseconds(100)) }
+    XCTAssertEqual(player.current?.id, "c")
+    XCTAssertEqual(player.joinedTracks, 1)
+    XCTAssertTrue(player.priority.isEmpty)
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertEqual(player.lyrics.first?.text, "Hello")
+    XCTAssertEqual(player.library.data.recent.map(\.id), ["c", "a"])
+    player.stopAtTrackEnd()
+    try await Task.sleep(for: .seconds(1.85))
+    XCTAssertFalse(player.playing)
+    XCTAssertEqual(player.current?.id, "c")
+    XCTAssertEqual(player.joinedTracks, 1)
+  }
+}

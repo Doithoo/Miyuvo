@@ -67,17 +67,34 @@ struct Line: Identifiable, Equatable {
     if system { UserDefaults.standard.set(shortcuts.enabled, forKey: "globalKeys") }
   }
   let progress = Transport()
-  var queue: [Song] = []
+  var queue: [Song] = [] { didSet { invalidateNext() } }
+  @ObservationIgnored private var local: LocalAudio?
+  @ObservationIgnored private var upcoming: (index: Int, order: PlaybackOrder)?
+  @ObservationIgnored private var attempted = false
+  private(set) var joinedTracks = 0
+  var sound = Sound() {
+    didSet {
+      if system, let saved = try? JSONEncoder().encode(sound) {
+        UserDefaults.standard.set(saved, forKey: "sound")
+      }
+      if oldValue.transition != sound.transition { invalidateNext() }
+      local?.configure(sound)
+    }
+  }
   private(set) var canSuggestQueue = true
   var index = 0
   var current: Song? { queue.indices.contains(index) ? queue[index] : nil }
   var playing = false
   var waiting = false
   var loop = LoopMode(rawValue: UserDefaults.standard.integer(forKey: "loop")) ?? .off {
-    didSet { if system { UserDefaults.standard.set(loop.rawValue, forKey: "loop") } }
+    didSet {
+      invalidateNext()
+      if system { UserDefaults.standard.set(loop.rawValue, forKey: "loop") }
+    }
   }
   var shuffle = UserDefaults.standard.bool(forKey: "shuffle") {
     didSet {
+      invalidateNext()
       order.resetShuffle()
       if system { UserDefaults.standard.set(shuffle, forKey: "shuffle") }
     }
@@ -120,7 +137,8 @@ struct Line: Identifiable, Equatable {
   var volume: Double = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.65 {
     didSet {
       av.volume = Float(volume)
-      UserDefaults.standard.set(volume, forKey: "volume")
+      local?.volume = system ? Float(volume) : 0
+      if system { UserDefaults.standard.set(volume, forKey: "volume") }
     }
   }
   @ObservationIgnored private let av = AVPlayer()
@@ -149,6 +167,7 @@ struct Line: Identifiable, Equatable {
     self.library = library
     self.system = system
     if system {
+      sound = Sound.load()
       rememberQueue = UserDefaults.standard.object(forKey: "rememberQueue") as? Bool ?? true
     }
     if rememberQueue, let session = library.restoreSession() {
@@ -180,7 +199,9 @@ struct Line: Identifiable, Equatable {
   }
 
   private(set) var sleepEnd: Date?
-  private(set) var stopAfterTrack = false
+  private(set) var stopAfterTrack = false {
+    didSet { if oldValue != stopAfterTrack { invalidateNext() } }
+  }
   func stopAtTrackEnd() {
     guard current?.live == false else { return }
     setSleep(minutes: nil)
@@ -316,6 +337,10 @@ struct Line: Identifiable, Equatable {
   }
 
   private func reset() {
+    local?.stop()
+    local = nil
+    upcoming = nil
+    attempted = false
     prepared = false
     work?.cancel()
     coverTask?.cancel()
@@ -475,6 +500,39 @@ struct Line: Identifiable, Equatable {
     loader = nil
     radioStream?.stop()
     radioStream = nil
+    if url.isFileURL, let song = current, !song.live, let file = LocalAudio.read(url),
+      !song.needsSource
+        || Self.matchesDuration(
+          Double(file.length) / file.processingFormat.sampleRate, expected: song.duration),
+      let audio = try? LocalAudio(file, sound: sound, volume: system ? Float(volume) : 0)
+    {
+      local = audio
+      progress.duration = audio.duration
+      if progress.elapsed >= audio.duration { progress.elapsed = 0 }
+      audio.onInterrupted = { [weak self, weak audio] in
+        guard let self, let audio, self.local === audio else { return }
+        self.reset()
+        self.syncSystem()
+        self.library.notice = "音频输出已更改，按播放键从原位置继续。"
+      }
+      audio.onTick = { [weak self, weak audio] seconds in
+        guard let self, let audio, self.local === audio, self.playing else { return }
+        self.progress.elapsed = seconds
+        if !self.recorded, seconds > 0, let current = self.current { self.record(current) }
+        if audio.duration - seconds < 2 { self.prepareNext(audio) }
+      }
+      audio.onEnd = { [weak self, weak audio] joined in
+        guard let self, let audio, self.local === audio else { return }
+        if joined, let next = self.upcoming {
+          self.didJoin(next.index, order: next.order, audio: audio)
+        } else {
+          self.next(automatic: true)
+        }
+      }
+      waiting = false
+      audio.start(at: progress.elapsed, playing: true)
+      return
+    }
     let network = AppNetwork.shared.route
     if url.isFileURL || network.mode == .system {
       install(AVPlayerItem(url: url), remote: url.isFileURL ? nil : url)
@@ -498,6 +556,47 @@ struct Line: Identifiable, Equatable {
     }
   }
 
+  private func invalidateNext() {
+    attempted = false
+    upcoming = nil
+    if let local, local.hasNext { local.start(at: progress.elapsed, playing: playing) }
+  }
+  private func prepareNext(_ audio: LocalAudio) {
+    guard !attempted, !stopAfterTrack, sound.transition == .continuous else { return }
+    attempted = true
+    var plan = order
+    let target =
+      loop == .one && priority.isEmpty
+      ? index : plan.next(from: index, count: queue.count, shuffle: shuffle, wrap: loop != .off)
+    guard let i = target, queue.indices.contains(i), queue[i].local, let url = queue[i].url,
+      let file = LocalAudio.read(url), audio.append(file)
+    else { return }
+    upcoming = (i, plan)
+  }
+  private func didJoin(_ position: Int, order next: PlaybackOrder, audio: LocalAudio) {
+    work?.cancel()
+    coverTask?.cancel()
+    artwork = nil
+    localPlayback = nil
+    fallback = nil
+    order = next
+    attempted = false
+    upcoming = nil
+    index = position
+    joinedTracks += 1
+    lyrics = []
+    route = ""
+    progress.duration = audio.duration
+    progress.elapsed = audio.elapsed
+    let song = queue[position]
+    record(song)
+    if let lrc = song.url?.deletingPathExtension().appendingPathExtension("lrc") {
+      work = Task {
+        let text = await Task.detached { try? String(contentsOf: lrc, encoding: .utf8) }.value
+        if !Task.isCancelled { lyrics = Line.parse(text ?? "") }
+      }
+    }
+  }
   static func matchesDuration(_ seconds: Double, expected: Double) -> Bool {
     guard seconds.isFinite, seconds > 0, expected > 0 else { return true }
     return abs(seconds - expected) <= max(5, expected * 0.02)
@@ -573,17 +672,20 @@ struct Line: Identifiable, Equatable {
     if !song.live && item.duration.seconds.isFinite { progress.duration = item.duration.seconds }
     waiting = av.timeControlStatus == .waitingToPlayAtSpecifiedRate
     if !recorded && av.timeControlStatus == .playing && seconds > 0 {
-      recorded = true
-      fallback = nil
-      if !accepted { library.record(song) }
-      syncSystem()
-      if system {
-        coverTask = Task {
-          let image = await Cover.load(song.art)
-          guard let image, !Task.isCancelled, current?.id == song.id else { return }
-          artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-          syncSystem()
-        }
+      record(song)
+    }
+  }
+  private func record(_ song: Song) {
+    recorded = true
+    fallback = nil
+    if !accepted { library.record(song) }
+    syncSystem()
+    if system {
+      coverTask = Task {
+        let image = await Cover.load(song.art)
+        guard let image, !Task.isCancelled, current?.id == song.id else { return }
+        artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        syncSystem()
       }
     }
   }
@@ -594,7 +696,15 @@ struct Line: Identifiable, Equatable {
     syncSystem()
   }
   func toggle() {
-    if playing {
+    if let local {
+      if playing {
+        local.pause()
+        playing = false
+      } else {
+        playing = true
+        local.resume()
+      }
+    } else if playing {
       if waiting || current?.live == true {
         reset()
       } else {
@@ -642,7 +752,11 @@ struct Line: Identifiable, Equatable {
     guard current?.live == false, progress.duration > 0, value.isFinite else { return }
     canSuggestQueue = false
     progress.elapsed = min(progress.duration, max(0, value))
-    if av.currentItem?.status == .readyToPlay {
+    if let local {
+      upcoming = nil
+      attempted = false
+      local.start(at: progress.elapsed, playing: playing)
+    } else if av.currentItem?.status == .readyToPlay {
       av.seek(to: CMTime(seconds: progress.elapsed, preferredTimescale: 600))
     }
     syncSystem()
