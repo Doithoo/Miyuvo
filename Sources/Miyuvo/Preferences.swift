@@ -2,12 +2,13 @@ import MiyuvoNetwork
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-  case general, playback, sound, downloads, library, network, updates
+  case general, playback, sound, lyrics, downloads, library, network, updates
   var id: Self { self }
   var item: (String, String, String) {
     switch self {
     case .general: return ("通用", "gearshape", "外观 主题 搜索 历史 菜单栏 快捷键")
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
+    case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 时间 锁定 校准 菜单栏")
     case .sound: return ("音效", "slider.horizontal.3", "输出 倍速 均衡 淡入淡出 无缝")
     case .downloads: return ("下载", "arrow.down.circle", "离线 目录 歌词 封面 储存 文件 空间")
     case .library: return ("资料库", "books.vertical", "备份 恢复 导入 导出 位置 歌单")
@@ -35,7 +36,7 @@ struct Preferences: View {
   @AppStorage("appearance") private var appearance = Appearance.system
   @AppStorage("showStatusPlayer") private var showStatusPlayer = true
   @AppStorage("showAlbums") private var albums = false
-  @AppStorage("settingsTab") private var tab = SettingsTab.network
+  @AppStorage("settingsTab") private var tab = SettingsTab.general
 
   @State private var keyword = ""
   var body: some View {
@@ -92,6 +93,7 @@ struct Preferences: View {
     @Bindable var library = library
     @Bindable var player = player
     switch selection {
+    case .lyrics: LyricSettings()
     case .general:
       Form {
         Section("显示") {

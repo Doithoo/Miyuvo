@@ -248,7 +248,7 @@ struct UpdatePane: View {
 struct UpdateMenuItem: View {
   let available: Bool
   @Environment(\.openSettings) var openSettings
-  @AppStorage("settingsTab") var tab = SettingsTab.network
+  @AppStorage("settingsTab") var tab = SettingsTab.general
   var body: some View {
     Button(available ? "安装新版本…" : "软件更新…") {
       tab = .updates

@@ -150,6 +150,7 @@ import SwiftUI
           player.panels.toggleLyrics(player)
         }.keyboardShortcut("l", modifiers: [.command, .shift])
         Divider()
+        Button(player.words.locked ? "解锁桌面歌词" : "锁定桌面歌词") { player.words.locked.toggle() }
         Button(player.playAction) { player.toggle() }
           .keyboardShortcut("p").disabled(player.current == nil)
         Button("上一首") { player.previous() }.keyboardShortcut(.leftArrow)
@@ -163,8 +164,10 @@ import SwiftUI
           .disabled(player.current?.live != false || player.progress.duration <= 0)
       }
     }
-    MenuBarExtra("Miyuvo", systemImage: "waveform", isInserted: $showStatusPlayer) {
+    MenuBarExtra(isInserted: $showStatusPlayer) {
       CompactPlayer(floating: false).environment(player)
+    } label: {
+      StatusLyric(player: player)
     }.menuBarExtraStyle(.window)
     Settings {
       Preferences().environment(library).environment(player).environment(updates)
@@ -490,7 +493,7 @@ struct Shell: View {
   @AppStorage("shelfSource") private var saved = ""
   var exploring: Bool { [.discover, .browse, .charts].contains(lib.page) }
   @Environment(\.openSettings) private var openSettings
-  @AppStorage("settingsTab") private var settingsTab = SettingsTab.network
+  @AppStorage("settingsTab") private var settingsTab = SettingsTab.general
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
   @State private var name = ""

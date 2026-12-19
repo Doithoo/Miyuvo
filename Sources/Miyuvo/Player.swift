@@ -105,7 +105,15 @@ struct Line: Identifiable, Equatable {
   private(set) var canSuggestQueue = true
   var index = 0
   var current: Song? { queue.indices.contains(index) ? queue[index] : nil }
-  var playing = false
+  var words = LyricOptions() {
+    didSet {
+      if system {
+        UserDefaults.standard.set(try? JSONEncoder().encode(words), forKey: "lyricOptions")
+      }
+      panels.refresh(self)
+    }
+  }
+  var playing = false { didSet { if playing != oldValue { panels.refresh(self) } } }
   var waiting = false
   var loop = LoopMode(rawValue: UserDefaults.standard.integer(forKey: "loop")) ?? .off {
     didSet {
@@ -189,6 +197,11 @@ struct Line: Identifiable, Equatable {
     self.system = system
     if system {
       sound = Sound.load()
+      if let data = UserDefaults.standard.data(forKey: "lyricOptions"),
+        let saved = try? JSONDecoder().decode(LyricOptions.self, from: data)
+      {
+        words = saved
+      }
       rememberQueue = UserDefaults.standard.object(forKey: "rememberQueue") as? Bool ?? true
     }
     if rememberQueue, let session = library.restoreSession() {

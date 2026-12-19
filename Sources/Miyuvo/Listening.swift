@@ -37,12 +37,22 @@ import SwiftUI
     p.orderFrontRegardless()
     return p
   }
+  func refresh(_ player: Player) {
+    guard let lyrics else { return }
+    lyrics.ignoresMouseEvents = player.words.locked
+    if player.words.hidePaused && !player.playing {
+      lyrics.orderOut(nil)
+    } else if !lyrics.isVisible {
+      lyrics.orderFrontRegardless()
+    }
+  }
   func toggleLyrics(_ player: Player) {
     lyricsVisible.toggle()
     if lyricsVisible {
       lyrics = panel(
         "DesktopLyrics", size: NSSize(width: 560, height: 98),
         content: DesktopLyrics().environment(player))
+      refresh(player)
     } else {
       lyrics?.orderOut(nil)
       lyrics?.contentView = nil
@@ -56,18 +66,24 @@ private struct DesktopLyrics: View {
   @State private var hover = false
   var body: some View {
     let lines = player.lyrics
-    let index = Line.active(lines, at: player.progress.elapsed)
+    let index = player.activeLine
     VStack(spacing: 5) {
-      Text(index.map { lines[$0].text } ?? player.current?.name ?? "Miyuvo")
-        .font(.system(size: 23, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.65)
-      if lines.indices.contains((index ?? -1) + 1) {
-        Text(lines[(index ?? -1) + 1].text).font(.body).lineLimit(1).opacity(0.7)
+      Text(index.map { lines[$0].original } ?? player.current?.name ?? "Miyuvo")
+        .font(.system(size: 23 * player.words.size, weight: .semibold)).lineLimit(2)
+        .minimumScaleFactor(0.65)
+      if let index, player.words.translation, !lines[index].translation.isEmpty {
+        Text(lines[index].translation).font(.body).lineLimit(1).opacity(0.8)
+      } else if lines.indices.contains((index ?? -1) + 1) {
+        Text(lines[(index ?? -1) + 1].original).font(.body).lineLimit(1).opacity(0.7)
       }
     }.multilineTextAlignment(.center).foregroundStyle(.white)
       .padding(.horizontal, 38).frame(maxWidth: .infinity, maxHeight: .infinity)
-      .background(.black.opacity(hover ? 0.8 : 0.59), in: RoundedRectangle(cornerRadius: 22))
+      .background(
+        .black.opacity(hover && !player.words.locked ? 0.85 : player.words.opacity),
+        in: RoundedRectangle(cornerRadius: 22)
+      )
       .overlay(alignment: .topTrailing) {
-        if hover {
+        if hover && !player.words.locked {
           Glyph("xmark", "关闭桌面歌词", 12, shortcut: "⇧⌘L") { player.panels.toggleLyrics(player) }
             .foregroundStyle(
               .white
@@ -117,7 +133,7 @@ struct ListeningView: View {
         if let song = player.current {
           record(song, layout, lyrics: hasLyrics)
           if hasLyrics {
-            Lyrics(height: layout.lineHeight, fontSize: layout.lyricSize)
+            Lyrics(height: layout.lineHeight, fontSize: layout.lyricSize * player.words.size)
               .frame(width: layout.lines, height: layout.lineHeight)
           }
         }
@@ -234,15 +250,20 @@ private struct Lyrics: View {
   @Environment(\.accessibilityReduceMotion) var reduce
   var body: some View {
     let lines = player.lyrics
-    let active = Line.active(lines, at: player.progress.elapsed)
+    let active = player.activeLine
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: fontSize * 0.88) {
           ForEach(lines) { line in
             Button {
-              player.seek(line.time)
+              player.seek(max(0, line.time + player.delay))
             } label: {
-              Text(line.text).font(.system(size: fontSize, weight: .semibold)).lineSpacing(4)
+              VStack(alignment: .leading, spacing: 5) {
+                Text(line.original).font(.system(size: fontSize, weight: .semibold))
+                if player.words.translation, !line.translation.isEmpty {
+                  Text(line.translation).font(.system(size: fontSize * 0.72)).opacity(0.78)
+                }
+              }.lineSpacing(4)
                 .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(line.id == active ? .primary : .secondary)
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -261,5 +282,17 @@ private struct Lyrics: View {
           }
         }
     }.id(player.current?.id)
+      .overlay(alignment: .bottomTrailing) {
+        Menu {
+          Button(player.words.translation ? "隐藏译文" : "显示译文") { player.words.translation.toggle() }
+          Divider()
+          Text(String(format: "本曲校准 %+.1f 秒", player.delay))
+          Button("提前 0.1 秒") { player.delay -= 0.1 }
+          Button("延后 0.1 秒") { player.delay += 0.1 }
+          Button("重置校准") { player.delay = 0 }
+        } label: {
+          Image(systemName: "textformat.size")
+        }.menuStyle(.borderlessButton).fixedSize().controlHint("歌词显示与时间校准")
+      }
   }
 }

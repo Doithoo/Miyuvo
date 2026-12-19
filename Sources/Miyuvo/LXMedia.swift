@@ -117,6 +117,11 @@ struct LXMedia {
       let bytes = Data(base64Encoded: encoded)
     {
       result.lyrics = String(data: bytes, encoding: .utf8)
+      if let raw = read("SELECT text FROM lyric WHERE id=? AND type='tlyric' LIMIT 1"),
+        let data = Data(base64Encoded: raw), let other = String(data: data, encoding: .utf8)
+      {
+        result.lyrics?.append("\n" + other)
+      }
     }
     guard let text = read("SELECT url FROM music_url WHERE id=?||'_128k' LIMIT 1"),
       let url = audioURL(text)
