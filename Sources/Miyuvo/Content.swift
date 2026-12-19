@@ -12,6 +12,8 @@ struct Content: View {
   @State private var retry = 0
   @AppStorage("showAlbums") private var showAlbums = false
   @State private var selectedAlbum: String?
+  @State private var anchor: Int?
+  @AppStorage("rememberScroll") private var rememberScroll = true
   @State private var filter = ""
   @State private var confirmingClear = false
   @State private var cached = Set<String>()
@@ -153,7 +155,7 @@ struct Content: View {
                 }
               }
             }
-          }
+          }.scrollTargetLayout()
         } else if loading || lib.importing {
           ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(45)
         } else if let error {
@@ -168,17 +170,41 @@ struct Content: View {
         }
       }.padding(.horizontal, inset).padding(.top, 18).padding(.bottom, Layout.endSpace).frame(
         maxWidth: .infinity, alignment: .leading)
-    }.overlay {
-      if let emptyLibrary, !lib.importing, !loading, error == nil, term.isEmpty {
-        VStack(spacing: 10) {
-          Image(systemName: emptyLibrary.symbol).font(.system(size: 42, weight: .light))
-            .foregroundStyle(.tertiary).padding(.bottom, 4)
-          Text(emptyLibrary.title).font(.system(size: 17, weight: .semibold))
-          Text(emptyLibrary.hint)
-            .foregroundStyle(.secondary)
-        }.padding(.bottom, Layout.indicatorBottom).allowsHitTesting(false)
-      }
-    }.onChange(of: filter) { selected = [] }.onChange(of: onlyCached) { selected = [] }
+    }.scrollPosition(id: $anchor, anchor: .top)
+      .onAppear {
+        if rememberScroll, let previous = lib.positions[page], case .list = page {
+          filter = previous.filter
+          onlyCached = previous.cached
+          if let id = previous.id {
+            let term = previous.filter.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rows = songs.filter { song in
+              term.isEmpty
+                || [song.name, song.artist, song.album].contains {
+                  $0.localizedCaseInsensitiveContains(term)
+                }
+            }
+            anchor = rows.firstIndex { $0.id == id }
+          }
+        }
+      }.onDisappear {
+        if case .list = page {
+          lib.positions[page] =
+            rememberScroll
+            ? ListPosition(
+              id: anchor.flatMap { tracks.indices.contains($0) ? tracks[$0].id : nil },
+              filter: filter, cached: onlyCached) : nil
+        }
+      }.overlay {
+        if let emptyLibrary, !lib.importing, !loading, error == nil, term.isEmpty {
+          VStack(spacing: 10) {
+            Image(systemName: emptyLibrary.symbol).font(.system(size: 42, weight: .light))
+              .foregroundStyle(.tertiary).padding(.bottom, 4)
+            Text(emptyLibrary.title).font(.system(size: 17, weight: .semibold))
+            Text(emptyLibrary.hint)
+              .foregroundStyle(.secondary)
+          }.padding(.bottom, Layout.indicatorBottom).allowsHitTesting(false)
+        }
+      }.onChange(of: filter) { selected = [] }.onChange(of: onlyCached) { selected = [] }
       #if DEBUG
         .onAppear {
           if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,

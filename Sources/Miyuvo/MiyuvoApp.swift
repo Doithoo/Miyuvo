@@ -407,6 +407,12 @@ struct Sidebar: View {
           ForEach(lib.data.lists) { list in
             row(.list(list.id), list.rule == nil ? "music.note.list" : "sparkles", list.name)
               .contextMenu {
+                Button("导出歌单…") {
+                  do {
+                    _ = try LibraryArchive(collection: CollectionData(lists: [list])).export(
+                      list.name)
+                  } catch { lib.notice = error.localizedDescription }
+                }
                 if list.rule != nil { Button("编辑规则…") { lib.ruleDraft = list } }
                 Button("重命名…") {
                   newName = list.name
@@ -774,6 +780,21 @@ private struct ToolbarSearch: View {
       Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(
         .secondary)
       SearchInput(library: lib, editing: $editing).frame(maxWidth: .infinity).frame(height: 17)
+      if lib.rememberSearch && !lib.history.isEmpty && lib.query.isEmpty {
+        Menu {
+          ForEach(lib.history, id: \.self) { term in
+            Button(term) {
+              lib.query = term
+              lib.search()
+            }
+          }
+          Divider()
+          Button("清空搜索历史") { lib.history = [] }
+        } label: {
+          Image(systemName: "clock.arrow.circlepath").frame(width: 22, height: 22)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().controlHint("最近搜索")
+      }
       if !lib.query.isEmpty {
         Button {
           lib.query = ""

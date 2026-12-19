@@ -135,6 +135,24 @@ struct CollectionData: Codable {
     window.makeFirstResponder(field)
     field.selectText(nil)
   }
+  @ObservationIgnored var positions = [Page: ListPosition]()
+  var history = [String]() {
+    didSet {
+      if file.deletingLastPathComponent().standardizedFileURL == LocalFiles.root.standardizedFileURL
+      {
+        UserDefaults.standard.set(history, forKey: "searchHistory")
+      }
+    }
+  }
+  var rememberSearch = false {
+    didSet {
+      if !rememberSearch { history = [] }
+      if file.deletingLastPathComponent().standardizedFileURL == LocalFiles.root.standardizedFileURL
+      {
+        UserDefaults.standard.set(rememberSearch, forKey: "rememberSearch")
+      }
+    }
+  }
   var query = ""
   var provider =
     Provider(rawValue: UserDefaults.standard.string(forKey: "catalog") ?? "") ?? .audius
@@ -205,6 +223,10 @@ struct CollectionData: Codable {
     data = CollectionData()
     do {
       if root == LocalFiles.root {
+        rememberSearch = UserDefaults.standard.bool(forKey: "rememberSearch")
+        if rememberSearch {
+          history = UserDefaults.standard.stringArray(forKey: "searchHistory") ?? []
+        }
         try Self.migrate(from: URL.applicationSupportDirectory.appending(path: "Sonora"), to: root)
         activeID = UserDefaults.standard.string(forKey: "source") ?? ""
         quality = UserDefaults.standard.string(forKey: "quality") ?? "320k"
@@ -234,6 +256,25 @@ struct CollectionData: Codable {
         DispatchQueue.main.async { self?.notice = "资料库保存失败。" + error.localizedDescription }
       }
     }
+  }
+  var root: URL { file.deletingLastPathComponent() }
+  var snapshots: URL { root.appending(path: "Snapshots") }
+  func snapshot() throws {
+    guard canSave else { throw Problem("当前资料库不可写。") }
+    let fm = FileManager.default
+    try fm.createDirectory(at: snapshots, withIntermediateDirectories: true)
+    let path = snapshots.appending(
+      path: "Miyuvo-\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(5)).json")
+    try LibraryArchive(collection: data).write(path)
+  }
+  func restore(_ archive: LibraryArchive, replace: Bool) throws {
+    flush()
+    try snapshot()
+    let updated = replace ? archive.collection : archive.merging(into: data)
+    try JSONEncoder().encode(updated).write(to: file, options: .atomic)
+    data = updated
+    positions.removeAll()
+    if !valid(page) { go(.likes) }
   }
   func flush() { writer.sync {} }
   private var sessionFile: URL { file.deletingLastPathComponent().appending(path: "Queue.json") }
@@ -266,7 +307,10 @@ struct CollectionData: Codable {
   }
   func search() {
     let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    if !text.isEmpty { go(.search(text, provider)) }
+    if !text.isEmpty {
+      if rememberSearch { history = Array(([text] + history.filter { $0 != text }).prefix(12)) }
+      go(.search(text, provider))
+    }
   }
   func like(_ song: Song) {
     if liked(song) {
@@ -294,7 +338,11 @@ struct CollectionData: Codable {
     guard let index = data.lists.firstIndex(where: { $0.id == list.id && $0.rule == nil }),
       !data.lists[index].songs.contains(where: { $0.id == song.id })
     else { return }
-    data.lists[index].songs.append(song)
+    if UserDefaults.standard.bool(forKey: "addToStart") {
+      data.lists[index].songs.insert(song, at: 0)
+    } else {
+      data.lists[index].songs.append(song)
+    }
   }
   func chooseFiles() {
     let panel = NSOpenPanel()

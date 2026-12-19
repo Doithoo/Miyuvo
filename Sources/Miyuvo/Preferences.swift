@@ -1,8 +1,21 @@
 import MiyuvoNetwork
 import SwiftUI
 
-enum SettingsTab: String { case general, playback, sound, downloads, network, updates }
-
+enum SettingsTab: String, CaseIterable, Identifiable {
+  case general, playback, sound, downloads, library, network, updates
+  var id: Self { self }
+  var item: (String, String, String) {
+    switch self {
+    case .general: return ("通用", "gearshape", "外观 主题 搜索 历史 菜单栏 快捷键")
+    case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
+    case .sound: return ("音效", "slider.horizontal.3", "输出 倍速 均衡 淡入淡出 无缝")
+    case .downloads: return ("下载", "arrow.down.circle", "离线 目录 歌词 封面 储存 文件 空间")
+    case .library: return ("资料库", "books.vertical", "备份 恢复 导入 导出 位置 歌单")
+    case .network: return ("网络", "network", "代理 连接 测试")
+    case .updates: return ("更新", "arrow.triangle.2.circlepath", "版本 升级 GitHub")
+    }
+  }
+}
 enum Appearance: String, CaseIterable {
   case system = "跟随系统"
   case light = "浅色"
@@ -24,10 +37,62 @@ struct Preferences: View {
   @AppStorage("showAlbums") private var albums = false
   @AppStorage("settingsTab") private var tab = SettingsTab.network
 
+  @State private var keyword = ""
   var body: some View {
+    let choices = SettingsTab.allCases.filter {
+      keyword.isEmpty || ($0.item.0 + " " + $0.item.2).localizedCaseInsensitiveContains(keyword)
+    }
+    let selected = choices.contains(tab) ? tab : choices.first
+    HStack(spacing: 0) {
+      VStack(alignment: .leading, spacing: 8) {
+        HStack(spacing: 6) {
+          Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+          TextField("搜索设置", text: $keyword).textFieldStyle(.plain)
+          if !keyword.isEmpty {
+            Button {
+              keyword = ""
+            } label: {
+              Image(systemName: "xmark.circle.fill")
+            }.buttonStyle(.plain).controlHint("清除筛选")
+          }
+        }.padding(8).background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+        ScrollView {
+          VStack(spacing: 3) {
+            ForEach(choices) { value in
+              Button {
+                tab = value
+                keyword = ""
+              } label: {
+                HStack(spacing: 10) {
+                  Image(systemName: value.item.1).frame(width: 19).foregroundStyle(Color.miyuvo)
+                  Text(value.item.0)
+                  Spacer()
+                }.padding(.horizontal, 10).frame(height: 32).background(
+                  selected == value ? Color.primary.opacity(0.085) : .clear,
+                  in: RoundedRectangle(cornerRadius: 8)
+                ).contentShape(Rectangle())
+              }.buttonStyle(.plain)
+            }
+          }
+        }
+      }.padding(14).frame(width: 178).background(.thinMaterial)
+      Divider()
+      if let selected {
+        VStack(alignment: .leading, spacing: 0) {
+          Text(selected.item.0).font(.title2.bold()).padding(.leading, 21).padding(.top, 14)
+          pane(selected).id(selected)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      } else {
+        ContentUnavailableView("未找到相关设置", systemImage: "magnifyingglass")
+      }
+    }.formStyle(.grouped).toggleStyle(.switch).tint(.miyuvo)
+      .frame(width: 726, height: 528).preferredColorScheme(appearance.scheme)
+  }
+  @ViewBuilder private func pane(_ selection: SettingsTab) -> some View {
     @Bindable var library = library
     @Bindable var player = player
-    TabView(selection: $tab) {
+    switch selection {
+    case .general:
       Form {
         Section("显示") {
           Picker("外观", selection: $appearance) {
@@ -47,6 +112,8 @@ struct Preferences: View {
             .foregroundStyle(.secondary)
         }
         Section("搜索") {
+          Toggle("在本机保留最近 12 次搜索", isOn: $library.rememberSearch)
+          if !library.history.isEmpty { Button("清空历史") { library.history = [] } }
           Picker("搜索曲库", selection: $library.provider) {
             ForEach(Provider.allCases) { Text($0.rawValue).tag($0) }
           }
@@ -58,7 +125,8 @@ struct Preferences: View {
             "Miyuvo · 觅悠",
             value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")
         }
-      }.tabItem { Label("通用", systemImage: "gearshape") }.tag(SettingsTab.general)
+      }
+    case .playback:
 
       Form {
         Section("播放控制") {
@@ -89,19 +157,13 @@ struct Preferences: View {
           Text("仅使用选中的音源。匹配时会将歌名和艺人发给酷我或网易云。")
             .font(.callout).foregroundStyle(.secondary)
         }
-      }.tabItem { Label("播放", systemImage: "play.circle") }.tag(SettingsTab.playback)
-
-      SoundPane().tabItem { Label("音效", systemImage: "slider.horizontal.3") }.tag(SettingsTab.sound)
-      DownloadSettings(store: library.downloads).tabItem {
-        Label("下载", systemImage: "arrow.down.circle")
-      }.tag(SettingsTab.downloads)
-      NetworkPane().tabItem { Label("网络", systemImage: "network") }.tag(SettingsTab.network)
-      UpdatePane().tabItem { Label("更新", systemImage: "arrow.triangle.2.circlepath") }.tag(
-        SettingsTab.updates)
+      }
+    case .sound: SoundPane()
+    case .downloads: DownloadSettings(store: library.downloads)
+    case .library: LibraryTools()
+    case .network: NetworkPane()
+    case .updates: UpdatePane()
     }
-    .formStyle(.grouped).toggleStyle(.switch).tint(.miyuvo)
-    .frame(width: 550, height: 470)
-    .preferredColorScheme(appearance.scheme)
   }
 }
 

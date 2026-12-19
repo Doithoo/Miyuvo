@@ -45,7 +45,11 @@ extension CollectionData {
     var ids = Set(target.map(\.id))
     let unique = songs.filter { ids.insert($0.id).inserted }
     if let i = lists.firstIndex(where: { $0.id == id }) {
-      lists[i].songs += unique
+      if UserDefaults.standard.bool(forKey: "addToStart") {
+        lists[i].songs.insert(contentsOf: unique, at: 0)
+      } else {
+        lists[i].songs += unique
+      }
     } else if id == nil {
       likes = unique + likes
     }

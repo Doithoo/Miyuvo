@@ -1,12 +1,12 @@
 # Miyuvo · 觅悠
 
-读作 Mi–yu–vo，当前版本为 1.2.0。
+读作 Mi–yu–vo，当前版本为 1.3.0。
 
 一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。播放器源码和原创插画采用 MIT 许可。
 
 ## 安装
 
-在 [GitHub Releases](https://github.com/Doithoo/Miyuvo/releases/latest) 下载 Apple Silicon 版 `Miyuvo-1.2.0-arm64.dmg`（macOS 14 或更新版本）。打开磁盘映像，将 Miyuvo 拖到 Applications，再推出映像。已有安装请先退出播放器并替换原位置的应用，避免同时保留两份。当前版本使用本机临时签名，未经 Apple 公证，首次打开可能受到系统限制。ZIP 同时供应用内更新使用。
+在 [GitHub Releases](https://github.com/Doithoo/Miyuvo/releases/latest) 下载 Apple Silicon 版 `Miyuvo-1.3.0-arm64.dmg`（macOS 14 或更新版本）。打开磁盘映像，将 Miyuvo 拖到 Applications，再推出映像。已有安装请先退出播放器并替换原位置的应用，避免同时保留两份。当前版本使用本机临时签名，未经 Apple 公证，首次打开可能受到系统限制。ZIP 同时供应用内更新使用。
 
 ## 续听和播放队列
 
@@ -138,7 +138,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 维护者运行 `./scripts/release.sh` 生成 DMG、应用 ZIP、源码 ZIP、校验文件和签名更新清单。打包时自动挂载并核对 DMG 内容和应用签名。发布时同一 Release 应包含全部五个文件，发行说明优先链接到 DMG。签名脚本只读取本机 `~/Library/Application Support/MiyuvoRelease/signing.key`。请单独加密备份私钥，切勿提交或上传。已有更新通道请勿重新生成密钥。独立分支如要创建自己的更新通道，需修改仓库标识，在全新发行环境移除分支中的旧公钥后运行 `swift scripts/sign-release.swift --initialize`，只提交新公钥。
 
-在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/1.2.0" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
+在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/1.3.0" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
 
 ## 1.1 · 下载与离线播放
 
@@ -149,3 +149,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 ## 1.2 · 连续播放
 
 在「设置 → 播放」可关闭自动跳过和输出变化暂停。自动连播遇到错误时最多尝试三首，手动选择仍提示具体错误。歌曲菜单可屏蔽歌曲或艺人，阻止连播自动选择，设置中可解除。系统切换默认音频设备时暂停，降低耳机断开后意外外放的可能。
+
+## 1.3 · 资料库管理
+
+设置窗口支持按关键词查找分区。「资料库」可以导出 JSON、预览合并或替换，恢复前会在资料库的 Snapshots 中创建快照。右键歌单可单独导出。备份包含本地路径和历史，请妥善保管。歌单位置和筛选词在此次运行中保留。搜索历史默认关闭，可在「通用」开启、清空，关闭即清除。
