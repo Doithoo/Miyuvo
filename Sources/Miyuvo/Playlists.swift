@@ -128,6 +128,7 @@ struct BatchBar: View {
       Text("已选 \(selected.count) 首").foregroundStyle(.secondary)
       Spacer()
       Group {
+        Button("下载…") { lib.downloads.ask(selected, group: list.name) }
         Button("加入队尾") {
           player.append(selected)
           ids = []

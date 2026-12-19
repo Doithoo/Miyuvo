@@ -1,0 +1,157 @@
+import SwiftUI
+
+extension Downloads {
+  func openFolder() {
+    do {
+      try FileManager.default.createDirectory(at: options.folder, withIntermediateDirectories: true)
+      NSWorkspace.shared.open(options.folder)
+    } catch { library?.notice = "无法打开下载目录，请在设置中更改。" }
+  }
+}
+struct DownloadSettings: View {
+  @Bindable var store: Downloads
+  var body: some View {
+    Form {
+      Section("保存位置") {
+        HStack {
+          Label(store.options.folder.path(percentEncoded: false), systemImage: "folder").lineLimit(
+            1
+          ).truncationMode(.middle).help(store.options.folder.path)
+          Spacer()
+          Button("更改…") {
+            let panel = NSOpenPanel()
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.canCreateDirectories = true
+            if panel.runModal() == .OK, let folder = panel.url { store.options.folder = folder }
+          }
+        }
+        Toggle("按歌单名称创建子文件夹", isOn: $store.options.grouped)
+        Picker("文件命名", selection: $store.options.naming) {
+          Text("歌曲名 - 艺人").tag(0)
+          Text("艺人 - 歌曲名").tag(1)
+          Text("歌曲名").tag(2)
+        }
+      }
+      Section("下载任务") {
+        Picker("同时下载", selection: $store.options.limit) {
+          ForEach(1...4, id: \.self) { Text("\($0) 首").tag($0) }
+        }
+        Picker("自定义音源音质", selection: $store.options.quality) {
+          Text("跟随播放设置").tag("")
+          ForEach(["128k", "320k", "flac", "flac24bit"], id: \.self) { Text($0) }
+        }
+        Toggle("一并保存同步歌词（LRC）", isOn: $store.options.lyrics)
+        Toggle("一并保存封面（JPG）", isOn: $store.options.artwork)
+      }
+      Section("储存空间") {
+        LabeledContent("已下载 \(store.records.count) 首", value: store.size)
+        Text("仅保存可获取的歌词与封面。同名文件自动编号，更改目录不会移动已有文件。可在「已下载」中管理文件。").font(.callout).foregroundStyle(
+          .secondary)
+      }
+    }
+  }
+}
+
+struct DownloadQueueView: View {
+  let store: Downloads
+  @State private var expanded = false
+  var body: some View {
+    if let issue = store.issue { Text(issue).foregroundStyle(.red) }
+    if !store.jobs.isEmpty {
+      VStack(spacing: 10) {
+        ForEach(Array(store.jobs.prefix(expanded ? store.jobs.count : 3))) { job in
+          HStack(spacing: 12) {
+            Cover(job.song.art, 7).frame(width: 42, height: 42)
+            VStack(alignment: .leading, spacing: 5) {
+              HStack {
+                Text(job.song.name).lineLimit(1).fontWeight(.medium)
+                Spacer()
+                if let value = job.progress, job.error == nil {
+                  Text(value, format: .percent).monospacedDigit()
+                }
+              }
+              if let message = job.error {
+                Text(message).foregroundStyle(.secondary).font(.caption).lineLimit(2).help(message)
+              } else {
+                ProgressView(value: job.progress).progressViewStyle(.linear).controlSize(.small)
+              }
+            }
+            if job.error != nil { Button("重试") { store.retry(job.id) } }
+            Glyph("xmark", job.error == nil ? "取消下载" : "移除任务", 11) { store.cancel(job.id) }
+          }
+        }
+        if store.jobs.count > 3 {
+          Button(expanded ? "收起任务" : "查看全部 \(store.jobs.count) 项任务") { expanded.toggle() }
+            .buttonStyle(.plain)
+        }
+      }.padding(14).background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 13))
+        .padding(.bottom, 18)
+    }
+  }
+}
+
+struct DownloadActions: View {
+  let store: Downloads
+  let song: Song
+  @Environment(Library.self) private var lib
+  var body: some View {
+    if !song.live && !song.local {
+      if store.jobs.contains(where: { $0.id == song.id }) {
+        Button("查看下载任务") { lib.go(.downloads) }
+        Button("取消下载任务") { store.cancel(song.id) }
+      } else if let item = store.record(song.id), item.available {
+        Button("在 Finder 中显示下载") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
+        Button("移除下载…") { store.removing = item }
+      } else {
+        Button(store.record(song.id) == nil ? "下载到本机…" : "重新下载…") {
+          var group: String?
+          if case .list(let id) = lib.page { group = lib.data.lists.first { $0.id == id }?.name }
+          if case .shelf(let item) = lib.page { group = item.title }
+          store.ask([song], group: group)
+        }
+        if let item = store.record(song.id) {
+          Button("移除失效记录") { try? store.remove(item, trash: false) }
+        }
+      }
+    }
+  }
+}
+
+struct DownloadConfirmation: ViewModifier {
+  @Bindable var downloads: Downloads
+  @Environment(Library.self) private var lib
+  func body(content: Self.Content) -> some View {
+    content.alert(
+      "下载 \(downloads.pending.count) 首歌曲？",
+      isPresented: Binding(
+        get: { !downloads.pending.isEmpty }, set: { if !$0 { downloads.pending = [] } })
+    ) {
+      Button("取消", role: .cancel) {}
+      if downloads.pending.contains(where: \.needsSource) && lib.active == nil {
+        Button("选择音源…") { lib.showSources = true }
+      } else {
+        Button("开始下载") { downloads.enqueue() }
+      }
+    } message: {
+      Text(
+        "仅下载有权保存的音乐。已跳过重复项、本地文件和直播。自定义音源会收到曲目信息。\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
+      )
+    }
+    .alert(
+      "移除这首下载？",
+      isPresented: Binding(
+        get: { downloads.removing != nil }, set: { if !$0 { downloads.removing = nil } }),
+      presenting: downloads.removing
+    ) { item in
+      Button("取消", role: .cancel) {}
+      Button("只移除记录") { remove(item, false) }
+      Button("移到废纸篓", role: .destructive) { remove(item, true) }
+    } message: { item in
+      Text(([item.file] + item.extra).map(\.path).joined(separator: "\n") + "\n保留歌单和喜欢记录。")
+    }
+  }
+  private func remove(_ item: OfflineTrack, _ trash: Bool) {
+    do { try downloads.remove(item, trash: trash) } catch { lib.notice = "未能移除下载，请检查文件权限。" }
+  }
+}

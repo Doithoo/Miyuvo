@@ -72,6 +72,7 @@ import SwiftUI
             lib.go(.list(list.id))
           }
         case "likes": lib.go(.likes)
+        case "downloads": lib.go(.downloads)
         case "local": lib.go(.local)
         case "browse": lib.go(.browse)
         case "charts": lib.go(.charts)
@@ -139,6 +140,7 @@ import SwiftUI
         Button("主页") { library.go(.discover) }.keyboardShortcut("1")
         Button("歌单广场") { library.go(.browse) }.keyboardShortcut("2")
         Button("排行榜") { library.go(.charts) }.keyboardShortcut("3")
+        Button("已下载") { library.go(.downloads) }.keyboardShortcut("5")
         Button("播放队列") { library.go(.queue) }.keyboardShortcut("4")
       }
       CommandMenu("播放") {
@@ -388,6 +390,7 @@ struct Sidebar: View {
           section("资料库").padding(.top, 16).padding(.bottom, 4)
           row(.recent, "clock")
           row(.likes, "heart")
+          row(.downloads, "arrow.down.circle")
           row(.local, "music.note").contextMenu { Button("导入音乐…") { lib.chooseFiles() } }
           HStack {
             section("我的歌单")
@@ -564,6 +567,7 @@ struct Shell: View {
         ).opacity(0)
       }
     }
+    .modifier(DownloadConfirmation(downloads: lib.downloads))
     .sheet(isPresented: $lib.showSources) { SourcePanel() }
     .sheet(item: $lib.ruleDraft) { RuleEditor(list: $0) }
     .onChange(of: player.current?.id) { _, id in if id == nil { lib.listening = false } }

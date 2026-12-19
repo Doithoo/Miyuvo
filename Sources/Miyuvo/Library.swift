@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum Page: Hashable {
-  case discover, browse, charts, radio, local, likes, recent
+  case discover, browse, charts, radio, local, likes, recent, downloads
   case shelf(Shelf)
   case list(String)
   case mix(Mix)
@@ -14,6 +14,7 @@ enum Page: Hashable {
     case .charts: return "排行榜"
     case .shelf(let shelf): return shelf.chart ? "榜单详情" : "歌单详情"
     case .radio: return "网络电台"
+    case .downloads: return "已下载"
     case .local: return "本地音乐"
     case .likes: return "我喜欢"
     case .recent: return "最近播放"
@@ -74,6 +75,7 @@ struct CollectionData: Codable {
   // Listening leaves the browsed page and its navigation stacks intact.
   var listening = false
   var canGoBack: Bool { listening || !past.isEmpty }
+  let downloads: Downloads
   let discovery = Discovery()
   private(set) var past = [Page]()
   private(set) var future = [Page]()
@@ -197,6 +199,7 @@ struct CollectionData: Codable {
     }
   }
   init(root: URL = LocalFiles.root) {
+    downloads = Downloads(root: root)
     file = root.appending(path: "Library.json")
     scriptsFile = root.appending(path: "Sources.json")
     data = CollectionData()
@@ -219,6 +222,7 @@ struct CollectionData: Codable {
     if let bytes = try? Data(contentsOf: scriptsFile) {
       scripts = (try? JSONDecoder().decode([Script].self, from: bytes)) ?? []
     }
+    downloads.library = self
     let saved = UserDefaults.standard.string(forKey: "shelfSource").flatMap(
       ShelfSource.init(rawValue:))
     discovery.select(saved ?? (active == nil ? .audius : .wy))

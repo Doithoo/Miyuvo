@@ -1,0 +1,90 @@
+import AVFoundation
+import XCTest
+
+@testable import Miyuvo
+
+final class OfflineTests: XCTestCase {
+  func testValidationAndNames() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    var options = DownloadOptions()
+    options.folder = root
+    options.grouped = true
+    var song = Catalog.stations[0]
+    song.name = "../../a:b"
+    song.duration = 220
+    let base = options.base(song, group: "../..")
+    XCTAssertEqual(base.deletingLastPathComponent().deletingLastPathComponent().path, root.path)
+    let file = root.appending(path: "test.wav")
+    let reply = HTTPURLResponse(
+      url: song.url!, statusCode: 200, httpVersion: nil, headerFields: [:])!
+    try Data("html".utf8).write(to: file)
+    XCTAssertThrowsError(try DownloadFile.validate(file, response: reply, song: song))
+    try writeAudio(file)
+    XCTAssertThrowsError(try DownloadFile.validate(file, response: reply, song: song))
+    song.duration = 2
+    XCTAssertEqual(try DownloadFile.validate(file, response: reply, song: song).0, "wav")
+    let first = try DownloadFile.save(file, base: base, ext: "wav")
+    try writeAudio(file)
+    let second = try DownloadFile.save(file, base: base, ext: "wav")
+    XCTAssertNotEqual(first, second)
+    XCTAssertFalse(DownloadFile.audius(["is_downloadable": true, "is_download_gated": true]))
+  }
+  private func writeAudio(_ url: URL) throws {
+    let format = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
+    let file = try AVAudioFile(forWriting: url, settings: format.settings)
+    let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 88200)!
+    buffer.frameLength = buffer.frameCapacity
+    for i in 0..<2 { buffer.floatChannelData![i].initialize(repeating: 0, count: 88200) }
+    try file.write(from: buffer)
+  }
+  @MainActor func testOfflineIdentity() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = Library(root: root)
+    let file = root.appending(path: "audio.wav")
+    try writeAudio(file)
+    let song = LX.song(source: "wy", name: "Test", artist: "A", duration: 2, meta: ["songId": 123])
+    library.downloads.ask([song, song, Catalog.stations[0]])
+    XCTAssertEqual(library.downloads.pending.count, 1)
+    try library.downloads.persist([OfflineTrack(song: song, file: file, bytes: 200)])
+    let restored = Library(root: root)
+    let player = Player(restored, system: false)
+    defer { player.shutdown() }
+    player.play([song])
+    try await Task.sleep(for: .milliseconds(520))
+    XCTAssertEqual(player.route, "已下载")
+    XCTAssertGreaterThan(player.progress.elapsed, 0)
+    XCTAssertEqual(player.current?.id, song.id)
+    try restored.downloads.remove(restored.downloads.records[0], trash: false)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    XCTAssertNil(restored.downloads.file(song))
+  }
+  @MainActor func testDownloadNetwork() async throws {
+    guard ProcessInfo.processInfo.environment["MIYUVO_DOWNLOAD_TEST"] != nil else {
+      throw XCTSkip("Optional public download")
+    }
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = Library(root: root)
+    library.downloads.options.artwork = false
+    let data = try await Catalog.request(
+      "https://api.audius.co/v1/tracks/trending", ["limit": "30", "app_name": "Miyuvo"])
+    let rows = (try JSONSerialization.jsonObject(with: data) as! Fields)["data"] as! [Fields]
+    let ids = Set(rows.filter(DownloadFile.audius).map { $0.str("id") })
+    let song = try XCTUnwrap(
+      try Catalog.audiusSongs(data).filter { ids.contains(String($0.id.dropFirst(3))) }.min {
+        $0.duration < $1.duration
+      })
+    library.downloads.ask([song])
+    library.downloads.enqueue()
+    for _ in 0..<180
+    where library.downloads.jobs.first != nil && library.downloads.jobs.first?.error == nil {
+      try await Task.sleep(for: .milliseconds(400))
+    }
+    let file = try XCTUnwrap(
+      library.downloads.file(song), library.downloads.jobs.first?.error ?? "Timeout")
+    XCTAssertNotNil(LocalAudio.read(file))
+  }
+}

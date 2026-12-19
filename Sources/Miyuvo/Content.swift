@@ -44,6 +44,7 @@ struct Content: View {
   }
   var songs: [Song] {
     switch page {
+    case .downloads: return lib.downloads.saved
     case .likes: return lib.data.likes
     case .recent: return lib.data.recent
     case .local:
@@ -52,7 +53,10 @@ struct Content: View {
     case .list: return playlist.map { lib.data.tracks(in: $0) } ?? []
     case .radio: return Catalog.stations
     case .queue: return player.queue
-    case .search(let term, .library): return lib.data.search(term)
+    case .search(let term, .library):
+      var data = lib.data
+      data.local += lib.downloads.saved
+      return data.search(term)
     default: return fetched
     }
   }
@@ -105,7 +109,13 @@ struct Content: View {
           HStack {
             Text(pageTitle).font(.system(size: 23, weight: .bold)).lineLimit(1).help(pageTitle)
             Spacer()
+            if page == .downloads { Button("打开文件夹") { lib.downloads.openFolder() } }
             if let list = playlist {
+              if !editing {
+                Button("下载…") { lib.downloads.ask(tracks, group: list.name) }.disabled(
+                  tracks.isEmpty
+                ).help("下载当前列表或筛选结果")
+              }
               if list.rule != nil { Button("编辑规则…") { lib.ruleDraft = list } }
               Button(editing ? "完成" : "选择") {
                 editing.toggle()
@@ -117,6 +127,7 @@ struct Content: View {
             BatchBar(list: list, tracks: tracks, ids: $selected)
           }
         }
+        if page == .downloads { DownloadQueueView(store: lib.downloads) }
         if emptyLibrary == nil && !editing { listHeader(tracks) }
         if page == .local && showAlbums && selectedAlbum == nil && !tracks.isEmpty {
           Albums(songs: tracks, selection: $selectedAlbum)
@@ -127,7 +138,18 @@ struct Content: View {
                 editable(tracks[i], i, list)
               } else {
                 SongRow(song: tracks[i], position: i, cached: cached.contains(tracks[i].id)) {
-                  if page == .queue { player.select(i) } else { player.play(tracks, at: i) }
+                  if page == .queue {
+                    player.select(i)
+                  } else if page == .downloads {
+                    let playable = tracks.filter { lib.downloads.file($0) != nil }
+                    if let index = playable.firstIndex(where: { $0.id == tracks[i].id }) {
+                      player.play(playable, at: index)
+                    } else {
+                      lib.notice = "下载文件已移动或删除。请从歌曲菜单重新下载。"
+                    }
+                  } else {
+                    player.play(tracks, at: i)
+                  }
                 }
               }
             }
@@ -269,6 +291,7 @@ struct Content: View {
                 }.controlSize(.large).help(saved ? "查看已收藏的歌单" : "将当前歌单保存到我的歌单")
                 Menu {
                   Button("加入队尾") { player.append(tracks) }
+                  Button("下载…") { lib.downloads.ask(tracks, group: item.title) }
                   Button("刷新曲目") {
                     fetched = []
                     retry += 1
@@ -315,6 +338,11 @@ struct Content: View {
         } else if !tracks.isEmpty {
           playAll(tracks)
         }
+        if page == .downloads {
+          Text(lib.downloads.size).foregroundStyle(.secondary)
+          Spacer()
+          filterField
+        }
         if page == .radio {
           Text("SomaFM   ·   直播").foregroundStyle(.secondary)
         } else if page != .queue && !tracks.isEmpty {
@@ -352,7 +380,7 @@ struct Content: View {
             }.labelsHidden().pickerStyle(.segmented).frame(width: 120)
           }
         }
-        if tracks.contains(where: \.needsSource) || isMetadataSearch {
+        if page != .downloads && (tracks.contains(where: \.needsSource) || isMetadataSearch) {
           Button(lib.active?.name ?? "选择音源") { lib.showSources = true }
         }
       }.padding(.bottom, 16)
@@ -378,7 +406,8 @@ struct Content: View {
   }
   func playAll(_ tracks: [Song]) -> some View {
     Button {
-      player.play(tracks)
+      let playable = page == .downloads ? tracks.filter { lib.downloads.file($0) != nil } : tracks
+      if playable.isEmpty { lib.notice = "没有找到下载文件，请重新下载。" } else { player.play(playable) }
     } label: {
       Label(page == .radio ? "收听" : "播放全部", systemImage: "play.fill").padding(.horizontal, 8)
     }.buttonStyle(.borderedProminent).controlSize(.large).disabled(tracks.isEmpty)
@@ -386,6 +415,7 @@ struct Content: View {
   var empty: some View {
     let hint: String
     switch page {
+    case .downloads: hint = lib.downloads.jobs.isEmpty ? "从歌曲菜单选择「下载到本机」，离线也能收听。" : ""
     case .local: hint = "这张专辑中没有歌曲。"
     case .list where playlist?.rule != nil: hint = "没有符合条件的歌曲，可编辑规则。"
     case .list: hint = "在歌曲的更多菜单中选「添加到歌单」。"
@@ -484,7 +514,15 @@ struct SongRow: View {
               .foregroundStyle(.secondary).padding(.horizontal, 7).padding(.vertical, 3)
               .background(.primary.opacity(0.05), in: Capsule())
           }
-          if cached {
+          if let item = lib.downloads.record(song.id) {
+            Image(
+              systemName: item.available ? "arrow.down.circle.fill" : "exclamationmark.triangle"
+            ).font(.caption).foregroundStyle(.secondary).help(
+              item.available ? "已下载，可离线播放" : "文件已移动，请重新下载")
+          } else if lib.downloads.jobs.contains(where: { $0.id == song.id }) {
+            Image(systemName: "arrow.down.circle.dotted").foregroundStyle(.secondary).help(
+              "查看已下载中的任务")
+          } else if cached {
             Image(systemName: "checkmark.circle").font(.system(size: 12)).foregroundStyle(
               .secondary
             ).help("LX 本机缓存")
@@ -535,6 +573,7 @@ struct SongRow: View {
           list.songs.contains { $0.id == song.id })
       }
     }
+    DownloadActions(store: lib.downloads, song: song)
     if song.local, let url = song.url {
       Button("在 Finder 中显示") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
     }

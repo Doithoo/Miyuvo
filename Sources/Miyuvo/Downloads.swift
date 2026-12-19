@@ -1,0 +1,342 @@
+import AVFoundation
+import MiyuvoNetwork
+import SwiftUI
+
+struct DownloadOptions: Codable {
+  var folder = URL.musicDirectory.appending(path: "Miyuvo", directoryHint: .isDirectory)
+  var grouped = false
+  var naming = 0
+  var quality = ""
+  var limit = 2
+  var lyrics = true
+  var artwork = true
+  static func safe(_ s: String) -> String {
+    let clean = s.components(
+      separatedBy: CharacterSet(charactersIn: "/:\\").union(.controlCharacters)
+    )
+    .joined(separator: " ").trimmingCharacters(
+      in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".")))
+    var result = ""
+    for char in clean {
+      if result.utf8.count + char.utf8.count > 195 { break }
+      result.append(char)
+    }
+    return result.isEmpty ? "未命名" : result
+  }
+  func base(_ song: Song, group: String?) -> URL {
+    let parts =
+      naming == 2
+      ? [song.name] : naming == 1 ? [song.artist, song.name] : [song.name, song.artist]
+    let dir =
+      grouped
+      ? group.map { folder.appending(component: Self.safe($0), directoryHint: .isDirectory) }
+        ?? folder : folder
+    return dir.appending(
+      component: Self.safe(parts.filter { !$0.isEmpty }.joined(separator: " - ")))
+  }
+}
+
+struct OfflineTrack: Codable, Identifiable {
+  var song: Song
+  let file: URL
+  var extra: [URL] = []
+  var bytes: Int64
+  var id: String { song.id }
+  var available: Bool { file.isFileURL && FileManager.default.isReadableFile(atPath: file.path) }
+}
+
+private final class Transfer: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
+  let report: @Sendable (Double) -> Void
+  init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
+  func urlSession(
+    _ session: URLSession, downloadTask: URLSessionDownloadTask,
+    didFinishDownloadingTo location: URL
+  ) {}
+  func urlSession(
+    _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
+    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
+  ) {
+    if totalBytesWritten > 512 * 1024 * 1024 || totalBytesExpectedToWrite > 512 * 1024 * 1024 {
+      downloadTask.cancel()
+      return
+    }
+    if totalBytesExpectedToWrite > 0 {
+      report(min(0.99, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
+    }
+  }
+}
+
+enum DownloadFile {
+  static func audius(_ row: Fields) -> Bool {
+    row["is_downloadable"] as? Bool == true && row["is_download_gated"] as? Bool == false
+      && (row["access"] as? Fields)?["download"] as? Bool != false
+  }
+  static func address(
+    _ song: Song, source: Script?, quality: String, route: NetworkRoute, session: URLSession
+  ) async throws -> URL {
+    if song.source == "audius", song.id.hasPrefix("au:") {
+      let key = String(song.id.dropFirst(3))
+      guard !key.isEmpty, key.allSatisfy({ $0.isLetter || $0.isNumber }) else {
+        throw Problem("曲目标识无效。")
+      }
+      let base = "https://api.audius.co/v1/tracks/" + key
+      let data = try await Catalog.request(base, ["app_name": "Miyuvo"], session: session)
+      guard let row = (try JSONSerialization.jsonObject(with: data) as? Fields)?["data"] as? Fields,
+        row.str("id") == key, audius(row), let url = URL(string: base + "/download?app_name=Miyuvo")
+      else { throw Problem("创作者未开放免费下载。") }
+      return url
+    }
+    guard song.needsSource, let source else { throw Problem("请先选择有权下载的自定义音源。") }
+    return try await Resolution(
+      source: source, song: song, quality: quality, network: route, matchCatalogs: false
+    ).resolve()
+  }
+
+  static func validate(_ temp: URL, response: URLResponse, song: Song) throws -> (String, Int64) {
+    guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
+      throw Problem("下载失败（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)）。")
+    }
+    let size = Int64(try temp.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+    guard size > 0, size <= 512 * 1024 * 1024,
+      response.expectedContentLength < 0 || response.expectedContentLength == size,
+      let audio = try? AVAudioFile(forReading: temp), audio.length > 0
+    else { throw Problem("文件不完整或无法解码。") }
+    let seconds = Double(audio.length) / audio.processingFormat.sampleRate
+    guard seconds.isFinite, seconds > 0, Player.matchesDuration(seconds, expected: song.duration)
+    else { throw Problem("音频长度与歌曲不符，可能是试听片段。") }
+    let formats: [AudioFormatID: String] = [
+      kAudioFormatMPEGLayer3: "mp3", kAudioFormatFLAC: "flac", kAudioFormatAppleLossless: "m4a",
+      kAudioFormatMPEG4AAC: "m4a", kAudioFormatLinearPCM: "wav",
+    ]
+    let ext = ((response.suggestedFilename ?? "") as NSString).pathExtension.lowercased()
+    guard var type = formats[audio.fileFormat.streamDescription.pointee.mFormatID] else {
+      throw Problem("暂不支持这种音频格式。")
+    }
+    if ["aac", "aiff", "aif", "caf"].contains(ext) { type = ext }
+    return (type, size)
+  }
+
+  static func receive(
+    _ song: Song, source: Script?, quality: String, route: NetworkRoute, session: URLSession,
+    progress: @escaping @Sendable (Double) -> Void
+  ) async throws -> (URL, String, Int64) {
+    let url = try await address(
+      song, source: source, quality: quality, route: route, session: session)
+    try Task.checkCancellation()
+    let (temp, response) = try await session.download(
+      for: URLRequest(url: url, timeoutInterval: 65), delegate: Transfer(progress))
+    do {
+      try Task.checkCancellation()
+      let (ext, size) = try validate(temp, response: response, song: song)
+      return (temp, ext, size)
+    } catch {
+      try? FileManager.default.removeItem(at: temp)
+      throw error
+    }
+  }
+
+  static func save(_ temp: URL, base: URL, ext: String) throws -> URL {
+    let fm = FileManager.default
+    try fm.createDirectory(at: base.deletingLastPathComponent(), withIntermediateDirectories: true)
+    for i in 1...999 {
+      let name = base.lastPathComponent + (i == 1 ? "" : " (\(i))")
+      let destination = base.deletingLastPathComponent().appending(component: name + "." + ext)
+      if fm.fileExists(atPath: destination.path) { continue }
+      try fm.moveItem(at: temp, to: destination)
+      return destination
+    }
+    throw Problem("同名文件过多，请更换保存目录。")
+  }
+}
+
+@MainActor @Observable final class Downloads {
+  struct Job: Identifiable {
+    let song: Song
+    let group: String?
+    var id: String { song.id }
+    var progress: Double?
+    var error: String?
+  }
+  private let index: URL
+  private let settings: URL
+  private(set) var records = [OfflineTrack]()
+  private(set) var jobs = [Job]()
+  @ObservationIgnored private var running = [String: Task<Void, Never>]()
+  @ObservationIgnored weak var library: Library?
+  var options = DownloadOptions() {
+    didSet {
+      try? JSONEncoder().encode(options).write(to: settings, options: .atomic)
+      pump()
+    }
+  }
+  var issue: String?
+  var removing: OfflineTrack?
+  var pending = [Song]()
+  var group: String?
+  var saved: [Song] { records.map(\.song) }
+  var size: String {
+    ByteCountFormatter.string(fromByteCount: records.reduce(0) { $0 + $1.bytes }, countStyle: .file)
+  }
+  init(root: URL) {
+    index = root.appending(path: "Downloads.json")
+    settings = root.appending(path: "DownloadOptions.json")
+    if let data = try? Data(contentsOf: settings),
+      let saved = try? JSONDecoder().decode(DownloadOptions.self, from: data)
+    {
+      options = saved
+    }
+    if root != LocalFiles.root { options.folder = root.appending(path: "Music") }
+    if let data = try? Data(contentsOf: index) {
+      do { records = try JSONDecoder().decode([OfflineTrack].self, from: data) } catch {
+        issue = "下载索引无法读取。请备份 Downloads.json 后检查文件。"
+      }
+    }
+  }
+  func record(_ id: String) -> OfflineTrack? { records.first { $0.id == id } }
+  func file(_ song: Song) -> URL? {
+    if song.local { return song.url }
+    guard let item = record(song.id), item.available else { return nil }
+    return item.file
+  }
+  func ask(_ songs: [Song], group: String? = nil) {
+    self.group = group
+    var seen = Set(records.filter(\.available).map(\.id) + jobs.map(\.id))
+    pending = songs.filter {
+      !$0.local && !$0.live && ($0.needsSource || $0.source == "audius")
+        && seen.insert($0.id).inserted
+    }
+    if pending.isEmpty { library?.notice = "所选歌曲已在本机或下载列表中，或不支持下载。" }
+  }
+  func enqueue() {
+    let songs = pending
+    pending = []
+    for song in songs where !jobs.contains(where: { $0.id == song.id }) {
+      jobs.append(Job(song: song, group: group))
+    }
+    pump()
+  }
+  func cancel(_ id: String) {
+    running.removeValue(forKey: id)?.cancel()
+    jobs.removeAll { $0.id == id }
+    pump()
+  }
+  func retry(_ id: String) {
+    if let i = jobs.firstIndex(where: { $0.id == id }) {
+      jobs[i].error = nil
+      jobs[i].progress = nil
+    }
+    pump()
+  }
+  func persist(_ new: [OfflineTrack]) throws {
+    guard issue == nil else { throw Problem("下载索引不可用。") }
+    try JSONEncoder().encode(new).write(to: index, options: .atomic)
+    records = new
+  }
+  func remove(_ item: OfflineTrack, trash: Bool) throws {
+    if trash {
+      for url in [item.file] + item.extra where FileManager.default.fileExists(atPath: url.path) {
+        try FileManager.default.trashItem(at: url, resultingItemURL: nil)
+      }
+    }
+    try persist(records.filter { $0.id != item.id })
+  }
+  private func pump() {
+    guard let library else { return }
+    while running.count < min(4, max(1, options.limit)),
+      let job = jobs.first(where: { $0.error == nil && running[$0.id] == nil })
+    {
+      let source = library.active
+      let quality = options.quality.isEmpty ? library.quality : options.quality
+      let options = self.options
+      let route = AppNetwork.shared.route
+      let session = AppNetwork.shared.session
+      let id = job.id
+      running[id] = Task { [weak self] in
+        guard let self else { return }
+        do {
+          guard issue == nil else { throw Problem("下载索引不可用。") }
+          let (temp, ext, bytes) = try await DownloadFile.receive(
+            job.song, source: source, quality: quality, route: route, session: session
+          ) { [weak self] value in
+            Task { @MainActor in
+              guard let self, let i = self.jobs.firstIndex(where: { $0.id == id }),
+                self.jobs[i].error == nil
+              else { return }
+              if value - (self.jobs[i].progress ?? -1) >= 0.01 { self.jobs[i].progress = value }
+            }
+          }
+          defer { try? FileManager.default.removeItem(at: temp) }
+          try Task.checkCancellation()
+          let base = options.base(job.song, group: job.group)
+          let url = try DownloadFile.save(temp, base: base, ext: ext)
+          var item = OfflineTrack(song: job.song, file: url, bytes: bytes)
+          do { try persist([item] + records.filter { $0.id != id }) } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+          }
+          jobs.removeAll { $0.id == id }
+          running[id] = nil
+          pump()
+          let extra = await Self.sidecars(
+            job.song, options: options, session: session, useLX: library.useLXCache)
+          guard record(id)?.file == url, item.available else { return }
+          for (suffix, data) in extra {
+            let file = url.deletingPathExtension().appendingPathExtension(suffix)
+            if (try? data.write(to: file, options: .withoutOverwriting)) != nil {
+              item.extra.append(file)
+              item.bytes += Int64(data.count)
+              if suffix == "jpg" { item.song.art = file.path }
+            }
+          }
+          try? persist(records.map { $0.id == id ? item : $0 })
+        } catch {
+          guard !Task.isCancelled else { return }
+          if let i = jobs.firstIndex(where: { $0.id == id }) {
+            jobs[i].error = (error as? Problem)?.localizedDescription ?? "无法完成下载，请检查网络、保存目录和可用空间。"
+          }
+          running[id] = nil
+          pump()
+        }
+      }
+    }
+  }
+  nonisolated static func sidecars(
+    _ song: Song, options: DownloadOptions, session: URLSession, useLX: Bool
+  ) async -> [(String, Data)] {
+    var files = [(String, Data)]()
+    if options.lyrics {
+      var text = useLX && song.needsSource ? LXMedia.lookup(song).lyrics : nil
+      if song.source == "wy", let online = try? await Catalog.lyric(song, session: session) {
+        text = online
+      }
+      if let text, !Line.parse(text).isEmpty { files.append(("lrc", Data(text.utf8))) }
+    }
+    if options.artwork, song.art.hasPrefix("https://"), let url = URL(string: song.art),
+      let (tmp, response) = try? await session.download(from: url)
+    {
+      defer { try? FileManager.default.removeItem(at: tmp) }
+      if (response as? HTTPURLResponse)?.statusCode == 200,
+        let size = try? tmp.resourceValues(forKeys: [.fileSizeKey]).fileSize, size <= 10_000_000,
+        let source = CGImageSourceCreateWithURL(tmp as CFURL, nil),
+        let image = Cover.thumbnail(source),
+        let data = NSBitmapImageRep(cgImage: image).representation(
+          using: .jpeg, properties: [.compressionFactor: 0.88])
+      {
+        files.append(("jpg", data))
+      }
+    }
+    return files
+  }
+}
+
+extension Catalog {
+  static func lyric(_ song: Song, session: URLSession) async throws -> String? {
+    let data = try await request(
+      "https://music.163.com/api/song/lyric",
+      ["id": String(song.id.dropFirst(3)), "lv": "-1", "tv": "-1"], session: session)
+    guard let obj = try JSONSerialization.jsonObject(with: data) as? Fields,
+      let main = (obj["lrc"] as? Fields)?.str("lyric"), !main.isEmpty
+    else { return nil }
+    return main + "\n" + ((obj["tlyric"] as? Fields)?.str("lyric") ?? "")
+  }
+}

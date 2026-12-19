@@ -386,6 +386,12 @@ struct Line: Identifiable, Equatable {
     if !resuming { stopAfterTrack = false }
     reset()
     index = position
+    if let downloaded = library.downloads.record(queue[position].id), downloaded.available,
+      downloaded.song.art.hasPrefix("/"),
+      FileManager.default.fileExists(atPath: downloaded.song.art)
+    {
+      queue[position].art = downloaded.song.art
+    }
     let song = queue[position]
     progress.elapsed = PlaybackSession.position(elapsed, for: song)
     progress.duration = song.duration
@@ -396,7 +402,11 @@ struct Line: Identifiable, Equatable {
     work = Task {
       do {
         let urls: [URL]
-        if song.needsSource {
+        let offline = library.downloads.file(song)
+        if !song.local, let offline {
+          route = "已下载"
+          urls = [offline]
+        } else if song.needsSource {
           let media =
             library.useLXCache
             ? await Task.detached(priority: .userInitiated) { LXMedia.lookup(song) }.value
@@ -436,17 +446,14 @@ struct Line: Identifiable, Equatable {
         try Task.checkCancellation()
         alternatives = urls
         loadNext()
-        if song.local, let file = song.url?.deletingPathExtension().appendingPathExtension("lrc") {
+        if let file = offline?.deletingPathExtension().appendingPathExtension("lrc") {
           let text = await Task.detached { try? String(contentsOf: file, encoding: .utf8) }.value
           if !Task.isCancelled { lyrics = Line.parse(text ?? "") }
         } else if lyrics.isEmpty, song.source == "wy",
-          let data = try? await Catalog.request(
-            "https://music.163.com/api/song/lyric",
-            ["id": String(song.id.dropFirst(3)), "lv": "-1"]),
-          !Task.isCancelled, let fields = try? JSONSerialization.jsonObject(with: data) as? Fields,
-          let lrc = fields["lrc"] as? Fields
+          let text = try? await Catalog.lyric(song, session: AppNetwork.shared.session),
+          !Task.isCancelled
         {
-          lyrics = Line.parse(lrc.str("lyric"))
+          lyrics = Line.parse(text)
         }
       } catch {
         if !Task.isCancelled { fail(error.localizedDescription) }
@@ -573,7 +580,7 @@ struct Line: Identifiable, Equatable {
     let target =
       loop == .one && priority.isEmpty
       ? index : plan.next(from: index, count: queue.count, shuffle: shuffle, wrap: loop != .off)
-    guard let i = target, queue.indices.contains(i), queue[i].local, let url = queue[i].url,
+    guard let i = target, queue.indices.contains(i), let url = library.downloads.file(queue[i]),
       let file = LocalAudio.read(url), audio.append(file)
     else { return }
     upcoming = (i, plan)
@@ -595,14 +602,16 @@ struct Line: Identifiable, Equatable {
     progress.elapsed = audio.elapsed
     let song = queue[position]
     record(song)
-    if let lrc = song.url?.deletingPathExtension().appendingPathExtension("lrc") {
+    if !song.local { route = "已下载" }
+    if let lrc = library.downloads.file(song)?.deletingPathExtension().appendingPathExtension("lrc")
+    {
       work = Task {
         let text = await Task.detached { try? String(contentsOf: lrc, encoding: .utf8) }.value
         if !Task.isCancelled { lyrics = Line.parse(text ?? "") }
       }
     }
   }
-  static func matchesDuration(_ seconds: Double, expected: Double) -> Bool {
+  nonisolated static func matchesDuration(_ seconds: Double, expected: Double) -> Bool {
     guard seconds.isFinite, seconds > 0, expected > 0 else { return true }
     return abs(seconds - expected) <= max(5, expected * 0.02)
   }
