@@ -662,8 +662,7 @@ struct Shell: View {
   @State private var editingSearch = false
   @FocusState private var filtering: Bool
   @State private var over = false
-  var body: some View {
-    @Bindable var lib = lib
+  private var layout: some View {
     HStack(spacing: 0) {
       Sidebar(sidebarWidth: sidebarWidth).overlay(alignment: .trailing) {
         Color.clear.frame(width: 5).contentShape(Rectangle())
@@ -733,155 +732,163 @@ struct Shell: View {
         QueuePanel()
       }
     }
-    .background(WindowInput(library: lib).frame(width: 0, height: 0))
-    .background(VisibilityReader(player: player, reduce: reduceMotion))
-    .onChange(of: AppNetwork.shared.offline, initial: true) { _, offline in
-      if offline {
-        if !lib.downloads.jobs.isEmpty { lib.downloads.pauseAll() }
-        player.enterOffline()
+  }
+  var body: some View {
+    @Bindable var lib = lib
+    layout
+      .background(WindowInput(library: lib).frame(width: 0, height: 0))
+      .background(VisibilityReader(player: player, reduce: reduceMotion))
+      .onChange(of: AppNetwork.shared.offline, initial: true) { _, offline in
+        if offline {
+          if !lib.downloads.jobs.isEmpty { lib.downloads.pauseAll() }
+          player.enterOffline()
+        }
       }
-    }
-    .onChange(of: width >= 1160, initial: true) { _, wide in
-      lib.wide = wide
-      if !wide && lib.queuePanel {
-        lib.queuePanel = false
-        lib.toggleQueue()
+      .onChange(of: width >= 1160, initial: true) { _, wide in
+        lib.wide = wide
+        if !wide && lib.queuePanel {
+          lib.queuePanel = false
+          lib.toggleQueue()
+        }
       }
-    }
-    .overlay(alignment: .bottom) { playbackFailure }
-    .toolbarBackground(.hidden, for: .windowToolbar)
-    .toolbar {
-      if #available(macOS 26.0, *) {
-        ToolbarItem(placement: .navigation) { navigation }
-          .sharedBackgroundVisibility(.hidden)
-        ToolbarSpacer(.flexible, placement: .primaryAction)
-        // Separate items let AppKit recompute the toolbar width when crossing this breakpoint.
-        if width < Layout.compactThreshold {
-          ToolbarItem(placement: .primaryAction) { searchBar(Layout.compactSearch) }
+      .overlay(alignment: .bottom) { playbackFailure }
+      .toolbarBackground(.hidden, for: .windowToolbar)
+      .toolbar {
+        if #available(macOS 26.0, *) {
+          ToolbarItem(placement: .navigation) { navigation }
             .sharedBackgroundVisibility(.hidden)
-        } else {
-          ToolbarItem(placement: .primaryAction) { searchBar(Layout.regularSearch) }
-            .sharedBackgroundVisibility(.hidden)
-        }
-        ToolbarSpacer(.flexible, placement: .primaryAction)
-        ToolbarItem(placement: .primaryAction) { toolbarTools }.sharedBackgroundVisibility(.hidden)
-      } else {
-        ToolbarItem(placement: .navigation) { navigation }
-        ToolbarItem(placement: .principal) {
-          searchBar(width < Layout.compactThreshold ? Layout.compactSearch : Layout.regularSearch)
-        }
-        ToolbarItem(placement: .primaryAction) { toolbarTools }
-      }
-    }
-    .onChange(of: AppNetwork.shared.route) { _, _ in lib.discovery.clear() }
-    .dropDestination(for: URL.self) { urls, _ in
-      let files = urls.filter(\.isFileURL)
-      guard !files.isEmpty else { return false }
-      lib.load(files)
-      return true
-    } isTargeted: {
-      over = $0
-    }
-    .overlay {
-      if over {
-        RoundedRectangle(cornerRadius: 15).stroke(Color.accentColor, lineWidth: 3).allowsHitTesting(
-          false)
-      }
-    }
-    .background {
-      if !editingSearch && !filtering && !lib.showCreate && !lib.showSources && !lib.listening {
-        Button("") { player.toggle() }.keyboardShortcut(.space, modifiers: []).frame(
-          width: 0, height: 0
-        ).opacity(0)
-      }
-    }
-    .modifier(DownloadConfirmation(downloads: lib.downloads))
-    .sheet(isPresented: $lib.showSources) { SourcePanel() }
-    .sheet(item: $lib.ruleDraft) { RuleEditor(list: $0) }
-    .onChange(of: player.current?.id) { _, id in if id == nil { lib.listening = false } }
-    .onChange(of: lib.listening) { _, shown in
-      if shown {
-        filtering = false
-        editingSearch = false
-      }
-    }
-    .alert(
-      "搜索别名",
-      isPresented: Binding(get: { lib.aliasSong != nil }, set: { if !$0 { lib.aliasSong = nil } }),
-      presenting: lib.aliasSong
-    ) { song in
-      TextField("在我的音乐中使用，留空清除", text: $lib.aliasName)
-      Button("取消", role: .cancel) {}
-      Button("保存") {
-        let value = lib.aliasName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if lib.data.aliases == nil { lib.data.aliases = [:] }
-        lib.data.aliases?[song.id] = value.isEmpty ? nil : value
-      }
-    }
-    .alert("新建歌单", isPresented: $lib.showCreate) {
-      TextField("歌单名称", text: $name)
-      Button("取消", role: .cancel) {
-        name = ""
-        lib.creatingWith = []
-      }
-      Button("创建") {
-        lib.create(name.trimmingCharacters(in: .whitespacesAndNewlines))
-        name = ""
-      }
-      .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-    }
-    .alert(
-      "Miyuvo",
-      isPresented: Binding(
-        get: { lib.notice != nil && lib.notice != player.failure && !lib.showSources },
-        set: { if !$0 { lib.notice = nil } })
-    ) {
-      Button("好", role: .cancel) { lib.notice = nil }
-    } message: {
-      Text(lib.notice ?? "")
-    }
-    .onAppear {
-      NSApplication.shared.activate(ignoringOtherApps: true)
-      NSApplication.shared.windows.first?.isMovableByWindowBackground = true
-      #if DEBUG
-        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
-          ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "listening"
-        {
-          player.lyrics = Line.parse(
-            """
-            [00:00]天刚亮
-            [00:08]窗边的风翻过一页
-            [00:15]街角的咖啡正好
-            [00:22]让时间慢慢走
-            [00:29]第一束光落在肩头
-            [00:36]湖面轻轻晃动
-            [00:42]留一段清晨给自己
-            [00:50]随风停留
-            [00:58]等一场日出
-            """)
-          player.seek(31)
-          lib.listening = true
-        }
-        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
-          ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "instrumental"
-        {
-          lib.listening = true
-        }
-        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
-          ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "mini"
-        {
-          player.panels.toggleMini(player)
-        }
-        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil {
-          switch ProcessInfo.processInfo.environment["MIYUVO_PAGE"] {
-          case "sources": lib.showSources = true
-          case "timed": player.setSleep(minutes: 15)
-          default: break
+          ToolbarSpacer(.flexible, placement: .primaryAction)
+          // Separate items let AppKit recompute the toolbar width when crossing this breakpoint.
+          if width < Layout.compactThreshold {
+            ToolbarItem(placement: .primaryAction) { searchBar(Layout.compactSearch) }
+              .sharedBackgroundVisibility(.hidden)
+          } else {
+            ToolbarItem(placement: .primaryAction) { searchBar(Layout.regularSearch) }
+              .sharedBackgroundVisibility(.hidden)
           }
+          ToolbarSpacer(.flexible, placement: .primaryAction)
+          ToolbarItem(placement: .primaryAction) { toolbarTools }.sharedBackgroundVisibility(
+            .hidden)
+        } else {
+          ToolbarItem(placement: .navigation) { navigation }
+          ToolbarItem(placement: .principal) {
+            searchBar(width < Layout.compactThreshold ? Layout.compactSearch : Layout.regularSearch)
+          }
+          ToolbarItem(placement: .primaryAction) { toolbarTools }
         }
-        capturePreview()
-      #endif
-    }
+      }
+      .onChange(of: AppNetwork.shared.route) { _, _ in lib.discovery.clear() }
+      .dropDestination(for: URL.self) { urls, _ in
+        let files = urls.filter(\.isFileURL)
+        guard !files.isEmpty else { return false }
+        lib.load(files)
+        return true
+      } isTargeted: {
+        over = $0
+      }
+      .overlay {
+        if over {
+          RoundedRectangle(cornerRadius: 15).stroke(Color.accentColor, lineWidth: 3)
+            .allowsHitTesting(
+              false)
+        }
+      }
+      .background {
+        if !editingSearch && !filtering && !lib.showCreate && !lib.showSources && !lib.listening {
+          Button("") { player.toggle() }.keyboardShortcut(.space, modifiers: []).frame(
+            width: 0, height: 0
+          ).opacity(0)
+        }
+      }
+      .modifier(DownloadConfirmation(downloads: lib.downloads))
+      .sheet(isPresented: $lib.showSources) { SourcePanel() }
+      .sheet(item: $lib.ruleDraft) { RuleEditor(list: $0) }
+      .onChange(of: player.current?.id) { _, id in if id == nil { lib.listening = false } }
+      .onChange(of: lib.listening) { _, shown in
+        if shown {
+          filtering = false
+          editingSearch = false
+        }
+      }
+      .alert(
+        "搜索别名",
+        isPresented: Binding(
+          get: { lib.aliasSong != nil }, set: { if !$0 { lib.aliasSong = nil } }),
+        presenting: lib.aliasSong
+      ) { song in
+        TextField("在我的音乐中使用，留空清除", text: $lib.aliasName)
+        Button("取消", role: .cancel) {}
+        Button("保存") {
+          let value = lib.aliasName.trimmingCharacters(in: .whitespacesAndNewlines)
+          if lib.data.aliases == nil { lib.data.aliases = [:] }
+          lib.data.aliases?[song.id] = value.isEmpty ? nil : value
+        }
+      }
+      .alert("新建歌单", isPresented: $lib.showCreate) {
+        TextField("歌单名称", text: $name)
+        Button("取消", role: .cancel) {
+          name = ""
+          lib.creatingWith = []
+        }
+        Button("创建") {
+          lib.create(name.trimmingCharacters(in: .whitespacesAndNewlines))
+          name = ""
+        }
+        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+      }
+      .alert(
+        "Miyuvo",
+        isPresented: Binding(
+          get: { lib.notice != nil && lib.notice != player.failure && !lib.showSources },
+          set: { if !$0 { lib.notice = nil } })
+      ) {
+        Button("好", role: .cancel) { lib.notice = nil }
+      } message: {
+        Text(lib.notice ?? "")
+      }
+      .onAppear(perform: activateWindow)
+  }
+  private func activateWindow() {
+    NSApplication.shared.activate(ignoringOtherApps: true)
+    NSApplication.shared.windows.first?.isMovableByWindowBackground = true
+    #if DEBUG
+      if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+        ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "listening"
+      {
+        player.lyrics = Line.parse(
+          """
+          [00:00]天刚亮
+          [00:08]窗边的风翻过一页
+          [00:15]街角的咖啡正好
+          [00:22]让时间慢慢走
+          [00:29]第一束光落在肩头
+          [00:36]湖面轻轻晃动
+          [00:42]留一段清晨给自己
+          [00:50]随风停留
+          [00:58]等一场日出
+          """)
+        player.seek(31)
+        lib.listening = true
+      }
+      if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+        ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "instrumental"
+      {
+        lib.listening = true
+      }
+      if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+        ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "mini"
+      {
+        player.panels.toggleMini(player)
+      }
+      if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil {
+        switch ProcessInfo.processInfo.environment["MIYUVO_PAGE"] {
+        case "sources": lib.showSources = true
+        case "timed": player.setSleep(minutes: 15)
+        default: break
+        }
+      }
+      capturePreview()
+    #endif
   }
   @ViewBuilder private var playbackFailure: some View {
     if let failure = player.failure, failure == lib.notice, !lib.showSources {
