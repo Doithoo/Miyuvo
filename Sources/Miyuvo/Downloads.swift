@@ -205,7 +205,7 @@ enum DownloadFile {
     self.group = group
     var seen = Set(records.filter(\.available).map(\.id) + jobs.map(\.id))
     pending = songs.filter {
-      !$0.local && !$0.live && ($0.needsSource || $0.source == "audius")
+      $0.supportsDownload
         && seen.insert($0.id).inserted
     }
     skipped = songs.count - pending.count

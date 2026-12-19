@@ -10,6 +10,7 @@ import SwiftUI
 
 @MainActor final class Lifecycle: NSObject, NSApplicationDelegate {
   weak var player: Player?
+  func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   func applicationWillTerminate(_ notification: Notification) { player?.shutdown() }
 }
 
@@ -17,6 +18,7 @@ import SwiftUI
   @NSApplicationDelegateAdaptor(Lifecycle.self) private var lifecycle
   @AppStorage("appearance") private var appearance = Appearance.system
   @AppStorage("showStatusPlayer") private var showStatusPlayer = true
+  @State private var backgrounded = false
   @State private var updates = Updates()
   @State private var library: Library
   @State private var player: Player
@@ -44,7 +46,8 @@ import SwiftUI
         lib.discovery.select(env["MIYUVO_CATALOG"] == "audius" ? .audius : .wy)
         if env["MIYUVO_PAGE"]?.hasPrefix("set-") == true { lib.go(.local) }
         switch env["MIYUVO_PAGE"] {
-        case "recent", "queue", "listening", "playlist", "instrumental", "sources", "timed":
+        case "recent", "queue", "listening", "playlist", "tracks", "instrumental", "sources",
+          "timed":
           if env["MIYUVO_FIXTURE"] == "1" {
             lib.data.recent = [
               ("雾里", "南屿", "白昼漫游", "mist", 216),
@@ -67,7 +70,14 @@ import SwiftUI
             lib.data.last?.album = "China: A Romantic Journey"
             lib.data.last?.art = "sunset"
           }
-          if env["MIYUVO_PAGE"] == "playlist" {
+          if env["MIYUVO_PAGE"] == "tracks" {
+            for i in lib.data.recent.indices {
+              lib.data.recent[i].source = "wy"
+              lib.data.recent[i].meta = "{}"
+            }
+            lib.data.last = lib.data.recent[2]
+          }
+          if env["MIYUVO_PAGE"] == "playlist" || env["MIYUVO_PAGE"] == "tracks" {
             let list = Playlist(name: "白昼漫游", songs: lib.data.recent)
             lib.data.lists = [list, Playlist(name: "长篇曲目", rule: SmartRule(minimum: 4))]
             lib.go(.list(list.id))
@@ -114,6 +124,7 @@ import SwiftUI
           }
         #endif
         .environment(library).environment(player)
+        .background { MainWindowClose(backgrounded: $backgrounded).frame(width: 0, height: 0) }
         .onOpenURL { library.openLink($0) }
         .preferredColorScheme(appearance.scheme)
         #if DEBUG
@@ -124,6 +135,7 @@ import SwiftUI
         #endif
         .frame(minWidth: 890, minHeight: 558)
         .onAppear {
+          backgrounded = false
           lifecycle.player = player
           #if DEBUG
             if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil { return }
@@ -183,7 +195,13 @@ import SwiftUI
           .disabled(player.current?.live != false || player.progress.duration <= 0)
       }
     }
-    MenuBarExtra(isInserted: $showStatusPlayer) {
+    MenuBarExtra(
+      isInserted: Binding(
+        get: { showStatusPlayer || backgrounded },
+        set: { value in
+          if !backgrounded { showStatusPlayer = value }
+        })
+    ) {
       CompactPlayer(floating: false).environment(player)
     } label: {
       StatusLyric(player: player)
@@ -333,7 +351,7 @@ private struct SidebarMaterial: NSViewRepresentable {
 
 enum Layout {
   static let sidebar: CGFloat = 208
-  static let playerWidth: CGFloat = 708
+  static let playerWidth: CGFloat = 740
   static let playerHeight: CGFloat = 56
   static let playerBottom: CGFloat = 18
   static let indicatorBottom = playerHeight + playerBottom

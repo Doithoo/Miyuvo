@@ -18,6 +18,7 @@ struct ExploreView: View {
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
   let page: Page
+  @State private var highlighted: TrackSelection?
   private var feed: Discovery { lib.discovery }
   private var home: Bool { page == .discover }
   let filterFocus: FocusState<Bool>.Binding
@@ -114,12 +115,17 @@ struct ExploreView: View {
                   LazyVGrid(columns: gridItems(columns), alignment: .leading, spacing: 15) {
                     ForEach(recent.indices, id: \.self) { i in
                       let song = recent[i]
-                      Button {
-                        player.play(lib.data.recent, at: i)
-                      } label: {
-                        CaptionedCover(art: song.art, title: song.name, subtitle: song.artist)
-                      }.buttonStyle(ArtworkButton()).hoverHint(
-                        "播放 " + song.name + " · " + song.artist)
+                      let row = TrackSelection(id: song.id, position: i)
+                      CaptionedCover(art: song.art, title: song.name, subtitle: song.artist)
+                        .background(
+                          highlighted == row ? Color.miyuvo.opacity(0.12) : .clear,
+                          in: RoundedRectangle(cornerRadius: 14).inset(by: -5)
+                        )
+                        .trackGestures(selected: highlighted == row) {
+                          highlighted = row
+                        } play: {
+                          player.play(lib.data.recent, at: i)
+                        }.hoverHint("双击播放 " + song.name + " · " + song.artist)
                     }
                   }
                 }

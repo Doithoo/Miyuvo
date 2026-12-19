@@ -127,6 +127,7 @@ struct BatchBar: View {
   let list: Playlist
   let tracks: [Song]
   @Binding var ids: Set<String>
+  let done: () -> Void
   @State private var remove = false
   var body: some View {
     let selected = tracks.filter { ids.contains($0.id) }
@@ -172,6 +173,7 @@ struct BatchBar: View {
           }
         }
       }.disabled(selected.isEmpty)
-    }.padding(.bottom, 10)
+      Button("完成", action: done).keyboardShortcut(.cancelAction)
+    }.tint(.primary).lineLimit(1).padding(.bottom, 10)
   }
 }

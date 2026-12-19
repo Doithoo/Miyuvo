@@ -9,6 +9,9 @@ struct BottomBar: View {
       transport.frame(width: 158)
       HStack(spacing: 5) {
         nowPlaying.frame(maxWidth: .infinity)
+        if let song = player.current, song.supportsDownload {
+          TrackDownloadButton(song: song).fixedSize()
+        }
         PlaybackTools(immersive: false).fixedSize(horizontal: true, vertical: false)
       }
     }.padding(.horizontal, 14).frame(height: Layout.playerHeight)

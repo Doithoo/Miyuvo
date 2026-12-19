@@ -26,6 +26,7 @@ struct Song: Identifiable, Codable, Equatable {
   var live: Bool { source == "radio" }
   var local: Bool { source == "local" }
   var needsSource: Bool { meta != nil }
+  var supportsDownload: Bool { !local && !live && (needsSource || source == "audius") }
 }
 
 struct Mix: Identifiable, Hashable {

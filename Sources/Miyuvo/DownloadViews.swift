@@ -92,12 +92,36 @@ struct DownloadQueueView: View {
   }
 }
 
+struct TrackDownloadButton: View {
+  @Environment(Library.self) var lib
+  let song: Song
+  var body: some View {
+    let store = lib.downloads
+    if let job = store.jobs.first(where: { $0.id == song.id }) {
+      Glyph(
+        job.error == nil ? "arrow.down.circle.dotted" : "exclamationmark.circle",
+        job.error == nil ? "查看下载任务" : "下载失败，查看任务", 14
+      ) {
+        lib.go(.downloads)
+      }.foregroundStyle(job.error == nil ? Color.miyuvo : Color.orange)
+    } else if let saved = store.record(song.id), saved.available {
+      Glyph("checkmark.circle.fill", "已下载，在 Finder 中显示", 14) {
+        NSWorkspace.shared.activateFileViewerSelecting([saved.file])
+      }.foregroundStyle(Color.miyuvo)
+    } else {
+      Glyph("arrow.down.circle", store.record(song.id) == nil ? "下载当前歌曲" : "重新下载当前歌曲", 14) {
+        store.ask([song])
+      }.foregroundStyle(Color(nsColor: .secondaryLabelColor))
+    }
+  }
+}
+
 struct DownloadActions: View {
   let store: Downloads
   let song: Song
   @Environment(Library.self) private var lib
   var body: some View {
-    if !song.live && !song.local {
+    if song.supportsDownload {
       if store.jobs.contains(where: { $0.id == song.id }) {
         Button("查看下载任务") { lib.go(.downloads) }
         Button("取消下载任务") { store.cancel(song.id) }

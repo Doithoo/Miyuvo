@@ -81,7 +81,39 @@ struct StatusLyric: View {
       let title = player.lyrics[i].original
       Text(verbatim: String(title.prefix(16)) + (title.count > 16 ? "…" : ""))
     } else {
-      Image(systemName: "waveform").accessibilityLabel("Miyuvo")
+      Image(nsImage: Self.monogram).renderingMode(.template).accessibilityLabel("Miyuvo")
     }
   }
+
+  // Two note stems joined by the rising M beam from the app icon.
+  static let monogram: NSImage = {
+    let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+      NSColor.black.set()
+      let beam = NSBezierPath()
+      beam.lineWidth = 2.2
+      beam.lineCapStyle = .round
+      beam.lineJoinStyle = .round
+      beam.move(to: NSPoint(x: 5.8, y: 4))
+      beam.line(to: NSPoint(x: 5.8, y: 13.6))
+      beam.curve(
+        to: NSPoint(x: 10.2, y: 9.5), controlPoint1: NSPoint(x: 7.3, y: 13.6),
+        controlPoint2: NSPoint(x: 8.9, y: 9.5))
+      beam.curve(
+        to: NSPoint(x: 16, y: 16), controlPoint1: NSPoint(x: 11.9, y: 9.5),
+        controlPoint2: NSPoint(x: 14.5, y: 16))
+      beam.line(to: NSPoint(x: 16, y: 6.4))
+      beam.stroke()
+      for center in [NSPoint(x: 3.7, y: 3.4), NSPoint(x: 13.9, y: 5.8)] {
+        let head = NSBezierPath(ovalIn: NSRect(x: -3.3, y: -2.3, width: 6.6, height: 4.6))
+        var transform = AffineTransform()
+        transform.translate(x: center.x, y: center.y)
+        transform.rotate(byDegrees: 21)
+        head.transform(using: transform)
+        head.fill()
+      }
+      return true
+    }
+    image.isTemplate = true
+    return image
+  }()
 }

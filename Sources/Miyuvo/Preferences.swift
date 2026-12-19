@@ -6,7 +6,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
   var id: Self { self }
   var item: (String, String, String) {
     switch self {
-    case .general: return ("通用", "gearshape", "外观 主题 搜索 历史 菜单栏 聚焦 清空")
+    case .general: return ("通用", "gearshape", "外观 主题 搜索 历史 菜单栏 聚焦 清空 关闭 主窗口 后台 退出")
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
     case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 时间 锁定 校准 菜单栏")
     case .sound: return ("音效", "slider.horizontal.3", "输出 倍速 均衡 淡入淡出 无缝")
@@ -37,6 +37,7 @@ struct Preferences: View {
   @Environment(Player.self) private var player
   @AppStorage("appearance") private var appearance = Appearance.system
   @AppStorage("showStatusPlayer") private var showStatusPlayer = true
+  @AppStorage("mainCloseAction") private var closeAction = MainCloseAction.ask
   @AppStorage("showAlbums") private var albums = false
   @AppStorage("settingsTab") private var tab = SettingsTab.general
 
@@ -123,6 +124,15 @@ struct Preferences: View {
         }
         Section("快捷控制") {
           Toggle("在菜单栏显示播放器", isOn: $showStatusPlayer)
+          Picker("点击主窗口关闭按钮时", selection: $closeAction) {
+            Text("每次询问").tag(MainCloseAction.ask)
+            Text("在后台继续播放").tag(MainCloseAction.background)
+            Text("退出 Miyuvo").tag(MainCloseAction.quit)
+          }
+          if !showStatusPlayer && closeAction != .quit {
+            Text("选择在后台运行时，会暂时显示菜单栏播放器，直到重新打开主窗口。")
+              .font(.callout).foregroundStyle(.secondary)
+          }
         }
         Section("搜索") {
           Toggle("启动后聚焦搜索框", isOn: $searchOnLaunch)

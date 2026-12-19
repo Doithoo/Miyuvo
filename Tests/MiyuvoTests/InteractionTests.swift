@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 
 @testable import Miyuvo
@@ -71,5 +72,64 @@ final class InteractionTests: XCTestCase {
     XCTAssertTrue(player.sleepActive)
     player.setSleep(minutes: nil)
     XCTAssertFalse(player.sleepActive)
+  }
+
+  func testTrackSelectionDistinguishesDuplicatesAndReplacedRows() {
+    let rows = Array(Catalog.stations.prefix(2))
+    let first = TrackSelection(id: rows[0].id, position: 0)
+    let duplicate = TrackSelection(id: rows[0].id, position: 1)
+    XCTAssertNotEqual(first, duplicate)
+    XCTAssertEqual(duplicate.matchingID(in: [rows[0], rows[0]]), rows[0].id)
+    XCTAssertNil(duplicate.matchingID(in: rows))
+    XCTAssertNil(duplicate.matchingID(in: [rows[0]]))
+  }
+
+  func testCloseDialogResponses() {
+    XCTAssertEqual(MainCloseAction.choice(for: .alertFirstButtonReturn), .background)
+    XCTAssertEqual(MainCloseAction.choice(for: .alertSecondButtonReturn), .quit)
+    XCTAssertNil(MainCloseAction.choice(for: .alertThirdButtonReturn))
+    XCTAssertNil(MainCloseAction.choice(for: .abort))
+  }
+
+  @MainActor func testCloseHookOnlyHandlesItsOwnWindow() throws {
+    _ = NSApplication.shared
+    let main = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 480, height: 250),
+      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    main.isReleasedWhenClosed = false
+    defer { main.close() }
+    let button = try XCTUnwrap(main.standardWindowButton(.closeButton))
+    let originalTarget = button.target
+    let originalAction = button.action
+    let hook = MainWindowClose.Hook()
+    var calls = 0
+    hook.request = { window in
+      XCTAssertTrue(window === main)
+      calls += 1
+    }
+    main.contentView?.addSubview(hook)
+    hook.install()
+    button.performClick(nil)
+    XCTAssertEqual(calls, 1)
+    hook.removeFromSuperview()
+    XCTAssertTrue(button.target === originalTarget)
+    XCTAssertEqual(button.action, originalAction)
+    XCTAssertTrue(StatusLyric.monogram.isTemplate)
+    XCTAssertEqual(StatusLyric.monogram.size, NSSize(width: 18, height: 18))
+  }
+
+  @MainActor func testDownloadShortcutMatchesConfirmation() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let downloads = Library(root: root).downloads
+    let song = LX.song(source: "wy", name: "test", artist: "a", duration: 130, meta: ["songId": 11])
+    var local = song
+    local.source = "local"
+    var publicSong = Catalog.stations[0]
+    publicSong.source = "audius"
+    let songs = [local, Catalog.stations[1], song, publicSong]
+    XCTAssertEqual(songs.filter { $0.supportsDownload }, [song, publicSong])
+    downloads.ask(songs)
+    XCTAssertEqual(downloads.pending, [song, publicSong])
   }
 }
