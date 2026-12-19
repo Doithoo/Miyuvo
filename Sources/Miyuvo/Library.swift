@@ -759,6 +759,23 @@ struct CollectionData: Codable {
     go(.list(first.id))
     return lists.count
   }
+  // Number identical names in import order, independent of fallback priority.
+  func sourceLabel(_ source: Script) -> String {
+    let matches = scripts.filter { $0.name == source.name }
+    guard matches.count > 1, let index = matches.firstIndex(where: { $0.id == source.id })
+    else { return source.name }
+    return "\(source.name)（\(index + 1)）"
+  }
+
+  func removeSource(_ source: Script) throws {
+    guard let index = scripts.firstIndex(where: { $0.id == source.id }),
+      scripts[index].script == source.script, scripts[index].name == source.name
+    else { throw Problem("音源已更改，请重新选择要移除的音源。") }
+    var remaining = scripts
+    remaining.remove(at: index)
+    try changeScripts(remaining)
+  }
+
   func changeScripts(_ new: [Script]) throws {
     try JSONEncoder().encode(new).write(to: scriptsFile, options: .atomic)
     let previous = active

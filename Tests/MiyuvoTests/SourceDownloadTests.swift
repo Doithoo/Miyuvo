@@ -104,6 +104,64 @@ final class SourceDownloadTests: XCTestCase {
     XCTAssertEqual(library.active?.script, changed[0].script)
   }
 
+  @MainActor func testRemoveIndividualSourcesAndKeepFallbackOrder() throws {
+    let suite = "MiyuvoTests." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let dir = FileManager.default.temporaryDirectory.appending(path: suite)
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    let library = Library(root: dir, searchDefaults: defaults)
+    let sources = ["主音源", "山谷", "海岸", "山谷", "远方"].enumerated().map {
+      Script(id: String($0.offset), name: $0.element, script: "// sample \($0.offset)")
+    }
+    try library.mergeSources(sources)
+    library.activeID = "0"
+    library.fallbackIDs = ["4", "1", "2"]
+    library.sourceStatus = ["2": "已取得地址", "3": "取址失败"]
+    library.capabilities = ["1": "320k", "2": "flac"]
+    library.successes = ["1": Date(), "2": Date()]
+    XCTAssertEqual(library.sourceLabel(sources[1]), "山谷（1）")
+    XCTAssertEqual(library.sourceLabel(sources[3]), "山谷（2）")
+    try library.removeSource(sources[3])
+    XCTAssertEqual(library.active?.id, "0")
+    XCTAssertEqual(library.fallbackIDs, ["4", "1", "2"])
+    XCTAssertEqual(library.sourceLabel(sources[1]), "山谷")
+    XCTAssertEqual(library.sourceStatus, ["2": "已取得地址"])
+    XCTAssertThrowsError(try library.removeSource(sources[3]))
+    try library.removeSource(sources[1])
+    XCTAssertEqual(library.active?.id, "0")
+    XCTAssertEqual(defaults.string(forKey: "source"), "0")
+    let restored = Library(root: dir, searchDefaults: defaults)
+    XCTAssertEqual(restored.scripts.map(\.id), ["0", "2", "4"])
+    XCTAssertEqual(restored.fallbackIDs, ["4", "2"])
+    XCTAssertEqual(restored.capabilities, ["2": "flac"])
+    XCTAssertEqual(Set(restored.successes.keys), ["2"])
+    try library.removeSource(sources[0])
+    XCTAssertEqual(library.activeID, "")
+    try library.removeSource(sources[2])
+    XCTAssertEqual(library.scripts.map(\.id), ["4"])
+    XCTAssertEqual(library.fallbackIDs, ["4"])
+  }
+
+  @MainActor func testRemovalRejectsChangedScriptAndFailedWrite() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let library = Library(root: dir)
+    let old = Script(id: "v", name: "山谷", script: "// old")
+    let new = Script(id: "v", name: "山谷", script: "// new")
+    try library.mergeSources([old])
+    try library.mergeSources([new])
+    library.activeID = new.id
+    XCTAssertThrowsError(try library.removeSource(old))
+    XCTAssertEqual(library.active?.script, new.script)
+    try FileManager.default.removeItem(at: dir)
+    XCTAssertThrowsError(try library.removeSource(new))
+    XCTAssertEqual(library.active?.id, new.id)
+    XCTAssertEqual(library.scripts.count, 1)
+  }
+
   @MainActor func testContextualHints() {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

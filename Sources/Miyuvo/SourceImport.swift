@@ -8,6 +8,12 @@ struct SourceSettings: View {
   @State private var status = ""
   @State private var error = false
   @State private var removing: Script?
+  #if DEBUG
+    @State private var expanded =
+      ProcessInfo.processInfo.environment["MIYUVO_SOURCE_FIXTURE"] == "1"
+  #else
+    @State private var expanded = false
+  #endif
   private func report(_ message: String, failed: Bool = false) {
     status = message
     error = failed
@@ -49,28 +55,13 @@ struct SourceSettings: View {
       }
       Picker("自定义音源", selection: $lib.activeID) {
         Text("停用").tag("")
-        ForEach(lib.scripts) { Text($0.name).tag($0.id) }
+        ForEach(lib.scripts) { Text(lib.sourceLabel($0)).tag($0.id) }
       }
       HStack {
         Text("已导入 \(lib.scripts.count) 个音源").foregroundStyle(.secondary)
         Spacer()
         if let active = lib.active {
-          Button("移除音源…") { removing = active }
-            .alert(
-              "移除当前音源？",
-              isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-              presenting: removing
-            ) { source in
-              Button("取消", role: .cancel) {}
-              Button("移除", role: .destructive) {
-                do {
-                  try lib.changeScripts(lib.scripts.filter { $0.id != source.id })
-                  report("已移除「\(source.name)」。")
-                } catch { report(error.localizedDescription, failed: true) }
-              }
-            } message: { source in
-              Text("将从 Miyuvo 移除「\(source.name)」。原始文件会保留。")
-            }
+          Button("移除当前音源…") { removing = active }
         }
       }
       if let active = lib.active {
@@ -78,36 +69,17 @@ struct SourceSettings: View {
         if lib.successes[active.id] == nil {
           Text("在「设置 → 网络」测试取址，再双击一首歌。实际起播后这里会显示成功时间。").font(.callout).foregroundStyle(.secondary)
         }
-        if lib.scripts.count > 1 {
-          DisclosureGroup("备用音源 · \(lib.fallbackIDs.filter{$0 != active.id}.count)") {
-            Text("默认关闭。仅勾选你信任的脚本。获取地址失败后会按顺序向它们发送歌曲信息。").font(.callout).foregroundStyle(.secondary)
-            ForEach(
-              lib.scripts.filter { $0.id != active.id }.sorted {
-                (lib.fallbackIDs.firstIndex(of: $0.id) ?? Int.max)
-                  < (lib.fallbackIDs.firstIndex(of: $1.id) ?? Int.max)
-              }
-            ) { script in
-              HStack {
-                Toggle(
-                  script.name,
-                  isOn: Binding(
-                    get: { lib.fallbackIDs.contains(script.id) },
-                    set: { enabled in
-                      lib.fallbackIDs.removeAll { $0 == script.id }
-                      if enabled { lib.fallbackIDs.append(script.id) }
-                    })
-                ).toggleStyle(.checkbox)
-                Spacer()
-                Text(lib.health(script.id)).font(.caption).foregroundStyle(
-                  .secondary)
-                if let i = lib.fallbackIDs.firstIndex(of: script.id), i > 0 {
-                  Button("置顶") {
-                    lib.fallbackIDs.remove(at: i)
-                    lib.fallbackIDs.insert(script.id, at: 0)
-                  }
-                }
-              }
-            }
+      }
+      if !otherSources.isEmpty {
+        DisclosureGroup(
+          lib.active == nil ? "管理已导入的音源" : "备用音源 · \(enabledIDs.count)", isExpanded: $expanded
+        ) {
+          if lib.active != nil {
+            Text("只勾选你信任的音源。取址失败时会按顺序向它们发送歌曲信息。取消勾选会保留音源。")
+              .font(.callout).foregroundStyle(.secondary)
+          }
+          ForEach(otherSources) { script in
+            sourceRow(script)
           }
         }
       }
@@ -118,6 +90,63 @@ struct SourceSettings: View {
       Text("歌单与脚本独立保存在 Miyuvo，播放无需安装 LX。请只启用可信且有权使用的音源。播放时脚本可向第三方发送曲目信息，跨库匹配会将歌名和艺人发送到酷我或网易云。")
         .font(.callout)
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+    .alert(
+      removing?.id == lib.active?.id ? "移除当前音源？" : "移除已导入的音源？",
+      isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+      presenting: removing
+    ) { source in
+      Button("取消", role: .cancel) {}
+      Button("移除", role: .destructive) {
+        let label = lib.sourceLabel(source)
+        do {
+          try lib.removeSource(source)
+          report("已移除「\(label)」。")
+        } catch { report(error.localizedDescription, failed: true) }
+      }
+    } message: { source in
+      Text("将从 Miyuvo 移除「\(lib.sourceLabel(source))」。原始文件会保留。")
+    }
+  }
+  private var enabledIDs: [String] {
+    lib.fallbackIDs.filter { $0 != lib.activeID }
+  }
+
+  private var otherSources: [Script] {
+    let order = enabledIDs
+    let primary = lib.active?.id
+    return lib.scripts.filter { $0.id != primary }.sorted {
+      (order.firstIndex(of: $0.id) ?? Int.max) < (order.firstIndex(of: $1.id) ?? Int.max)
+    }
+  }
+
+  private func sourceRow(_ script: Script) -> some View {
+    let label = lib.sourceLabel(script)
+    let health = lib.health(script.id)
+    return HStack(spacing: 8) {
+      if lib.active != nil {
+        Toggle(
+          label,
+          isOn: Binding(
+            get: { lib.fallbackIDs.contains(script.id) },
+            set: { enabled in
+              lib.fallbackIDs.removeAll { $0 == script.id }
+              if enabled { lib.fallbackIDs.append(script.id) }
+            })
+        ).toggleStyle(.checkbox).lineLimit(2).layoutPriority(1).hoverHint(label)
+      } else {
+        Text(label).lineLimit(2).layoutPriority(1).hoverHint(label)
+      }
+      Spacer(minLength: 0)
+      Text(health).font(.caption).foregroundStyle(.secondary).lineLimit(1).hoverHint(health)
+      if lib.active != nil, lib.fallbackIDs.contains(script.id), enabledIDs.first != script.id {
+        Button("置顶") {
+          lib.fallbackIDs.removeAll { $0 == script.id }
+          lib.fallbackIDs.insert(script.id, at: 0)
+        }.fixedSize()
+      }
+      Glyph("trash", "移除音源「\(label)」", 12) { removing = script }
+        .foregroundStyle(.secondary).fixedSize()
     }
   }
 }

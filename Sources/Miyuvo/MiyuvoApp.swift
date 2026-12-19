@@ -904,7 +904,15 @@ struct Shell: View {
           lib.go(.recent)
           lib.query = ProcessInfo.processInfo.environment["MIYUVO_QUERY"] ?? ""
           DispatchQueue.main.async { lib.focusSearch() }
-        case "sources": lib.showSources = true
+        case "sources":
+          if ProcessInfo.processInfo.environment["MIYUVO_SOURCE_FIXTURE"] == "1" {
+            lib.scripts = ["主音源", "山谷", "海岸", "山谷", "远方"].enumerated().map { i, name in
+              Script(id: "demo-\(i)", name: name, script: "// preview \(i)")
+            }
+            lib.activeID = "demo-0"
+            lib.fallbackIDs = ["demo-2", "demo-1"]
+          }
+          lib.showSources = true
         case "timed": player.setSleep(minutes: 15)
         default: break
         }

@@ -877,7 +877,9 @@ struct Line: Identifiable, Equatable {
     if let mismatch { rejected = mismatch }
     if av.currentItem != nil {
       library.report(origin, recorded ? "播放中断" : "起播", mismatch == nil ? "失败" : "时长不符")
-      if let id = usedScript { library.sourceStatus[id] = "起播失败" }
+      if let id = usedScript, library.scripts.contains(where: { $0.id == id }) {
+        library.sourceStatus[id] = "起播失败"
+      }
     }
     if alternatives.isEmpty, !recorded, !accepted,
       let resolver = (fallback.flatMap { trusted($0) ? $0 : nil } ?? nextResolver())
@@ -1145,7 +1147,10 @@ struct Line: Identifiable, Equatable {
   }
   private func record(_ song: Song) {
     library.report(origin, "起播", accepted ? "播放未核实版本" : "成功")
-    if let id = usedScript, !accepted, let primary, library.allows(primary, primary: primary) {
+    if let id = usedScript, !accepted, let primary,
+      let source = library.scripts.first(where: { $0.id == id }),
+      library.allows(source, primary: primary)
+    {
       library.sourceStatus[id] = "最近播放成功"
       library.successes[id] = Date()
     }
