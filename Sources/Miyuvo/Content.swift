@@ -19,6 +19,7 @@ struct Content: View {
   }
   let filterFocus: FocusState<Bool>.Binding
   @State private var fetched = [Song]()
+  @State private var shelfTotal = 0
   @State private var loading = true
   @State private var error: String?
   @State private var retry = 0
@@ -86,17 +87,19 @@ struct Content: View {
   func fetch() async {
     loading = true
     error = nil
-    defer { loading = false }
+    defer { if !Task.isCancelled { loading = false } }
     do {
       switch page {
       case .shelf(let item):
         if retry == 0, let available = lib.discovery.previews[item.id], !available.isEmpty {
           fetched = available
+          shelfTotal = max(item.count, available.count)
         } else {
-          let result = try await Catalog.tracks(item)
+          let result = try await Catalog.loadShelf(item)
           try Task.checkCancellation()
-          fetched = result
-          lib.discovery.updatePreview(item, songs: result)
+          fetched = result.songs
+          shelfTotal = result.total
+          if fetched.count == shelfTotal { lib.discovery.updatePreview(item, songs: fetched) }
         }
       case .mix(let mix): fetched = try await Catalog.audius(mix: mix)
       case .search(let term, let provider): fetched = try await Catalog.search(term, in: provider)
@@ -410,6 +413,14 @@ struct Content: View {
                 Menu {
                   Button("加入队尾") { player.append(tracks) }
                   Button("下载…") { lib.downloads.ask(tracks, group: item.title) }
+                  if saved {
+                    let count = lib.missingFromSavedShelf(item, songs: fetched).count
+                    if count > 0 {
+                      Button("补入收藏中缺少的 \(count) 首") {
+                        lib.completeSavedShelf(item, songs: fetched)
+                      }
+                    }
+                  }
                   Button("刷新曲目") {
                     fetched = []
                     retry += 1
@@ -424,7 +435,16 @@ struct Content: View {
         }
         if !fetched.isEmpty {
           HStack {
-            Text(summary(tracks, total: max(item.count, fetched.count))).foregroundStyle(.secondary)
+            if item.source == .wy && fetched.count < shelfTotal && scope == .all && filter.isEmpty {
+              Text("已载入 \(fetched.count) / \(shelfTotal) 首")
+                .foregroundStyle(.secondary)
+                .hoverHint("部分曲目暂未返回。播放和收藏仅包含已载入的曲目。")
+              Button(loading ? "正在重试…" : "重试") { retry += 1 }
+                .controlSize(.small).disabled(loading)
+                .hoverHint(error ?? "重新载入歌单")
+            } else {
+              Text(summary(tracks, total: shelfTotal)).foregroundStyle(.secondary)
+            }
             Spacer()
             options(original)
             filterField

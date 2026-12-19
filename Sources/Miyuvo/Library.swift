@@ -156,6 +156,22 @@ struct CollectionData: Codable {
     }
     go(.list(shelf.id))
   }
+  func missingFromSavedShelf(_ shelf: Shelf, songs: [Song]) -> [Song] {
+    guard let saved = data.lists.first(where: { $0.id == shelf.id && $0.rule == nil }) else {
+      return []
+    }
+    var known = Set(saved.songs.map(\.id))
+    return songs.filter { known.insert($0.id).inserted }
+  }
+
+  func completeSavedShelf(_ shelf: Shelf, songs: [Song]) {
+    let missing = missingFromSavedShelf(shelf, songs: songs)
+    guard !missing.isEmpty, let index = data.lists.firstIndex(where: { $0.id == shelf.id }) else {
+      return
+    }
+    data.lists[index].songs.append(contentsOf: missing)
+    go(.list(shelf.id))
+  }
   @ObservationIgnored weak var searchField: NSTextField?
   @ObservationIgnored var focusWhenReady = false
   func focusSearch() {

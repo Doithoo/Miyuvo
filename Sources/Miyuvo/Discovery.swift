@@ -160,14 +160,15 @@ extension Catalog {
 
   static func neteaseSongs(_ rows: [Fields]) -> [Song] {
     rows.compactMap { row in
-      guard let album = row["album"] as? Fields, let artists = row["artists"] as? [Fields],
+      guard let album = (row["album"] ?? row["al"]) as? Fields,
+        let artists = (row["artists"] ?? row["ar"]) as? [Fields],
         !row.str("name").isEmpty, !row.str("id").isEmpty
       else { return nil }
       let art = album.str("picUrl")
       return LX.song(
         source: "wy", name: row.str("name"),
         artist: artists.map { $0.str("name") }.joined(separator: "、"),
-        duration: (Double(row.str("duration")) ?? 0) / 1000,
+        duration: (Double(row.str("duration")) ?? Double(row.str("dt")) ?? 0) / 1000,
         meta: [
           "songId": row["id"] ?? row.str("id"), "albumId": album.str("id"),
           "albumName": album.str("name"), "picUrl": art.isEmpty ? "" : coverURL(art, size: 300),
@@ -176,14 +177,52 @@ extension Catalog {
   }
 
   static func tracks(_ shelf: Shelf) async throws -> [Song] {
+    try await loadShelf(shelf).songs
+  }
+
+  static func loadShelf(
+    _ shelf: Shelf,
+    fetch: (String, [String: String]) async throws -> Data = { try await request($0, $1) }
+  ) async throws -> (songs: [Song], total: Int) {
+    try Task.checkCancellation()
     let items: [Song]
+    var total = shelf.count
     if shelf.source == .wy {
-      let data = try await request("https://music.163.com/api/playlist/detail", ["id": shelf.key])
-      let object = try JSONSerialization.jsonObject(with: data) as? Fields
-      guard let rows = (object?["result"] as? Fields)?["tracks"] as? [Fields] else {
-        throw Problem("此歌单暂时无法访问。")
+      let detail: Fields
+      do {
+        let data = try await fetch(
+          "https://music.163.com/api/v6/playlist/detail", ["id": shelf.key, "n": "1000"])
+        guard
+          let playlist = (try JSONSerialization.jsonObject(with: data) as? Fields)?["playlist"]
+            as? Fields
+        else { throw Problem("此歌单暂时无法访问。") }
+        detail = playlist
+        total = Int(playlist.str("trackCount")) ?? shelf.count
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        try Task.checkCancellation()
+        // Older responses can contain only the preview, even in their trackCount.
+        let data = try await fetch("https://music.163.com/api/playlist/detail", ["id": shelf.key])
+        guard
+          let result = (try JSONSerialization.jsonObject(with: data) as? Fields)?["result"]
+            as? Fields
+        else { throw Problem("此歌单暂时无法访问。") }
+        detail = result
       }
-      items = neteaseSongs(rows)
+      let ids = (detail["trackIds"] as? [Fields] ?? []).map { $0.str("id") }
+      total = max(total, ids.count)
+      let embedded = neteaseSongs(detail["tracks"] as? [Fields] ?? [])
+      items = try await completePlaylist(ids: ids, embedded: embedded) { batch in
+        let data = try await fetch(
+          "https://music.163.com/api/song/detail", ["ids": "[" + batch.joined(separator: ",") + "]"]
+        )
+        guard
+          let rows = (try JSONSerialization.jsonObject(with: data) as? Fields)?["songs"]
+            as? [Fields]
+        else { throw Problem("暂时无法读取歌曲信息。") }
+        return neteaseSongs(rows)
+      }
     } else {
       var params = ["limit": "100", "app_name": "Miyuvo"]
       var path = "tracks/trending"
@@ -195,12 +234,45 @@ extension Catalog {
       } else {
         path = "playlists/" + shelf.key + "/tracks"
       }
-      items = try audiusSongs(await request("https://api.audius.co/v1/" + path, params))
+      items = try audiusSongs(await fetch("https://api.audius.co/v1/" + path, params))
     }
     var seen = Set<String>()
     let songs = items.filter { seen.insert($0.id).inserted }
     guard !songs.isEmpty else { throw Problem("暂时没有公开可用的曲目。") }
-    return songs
+    return (songs, max(total, songs.count))
+  }
+
+  // The playlist's trackIds define the order. Embedded tracks and song-detail
+  // responses can both be incomplete or in a different order.
+  private static func completePlaylist(
+    ids: [String], embedded: [Song], fetch: ([String]) async throws -> [Song]
+  ) async throws -> [Song] {
+    var seen = Set<String>()
+    let ordered = ids.filter { id in
+      guard let value = Int64(id), value > 0, String(value) == id else { return false }
+      return seen.insert(id).inserted
+    }
+    guard !ordered.isEmpty else { return embedded }
+    var songs = Dictionary(embedded.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let missing = ordered.filter { songs["wy:" + $0] == nil }
+    let batchSize = 100
+    for start in stride(from: 0, to: missing.count, by: batchSize) {
+      try Task.checkCancellation()
+      let batch = Array(missing[start...].prefix(batchSize))
+      do {
+        let extra = try await fetch(batch)
+        for song in extra where songs[song.id] == nil { songs[song.id] = song }
+      } catch is CancellationError {
+        throw CancellationError()
+      } catch {
+        try Task.checkCancellation()
+        // Keep the usable part of the playlist and let the detail view offer a retry.
+        if songs.isEmpty { throw error }
+        break
+      }
+    }
+    try Task.checkCancellation()
+    return ordered.compactMap { songs["wy:" + $0] }
   }
 }
 
@@ -315,7 +387,12 @@ extension Catalog {
     }
     await withTaskGroup(of: (String, [Song]).self) { group in
       for card in cards {
-        group.addTask { (card.id, (try? await Catalog.tracks(card)) ?? []) }
+        group.addTask {
+          guard let result = try? await Catalog.loadShelf(card),
+            result.songs.count == result.total
+          else { return (card.id, []) }
+          return (card.id, result.songs)
+        }
       }
       for await (key, songs) in group {
         guard ticket == query, !Task.isCancelled else { return }

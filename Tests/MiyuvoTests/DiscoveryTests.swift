@@ -93,6 +93,85 @@ final class DiscoveryTests: XCTestCase {
     XCTAssertNil(feed.playlistPage)
   }
 
+  private let card = Shelf(
+    source: .wy, key: "234", title: "Mix", subtitle: "", art: "pool", chart: false, count: 24)
+
+  private func song(_ id: Int) -> Fields {
+    [
+      "name": "Track \(id)", "id": id, "artists": [["name": "A"]], "album": ["name": "LP"],
+      "duration": 60000,
+    ]
+  }
+
+  private func detail(_ count: Int) throws -> Data {
+    let rows: [Fields] = (1...10).reversed().map {
+      ["id": $0, "name": "Track \($0)", "ar": [["name": "A"]], "al": ["name": "LP"], "dt": 60000]
+    }
+    let playlist: Fields = [
+      "tracks": rows, "trackCount": count, "trackIds": (1...count).map { ["id": $0] },
+    ]
+    return try JSONSerialization.data(withJSONObject: ["playlist": playlist])
+  }
+
+  func testPlaylistLoadsOnlyMissingTracksAndRestoresOrder() async throws {
+    for count in [10, 24, 168] {
+      var batches = [[Int]]()
+      let result = try await Catalog.loadShelf(card) { url, params in
+        if url.hasSuffix("/playlist/detail") { return try self.detail(count) }
+        XCTAssertTrue(url.hasSuffix("/song/detail"))
+        let ids = try JSONDecoder().decode(
+          [Int].self, from: Data(try XCTUnwrap(params["ids"]).utf8))
+        XCTAssertLessThanOrEqual(ids.count, 100)
+        batches.append(ids)
+        let rows = ids.reversed().map(self.song) + [self.song(999), self.song(11)]
+        return try JSONSerialization.data(withJSONObject: ["songs": rows])
+      }
+      XCTAssertEqual(batches.flatMap { $0 }, Array((1...count).dropFirst(10)))
+      XCTAssertEqual(result.total, count)
+      XCTAssertEqual(result.songs.map(\.id), (1...count).map { "wy:\($0)" })
+      XCTAssertTrue(
+        result.songs.allSatisfy {
+          $0.duration == 60 && $0.artist == "A" && $0.album == "LP" && $0.needsSource
+        })
+    }
+  }
+
+  func testPlaylistKeepsLoadedTracksOnBatchFailureAndCanRetry() async throws {
+    var offline = true
+    func fetch(_ url: String, _ params: [String: String]) async throws -> Data {
+      if url.hasSuffix("/playlist/detail") { return try detail(24) }
+      if offline { throw URLError(.timedOut) }
+      return try JSONSerialization.data(withJSONObject: ["songs": (11...24).map(song)])
+    }
+    let partial = try await Catalog.loadShelf(card, fetch: fetch)
+    XCTAssertEqual(partial.songs.count, 10)
+    XCTAssertEqual(partial.total, 24)
+    offline = false
+    let full = try await Catalog.loadShelf(card, fetch: fetch)
+    XCTAssertEqual(full.songs.count, 24)
+    XCTAssertEqual(TrackOrder.summary(full.songs, total: full.total), "24 首  ·  24:00")
+  }
+
+  func testLegacyPlaylistKeepsAdvertisedTotal() async throws {
+    let result = try await Catalog.loadShelf(card) { url, _ in
+      if url.contains("/v6/") { return Data("{}".utf8) }
+      let legacy: Fields = ["trackCount": 10, "tracks": (1...10).map(self.song)]
+      return try JSONSerialization.data(withJSONObject: ["result": legacy])
+    }
+    XCTAssertEqual(result.songs.count, 10)
+    XCTAssertEqual(result.total, 24)
+  }
+
+  func testCancelledPlaylistDoesNotPublishPreview() async throws {
+    do {
+      _ = try await Catalog.loadShelf(card) { url, _ in
+        if url.hasSuffix("/playlist/detail") { return try self.detail(24) }
+        throw CancellationError()
+      }
+      XCTFail("Cancelled load returned a partial playlist")
+    } catch is CancellationError {}
+  }
+
   func testTrackCompatibility() throws {
     let result = Catalog.neteaseSongs([
       [
@@ -108,6 +187,21 @@ final class DiscoveryTests: XCTestCase {
     XCTAssertTrue(song.needsSource)
     let meta = try JSONSerialization.jsonObject(with: Data((song.meta ?? "").utf8)) as? Fields
     XCTAssertEqual(meta?.str("songmid"), "456")
+  }
+
+  @MainActor func testCompletingSavedPreviewPreservesUserEdits() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let lib = Library(root: root)
+    let songs = Catalog.stations
+    lib.saveShelf(card, songs: [songs[1], songs[0]])
+    lib.data.lists[0].name = "My Mix"
+    XCTAssertEqual(lib.missingFromSavedShelf(card, songs: songs), Array(songs.dropFirst(2)))
+    lib.completeSavedShelf(card, songs: songs)
+    lib.completeSavedShelf(card, songs: songs)
+    XCTAssertEqual(lib.data.lists.count, 1)
+    XCTAssertEqual(lib.data.lists[0].name, "My Mix")
+    XCTAssertEqual(lib.data.lists[0].songs, [songs[1], songs[0]] + songs.dropFirst(2))
   }
 
   @MainActor func testNavigationAndSave() {

@@ -88,7 +88,15 @@ import SwiftUI
         case "local": lib.go(.local)
         case "browse": lib.go(.browse)
         case "charts": lib.go(.charts)
-        case "shelf": lib.go(.shelf(Shelf.highlights(lib.discovery.source)[0]))
+        case "shelf":
+          if let file = env["MIYUVO_PREVIEW_SHELVES"],
+            let data = try? Data(contentsOf: URL(fileURLWithPath: file)),
+            let first = try? Catalog.shelves(data, source: lib.discovery.source).first
+          {
+            lib.go(.shelf(first))
+          } else {
+            lib.go(.shelf(Shelf.highlights(lib.discovery.source)[0]))
+          }
         default: break
         }
       }
