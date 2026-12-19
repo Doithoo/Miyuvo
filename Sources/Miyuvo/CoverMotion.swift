@@ -30,10 +30,8 @@ struct PlayingMark: View {
   @Environment(\.accessibilityReduceMotion) private var reduce
   let tint: Color
   var body: some View {
-    if !player.playing || player.waiting || reduce || !player.showPulse
-      || player.current?.live != false
-    {
-      Image(systemName: player.playing ? "speaker.wave.2.fill" : "pause.fill").foregroundStyle(tint)
+    if reduce || !player.showPulse || player.current?.live != false {
+      Image(systemName: "speaker.wave.2.fill").foregroundStyle(tint)
     } else {
       AudioCanvas { context, size, sample in
         for i in 0..<4 {

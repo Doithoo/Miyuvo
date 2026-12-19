@@ -15,17 +15,20 @@ final class LayoutTests: XCTestCase {
     }
   }
 
-  func testToolbarFitsAndCentersSearchInMainPane() {
+  func testToolbarCentersSearchAndListeningTitleInMainPane() {
     for width in stride(from: CGFloat(890), through: 2048, by: 1) {
       let search = width < Layout.compactThreshold ? Layout.compactSearch : Layout.regularSearch
-      let left = Layout.toolbarOrigin + Layout.navigationWidth
-      let right = width - Layout.toolsWidth - Layout.toolbarTrailing
-      let gap = (right - left - search) / 2
-      XCTAssertGreaterThanOrEqual(gap, 32)
-      XCTAssertEqual(left + gap + search / 2, (width + Layout.sidebar) / 2)
-      let start = Layout.navigationStart(width)
-      XCTAssertEqual(start, Layout.sidebar + Layout.inset(width - Layout.sidebar))
-      XCTAssertLessThanOrEqual(start + 68, left)
+      for listening in [false, true] {
+        let centerWidth = listening ? Layout.listeningTitleWidth : search
+        let left = Layout.toolbarOrigin + Layout.navigationWidth(listening: listening)
+        let right = width - Layout.toolsWidth(listening: listening) - Layout.toolbarTrailing
+        let gap = (right - left - centerWidth) / 2
+        XCTAssertGreaterThanOrEqual(gap, 32)
+        XCTAssertEqual(left + gap + centerWidth / 2, (width + Layout.sidebar) / 2)
+        let start = Layout.navigationStart(width)
+        XCTAssertEqual(start, Layout.sidebar + Layout.inset(width - Layout.sidebar))
+        XCTAssertLessThanOrEqual(start + 68, left)
+      }
     }
   }
 

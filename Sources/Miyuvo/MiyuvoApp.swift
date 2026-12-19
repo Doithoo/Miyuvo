@@ -372,8 +372,11 @@ enum Layout {
   // Balance the two flexible spaces around search using the unified toolbar's outer margins.
   static let toolbarOrigin: CGFloat = 92
   static let toolbarTrailing: CGFloat = 4
-  static let toolsWidth: CGFloat = 150
-  static let navigationWidth = sidebar + toolsWidth + toolbarTrailing - toolbarOrigin
+  static let listeningTitleWidth: CGFloat = 150
+  static func toolsWidth(listening: Bool) -> CGFloat { listening ? 200 : 150 }
+  static func navigationWidth(listening: Bool) -> CGFloat {
+    sidebar + toolsWidth(listening: listening) + toolbarTrailing - toolbarOrigin
+  }
   static let compactThreshold: CGFloat = 1000
   static let compactSearch: CGFloat = 276
   static let regularSearch: CGFloat = 410
@@ -725,7 +728,8 @@ struct Shell: View {
       } else {
         tools
       }
-    }.frame(width: Layout.toolsWidth, alignment: .trailing)
+    }.frame(
+      width: Layout.toolsWidth(listening: lib.listening), alignment: .trailing)
   }
 
   private var navigation: some View {
@@ -742,7 +746,9 @@ struct Shell: View {
       }
     }
     .padding(.leading, Layout.navigationStart(width) - Layout.toolbarOrigin)
-    .frame(width: Layout.navigationWidth, alignment: .leading)
+    .frame(
+      width: Layout.navigationWidth(listening: lib.listening),
+      alignment: .leading)
   }
   @ViewBuilder var tools: some View {
     if exploring {
@@ -777,7 +783,7 @@ struct Shell: View {
         let status = player.waiting ? "正在加载" : player.playing ? "正在播放" : "已暂停"
         Text(status).font(.headline)
           .hoverHint(player.route.isEmpty ? status : player.route)
-          .frame(width: width, height: 34)
+          .frame(width: Layout.listeningTitleWidth, height: 34)
       } else {
         ToolbarSearch(width: width, editing: $editingSearch).environment(lib)
           .onAppear { if lib.focusWhenReady { DispatchQueue.main.async { lib.focusSearch() } } }

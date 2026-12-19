@@ -89,27 +89,12 @@ private struct LyricSizePicker: View {
 struct LyricControls: View {
   @Environment(Player.self) private var player
   @State private var presented = false
-  @State private var hover = false
+  @Environment(\.activeAccent) private var accent
 
   var body: some View {
-    Button {
-      presented.toggle()
-    } label: {
-      HStack(spacing: 5) {
-        Image(systemName: "slider.horizontal.3").font(.system(size: 13, weight: .medium))
-        Text("歌词设置").font(.system(size: 12, weight: .medium))
-      }
-      .foregroundStyle(hover || presented ? Color.primary : Color.secondary)
-      .padding(.horizontal, 9).frame(height: 28)
-      .background(.primary.opacity(hover || presented ? 0.08 : 0), in: Capsule())
-      .contentShape(Rectangle())
-    }
-    .buttonStyle(.plain)
-    .onHover { hover = $0 }
-    .accessibilityLabel("歌词设置")
-    .popover(isPresented: $presented, arrowEdge: .bottom) {
-      options
-    }
+    Glyph("slider.horizontal.3", "歌词设置") { presented.toggle() }
+      .foregroundStyle(presented ? accent : Color.primary)
+      .popover(isPresented: $presented, arrowEdge: .bottom) { options }
   }
 
   private var options: some View {

@@ -660,7 +660,7 @@ private struct QueuePlayButton: View {
     } label: {
       Label(
         player.playing ? player.playAction : player.progress.elapsed > 0 ? "继续播放" : "播放",
-        systemImage: player.playing ? "pause.fill" : "play.fill"
+        systemImage: player.playIcon
       ).padding(.horizontal, 8)
     }.buttonStyle(.bordered).controlSize(.large)
   }
@@ -765,19 +765,22 @@ struct SongRow: View {
   }
   let action: () -> Void
   @State private var hover = false
-  var rowAction: String { active && lib.page == .queue ? player.playAction : "播放" }
+  var rowAction: String { active ? player.playAction : "播放" }
+  func toggleOrPlay() {
+    if active { player.toggle() } else { action() }
+  }
   var active: Bool { lib.page == .queue ? player.index == position : player.current?.id == song.id }
   var body: some View {
     HStack(spacing: 12) {
-      Button(action: action) {
+      Button(action: toggleOrPlay) {
         Group {
-          if hover {
-            Image(
-              systemName: active && lib.page == .queue && player.playing
-                ? "pause.fill" : "play.fill"
-            ).foregroundStyle(active ? accent : Color.primary)
-          } else if active {
+          if active && player.waiting && !hover {
+            ProgressView().controlSize(.small)
+          } else if active && player.playing && !hover {
             PlayingMark(tint: accent).frame(width: 16, height: 16)
+          } else if active || hover {
+            Image(systemName: active ? player.playIcon : "play.fill")
+              .foregroundStyle(active ? accent : Color.primary)
           } else {
             Text(String(format: "%02d", position + 1)).lineLimit(1).minimumScaleFactor(0.6)
               .monospacedDigit().foregroundStyle(
@@ -849,7 +852,7 @@ struct SongRow: View {
       .onHover { hover = $0 }.contextMenu { actions }
   }
   @ViewBuilder var actions: some View {
-    Button(rowAction, action: action)
+    Button(rowAction, action: toggleOrPlay)
     if lib.page == .queue {
       if !active && !player.priority.contains(position) {
         Button("优先播放") { player.prioritize(position) }

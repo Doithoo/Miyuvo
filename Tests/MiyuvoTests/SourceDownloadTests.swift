@@ -109,10 +109,19 @@ final class SourceDownloadTests: XCTestCase {
     defer { try? FileManager.default.removeItem(at: root) }
     let player = Player(Library(root: root), system: false)
     XCTAssertEqual(player.playAction, "播放")
+    XCTAssertEqual(player.playIcon, "play.fill")
     player.playing = true
     XCTAssertEqual(player.playAction, "暂停")
+    XCTAssertEqual(player.playIcon, "pause.fill")
     player.waiting = true
     XCTAssertEqual(player.playAction, "取消加载")
+    XCTAssertEqual(player.playIcon, "stop.fill")
+    player.waiting = false
+    player.queue = [Catalog.stations[0]]
+    XCTAssertEqual(player.playAction, "停止直播")
+    XCTAssertEqual(player.playIcon, "stop.fill")
+    player.playing = false
+    XCTAssertEqual(player.playIcon, "play.fill")
     player.shuffle = true
     XCTAssertEqual(player.shuffleAction, "关闭随机播放")
     XCTAssertTrue(LoopMode.one.hint.contains(LoopMode.off.label))

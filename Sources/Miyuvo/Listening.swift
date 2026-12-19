@@ -282,7 +282,6 @@ private struct Lyrics: View {
   var body: some View {
     let lines = player.lyrics
     let active = player.activeLine
-    let footer: CGFloat = 34
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: fontSize * 0.88) {
@@ -301,7 +300,7 @@ private struct Lyrics: View {
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).id(line.id)
           }
-        }.padding(.vertical, max(0, height - footer) / 2)
+        }.padding(.vertical, height / 2)
       }.scrollIndicators(.hidden)
         .mask(
           LinearGradient(
@@ -318,9 +317,5 @@ private struct Lyrics: View {
           }
         }
     }.id(player.current?.id)
-      .padding(.bottom, footer)
-      .overlay(alignment: .bottomTrailing) {
-        LyricControls().id(player.current?.id)
-      }
   }
 }

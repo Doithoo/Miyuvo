@@ -815,11 +815,14 @@ struct Line: Identifiable, Equatable {
     library.notice = failures >= 3 ? "连续三首无法播放，已暂停。" + text : text
     syncSystem()
   }
-  var playAction: String {
-    if !playing { return "播放" }
-    if waiting { return "取消加载" }
-    return current?.live == true ? "停止直播" : "暂停"
+  private var playbackControl: (icon: String, label: String) {
+    if !playing { return ("play.fill", "播放") }
+    if waiting { return ("stop.fill", "取消加载") }
+    if current?.live == true { return ("stop.fill", "停止直播") }
+    return ("pause.fill", "暂停")
   }
+  var playIcon: String { playbackControl.icon }
+  var playAction: String { playbackControl.label }
   var shuffleAction: String { shuffle ? "关闭随机播放" : "开启随机播放" }
   var sleepActive: Bool { sleepEnd != nil || stopAfterTrack }
   var sleepHint: String {

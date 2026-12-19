@@ -32,7 +32,7 @@ struct BottomBar: View {
           if player.waiting {
             ProgressView().controlSize(.small)
           } else {
-            Image(systemName: player.playing ? "pause.fill" : "play.fill")
+            Image(systemName: player.playIcon)
               .font(.system(size: 20, weight: .semibold))
               .offset(x: player.playing ? 0 : 1)
           }
@@ -126,6 +126,7 @@ struct PlaybackTools: View {
         .tint(player.sleepActive ? accent : Color(nsColor: .secondaryLabelColor))
         .controlHint(player.sleepHint)
       if immersive {
+        if player.hasLyrics { LyricControls().id(player.current?.id) }
         let desktop = player.panels.lyricsVisible
         Glyph(
           desktop ? "captions.bubble.fill" : "captions.bubble", desktop ? "隐藏桌面歌词" : "显示桌面歌词", 16,
@@ -178,13 +179,11 @@ struct PlayButton: View {
     } label: {
       Circle().fill(.primary).frame(width: diameter, height: diameter)
         .overlay {
-          Image(
-            systemName: player.waiting ? "stop.fill" : player.playing ? "pause.fill" : "play.fill"
-          )
-          .font(.system(size: diameter * 0.42, weight: .bold)).foregroundStyle(
-            Color(nsColor: .textBackgroundColor)
-          )
-          .offset(x: player.playing ? 0 : 1)
+          Image(systemName: player.playIcon)
+            .font(.system(size: diameter * 0.42, weight: .bold)).foregroundStyle(
+              Color(nsColor: .textBackgroundColor)
+            )
+            .offset(x: player.playing ? 0 : 1)
         }
         .overlay { if player.waiting { ProgressView().controlSize(.small).offset(x: 30, y: -15) } }
     }.buttonStyle(ArtworkButton()).disabled(player.current == nil)
