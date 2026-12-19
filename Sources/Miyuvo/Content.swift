@@ -35,6 +35,9 @@ struct Content: View {
   }
   private var emptyLibrary: (symbol: String, title: String, hint: String)? {
     switch page {
+    case .downloads
+    where lib.downloads.records.isEmpty && lib.downloads.jobs.isEmpty && lib.downloads.issue == nil:
+      return ("arrow.down.circle", "还没有已下载的音乐", "在歌曲菜单中选择「下载到本机」，离线时也能收听。")
     case .local where lib.data.local.isEmpty:
       return ("music.note.house", "还没有本地音乐", "将音频文件或文件夹拖到这里，或按 ⌘O 导入。")
     case .likes where lib.data.likes.isEmpty:
@@ -52,7 +55,8 @@ struct Content: View {
     case .local:
       guard showAlbums, let selectedAlbum else { return lib.data.local }
       return lib.data.local.filter { $0.album == selectedAlbum }
-    case .list: return playlist.map { lib.data.tracks(in: $0) } ?? []
+    case .list:
+      return playlist.map { lib.data.tracks(in: $0, downloads: lib.downloads.saved) } ?? []
     case .radio: return Catalog.stations
     case .queue: return player.queue
     case .search(let term, .library):
@@ -130,7 +134,9 @@ struct Content: View {
           }
         }
         if page == .downloads { DownloadQueueView(store: lib.downloads) }
-        if emptyLibrary == nil && !editing { listHeader(tracks) }
+        if emptyLibrary == nil && !editing && (page != .downloads || !songs.isEmpty) {
+          listHeader(tracks)
+        }
         if page == .local && showAlbums && selectedAlbum == nil && !tracks.isEmpty {
           Albums(songs: tracks, selection: $selectedAlbum)
         } else if !tracks.isEmpty {
@@ -164,8 +170,8 @@ struct Content: View {
             Button("重试") { retry += 1 }
           }.frame(maxWidth: .infinity).padding(.vertical, 30)
         } else if !term.isEmpty {
-          ContentUnavailableView("歌单中没有匹配的歌曲", systemImage: "magnifyingglass")
-        } else if emptyLibrary == nil {
+          ContentUnavailableView("没有匹配的歌曲", systemImage: "magnifyingglass")
+        } else if emptyLibrary == nil && page != .downloads {
           empty
         }
       }.padding(.horizontal, inset).padding(.top, 18).padding(.bottom, Layout.endSpace).frame(
@@ -364,17 +370,14 @@ struct Content: View {
         } else if !tracks.isEmpty {
           playAll(tracks)
         }
-        if page == .downloads {
-          Text(lib.downloads.size).foregroundStyle(.secondary)
-          Spacer()
-          filterField
-        }
         if page == .radio {
           Text("SomaFM   ·   直播").foregroundStyle(.secondary)
         } else if page != .queue && !tracks.isEmpty {
           Text("\(tracks.count) 首").foregroundStyle(.secondary)
         }
+        if page == .downloads { Text("·  " + lib.downloads.size).foregroundStyle(.secondary) }
         Spacer()
+        if page == .downloads { filterField }
         if case .list = page {
           if !cached.isEmpty {
             Toggle("已有缓存", isOn: $onlyCached).toggleStyle(.button).help(
@@ -415,7 +418,8 @@ struct Content: View {
   var filterField: some View {
     HStack(spacing: 6) {
       Image(systemName: "line.3.horizontal.decrease").foregroundStyle(.secondary)
-      TextField("在歌单中筛选", text: $filter).textFieldStyle(.plain).focused(filterFocus)
+      TextField(page == .downloads ? "筛选已下载" : "在歌单中筛选", text: $filter).textFieldStyle(.plain)
+        .focused(filterFocus)
       if !filter.isEmpty {
         Button {
           filter = ""
@@ -441,7 +445,6 @@ struct Content: View {
   var empty: some View {
     let hint: String
     switch page {
-    case .downloads: hint = lib.downloads.jobs.isEmpty ? "从歌曲菜单选择「下载到本机」，离线也能收听。" : ""
     case .local: hint = "这张专辑中没有歌曲。"
     case .list where playlist?.rule != nil: hint = "没有符合条件的歌曲，可编辑规则。"
     case .list: hint = "在歌曲的更多菜单中选「添加到歌单」。"

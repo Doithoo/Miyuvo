@@ -42,6 +42,7 @@ import SwiftUI
           lib.data.recent = Array(Catalog.stations.prefix(6))
         }
         lib.discovery.select(env["MIYUVO_CATALOG"] == "audius" ? .audius : .wy)
+        if env["MIYUVO_PAGE"]?.hasPrefix("set-") == true { lib.go(.local) }
         switch env["MIYUVO_PAGE"] {
         case "recent", "queue", "listening", "playlist", "instrumental":
           if env["MIYUVO_FIXTURE"] == "1" {
@@ -101,7 +102,19 @@ import SwiftUI
   var body: some Scene {
     Window("Miyuvo", id: "main") {
       GeometryReader { geometry in Shell(width: geometry.size.width) }
+        #if DEBUG
+          .overlay {
+            if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+              ProcessInfo.processInfo.environment["MIYUVO_PAGE"]?.hasPrefix("set-") == true
+            {
+              Preferences().environment(updates).background(
+                Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 18)
+              ).shadow(radius: 15)
+            }
+          }
+        #endif
         .environment(library).environment(player)
+        .onOpenURL { library.openLink($0) }
         .preferredColorScheme(appearance.scheme)
         #if DEBUG
           .preferredColorScheme(
@@ -112,7 +125,13 @@ import SwiftUI
         .frame(minWidth: 890, minHeight: 558)
         .onAppear {
           lifecycle.player = player
+          #if DEBUG
+            if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil { return }
+          #endif
           updates.schedule()
+          if UserDefaults.standard.bool(forKey: "searchOnLaunch") {
+            DispatchQueue.main.async { library.focusSearch() }
+          }
         }
     }
     .windowToolbarStyle(.unified(showsTitle: false))
@@ -412,7 +431,9 @@ struct Sidebar: View {
               .contextMenu {
                 Button("导出歌单…") {
                   do {
-                    _ = try LibraryArchive(collection: CollectionData(lists: [list])).export(
+                    _ = try LibraryArchive(
+                      collection: CollectionData(lists: [list]), playlistOnly: true
+                    ).export(
                       list.name)
                   } catch { lib.notice = error.localizedDescription }
                 }

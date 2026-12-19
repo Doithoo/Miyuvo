@@ -172,10 +172,13 @@ enum DownloadFile {
   var issue: String?
   var removing: OfflineTrack?
   var pending = [Song]()
+  var skipped = 0
   var group: String?
   var saved: [Song] { records.map(\.song) }
   var size: String {
-    ByteCountFormatter.string(fromByteCount: records.reduce(0) { $0 + $1.bytes }, countStyle: .file)
+    if records.isEmpty { return "0 KB" }
+    return ByteCountFormatter.string(
+      fromByteCount: records.reduce(0) { $0 + $1.bytes }, countStyle: .file)
   }
   init(root: URL) {
     index = root.appending(path: "Downloads.json")
@@ -205,10 +208,11 @@ enum DownloadFile {
       !$0.local && !$0.live && ($0.needsSource || $0.source == "audius")
         && seen.insert($0.id).inserted
     }
+    skipped = songs.count - pending.count
     if pending.isEmpty { library?.notice = "所选歌曲已在本机或下载列表中，或不支持下载。" }
   }
-  func enqueue() {
-    let songs = pending
+  func enqueue(_ requested: [Song]? = nil) {
+    let songs = requested ?? pending
     pending = []
     for song in songs where !jobs.contains(where: { $0.id == song.id }) {
       jobs.append(Job(song: song, group: group))

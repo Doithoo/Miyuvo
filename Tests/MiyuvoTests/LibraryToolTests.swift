@@ -31,6 +31,13 @@ final class LibraryToolTests: XCTestCase {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }
     let lib = Library(root: dir)
+    lib.openLink(URL(string: "miyuvo://show/downloads")!)
+    XCTAssertEqual(lib.page, .downloads)
+    lib.openLink(URL(string: "miyuvo://search?q=Morning%20Light")!)
+    XCTAssertEqual(lib.query, "Morning Light")
+    XCTAssertEqual(lib.page, .downloads)
+    lib.openLink(URL(string: "miyuvo://play?q=Bad")!)
+    XCTAssertEqual(lib.page, .downloads)
     lib.rememberSearch = true
     for i in 0...15 {
       lib.query = "M \(i)"

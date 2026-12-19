@@ -1,12 +1,12 @@
 # Miyuvo · 觅悠
 
-读作 Mi–yu–vo，当前版本为 1.5.0。
+读作 Mi–yu–vo，当前版本为 2.0.0。
 
 一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。播放器源码和原创插画采用 MIT 许可。
 
 ## 安装
 
-在 [GitHub Releases](https://github.com/Doithoo/Miyuvo/releases/latest) 下载 Apple Silicon 版 `Miyuvo-1.5.0-arm64.dmg`（macOS 14 或更新版本）。打开磁盘映像，将 Miyuvo 拖到 Applications，再推出映像。已有安装请先退出播放器并替换原位置的应用，避免同时保留两份。当前版本使用本机临时签名，未经 Apple 公证，首次打开可能受到系统限制。ZIP 同时供应用内更新使用。
+在 [GitHub Releases](https://github.com/Doithoo/Miyuvo/releases/latest) 下载 Apple Silicon 版 `Miyuvo-2.0.0-arm64.dmg`（macOS 14 或更新版本）。打开磁盘映像，将 Miyuvo 拖到 Applications，再推出映像。已有安装请先退出播放器并替换原位置的应用，避免同时保留两份。当前版本使用本机临时签名，未经 Apple 公证，首次打开可能受到系统限制。ZIP 同时供应用内更新使用。
 
 ## 续听和播放队列
 
@@ -120,7 +120,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 ## 0.8 · 快捷控制
 
 - 点系统菜单栏中的声波，可查看封面、切歌、定位、喜欢及返回主窗口。「播放」菜单中按 ⇧⌘M 可开关置顶迷你播放器。
-- 「设置 → 通用」可以隐藏菜单栏播放器，也可选择启用全局快捷键。⌃⌥空格播放或暂停，⌃⌥← 和 ⌃⌥→ 切歌。仅注册这三个组合，发生冲突时会撤销注册并提示。
+- 「设置 → 通用」可以隐藏菜单栏播放器。在「设置 → 快捷键」启用全局快捷键。默认 ⌃⌥空格播放或暂停，⌃⌥← 和 ⌃⌥→ 切歌。
 
 ## 0.9 · 本地音效
 
@@ -138,7 +138,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 维护者运行 `./scripts/release.sh` 生成 DMG、应用 ZIP、源码 ZIP、校验文件和签名更新清单。打包时自动挂载并核对 DMG 内容和应用签名。发布时同一 Release 应包含全部五个文件，发行说明优先链接到 DMG。签名脚本只读取本机 `~/Library/Application Support/MiyuvoRelease/signing.key`。请单独加密备份私钥，切勿提交或上传。已有更新通道请勿重新生成密钥。独立分支如要创建自己的更新通道，需修改仓库标识，在全新发行环境移除分支中的旧公钥后运行 `swift scripts/sign-release.swift --initialize`，只提交新公钥。
 
-在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/1.5.0" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
+在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/2.0.0" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
 
 ## 1.1 · 下载与离线播放
 
@@ -160,4 +160,14 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 ## 1.5 · 音频输出与控制
 
-在「音效」中单独指定 Miyuvo 的输出设备，切换后从原位置重新加载。已指定的设备不可用时暂停。音乐支持 0.5 到 2 倍保调播放，直播保留原速。「通用」可以录制全局快捷键，Esc 取消。启用后检查系统注册冲突。
+在「音效」中单独指定 Miyuvo 的输出设备，切换后从原位置重新加载。已指定的设备不可用时暂停。音乐支持 0.5 到 2 倍保调播放，直播保留原速。「快捷键」可以录制全局快捷键，Esc 取消。启用后检查系统注册冲突。
+
+## 2.0 · 设备同步与资料库
+
+「设置 → 设备同步」默认关闭。两台 Mac 选择同一受信任的专用共享文件夹，核对彼此的识别码，在两端点「配对并合并」。每台 Mac 各写一个 JSON，运行时每分钟检查一次，可立即同步。文件夹同步由 iCloud 云盘等提供。文件需在本机可读，单个设备文件最多 32 MB。
+
+- 选择并确认文件夹就会写入明文收藏。目录访问者可以读写这些文件，识别码用于区分设备，配对只控制是否合并。请仅使用自己的私有文件夹。解除配对会停止从该设备合并，停止同步后已有共享副本仍保留。
+- 支持普通歌单和喜欢中的 Audius、网易云、酷我等在线歌曲。同步歌单名称、歌曲信息和必要的曲目标识。排除音频、本地文件、脚本、代理、播放链接、封面、智能歌单和历史。在另一台 Mac 上播放 LX 曲目仍需自行配置可信的可用音源。
+- 按歌单与曲目标识去重，补充新增收藏。冲突时保留本机已有顺序、名称和歌曲版本，重命名、移除与删除仅影响本机。合并前在本机创建快照。可单独开启共享当前在线歌曲和进度，另一台设备点击续听才会切换播放队列。
+- 智能歌单可选「已下载」。通用设置可控制启动时聚焦搜索，以及提交后清空输入框。恢复预览区分新增、相同和冲突的歌单。
+- 本地 URL 接口支持 `miyuvo://show/downloads`、`miyuvo://show/likes`、`miyuvo://show/queue`、`miyuvo://show/local` 和 `miyuvo://search?q=Morning%20Light`。搜索仅填入关键词，按回车才提交。接口不启动常驻网络服务。

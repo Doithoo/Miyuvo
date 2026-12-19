@@ -5,6 +5,7 @@ struct LibraryArchive: Codable {
   var format = 1
   var created = Date()
   var collection: CollectionData
+  var playlistOnly: Bool? = false
   var summary: String {
     "\(collection.lists.count) 个歌单，\(collection.likes.count) 首喜欢，\(collection.local.count) 个本地引用"
   }
@@ -32,9 +33,31 @@ struct LibraryArchive: Codable {
   func write(_ url: URL) throws {
     try JSONEncoder().encode(self).write(to: url, options: .atomic)
   }
+  func preview(_ data: CollectionData) -> String {
+    var common = 0
+    var conflicts = 0
+    for list in collection.lists {
+      guard let other = data.lists.first(where: { $0.id == list.id }) else { continue }
+      common += 1
+      if other != list { conflicts += 1 }
+    }
+    let liked = Set(data.likes.map(\.id))
+    let newLikes = Set(collection.likes.map(\.id)).subtracting(liked).count
+    return
+      "歌单新增 \(collection.lists.count-common) 个，相同 \(common-conflicts) 个，冲突 \(conflicts) 个。新增喜欢 \(newLikes) 首。"
+  }
   func merging(into data: CollectionData) -> CollectionData {
     var result = data
-    result.merge(collection.lists)
+    for list in collection.lists {
+      if let i = result.lists.firstIndex(where: { $0.id == list.id }) {
+        if result.lists[i].rule == nil && list.rule == nil {
+          var ids = Set(result.lists[i].songs.map(\.id))
+          result.lists[i].songs += list.songs.filter { ids.insert($0.id).inserted }
+        }
+      } else {
+        result.lists.append(list)
+      }
+    }
     result.collect(collection.likes, into: nil)
     var ids = Set(result.local.map(\.id))
     result.local += collection.local.filter { ids.insert($0.id).inserted }
@@ -101,13 +124,10 @@ struct LibraryTools: View {
       Button("合并") { restore(archive, false) }
       Button("替换资料库", role: .destructive) { restore(archive, true) }
         .disabled(
-          archive.collection.lists.count == 1 && archive.collection.likes.isEmpty
-            && archive.collection.local.isEmpty && archive.collection.recent.isEmpty)
+          archive.playlistOnly == true)
     } message: { archive in
-      let existing = Set(library.data.lists.map(\.id))
-      let common = archive.collection.lists.filter { existing.contains($0.id) }.count
       Text(
-        "\(archive.created.formatted())\n\(archive.summary)。其中 \(common) 个歌单与本机重合。\n合并会补充新曲目并保留本机历史。替换会覆盖现有资料库。两种方式都会先创建本地快照。"
+        "\(archive.created.formatted())\n\(archive.summary)。\n\(archive.preview(library.data))\n合并为普通歌单补充新曲目，保留本机名称、版本、规则和历史。替换会覆盖资料库。操作前自动创建快照。"
       )
     }
   }

@@ -6,6 +6,7 @@ struct SmartRule: Codable, Equatable {
     case liked = "我喜欢"
     case recent = "最近播放"
     case local = "本地音乐"
+    case downloads = "已下载"
   }
   var pool = Pool.all
   var artist = ""
@@ -22,14 +23,16 @@ struct SmartRule: Codable, Equatable {
   }
 }
 extension CollectionData {
-  func tracks(in list: Playlist) -> [Song] {
+  func tracks(in list: Playlist, downloads: [Song] = []) -> [Song] {
     guard let rule = list.rule else { return list.songs }
     let input: [Song]
     switch rule.pool {
     case .liked: input = likes
     case .recent: input = recent
     case .local: input = local
-    case .all: input = local + likes + lists.filter { $0.rule == nil }.flatMap(\.songs) + recent
+    case .downloads: input = downloads
+    case .all:
+      input = downloads + local + likes + lists.filter { $0.rule == nil }.flatMap(\.songs) + recent
     }
     var seen = Set<String>()
     return input.filter { rule.matches($0) && seen.insert($0.id).inserted }
@@ -95,7 +98,9 @@ struct RuleEditor: View {
         Stepper(
           rule.minimum == 0 ? "时长不限" : "至少 \(rule.minimum) 分钟", value: $rule.minimum, in: 0...60)
       }.textFieldStyle(.roundedBorder)
-      Text("同时满足以上条件 · 匹配 \(lib.data.tracks(in:preview).count) 首，随资料库自动更新").foregroundStyle(
+      Text(
+        "同时满足以上条件 · 匹配 \(lib.data.tracks(in:preview,downloads:lib.downloads.saved).count) 首，随资料库自动更新"
+      ).foregroundStyle(
         .secondary)
       HStack {
         Spacer()

@@ -107,7 +107,7 @@ struct CollectionData: Codable {
     listening = false
     page = target
     if case .search(let term, let catalog) = target {
-      query = term
+      query = UserDefaults.standard.bool(forKey: "clearSearch") ? "" : term
       provider = catalog
     } else {
       query = ""
@@ -305,11 +305,35 @@ struct CollectionData: Codable {
     future.removeAll()
     show(dest)
   }
+  func openLink(_ url: URL) {
+    guard url.scheme == "miyuvo", url.user == nil, url.password == nil, url.port == nil else {
+      return
+    }
+    switch url.host {
+    case "show":
+      if let target = [
+        "/downloads": Page.downloads, "/likes": .likes, "/queue": .queue, "/local": .local,
+      ][url.path] {
+        go(target)
+      }
+    case "search":
+      guard
+        let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: {
+          $0.name == "q"
+        })?.value?.trimmingCharacters(in: .whitespacesAndNewlines), !q.isEmpty, q.count <= 120
+      else { return }
+      listening = false
+      query = q
+      focusSearch()
+    default: break
+    }
+  }
   func search() {
     let text = query.trimmingCharacters(in: .whitespacesAndNewlines)
     if !text.isEmpty {
       if rememberSearch { history = Array(([text] + history.filter { $0 != text }).prefix(12)) }
       go(.search(text, provider))
+      if UserDefaults.standard.bool(forKey: "clearSearch") { query = "" }
     }
   }
   func like(_ song: Song) {

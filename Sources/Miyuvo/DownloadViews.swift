@@ -125,17 +125,18 @@ struct DownloadConfirmation: ViewModifier {
     content.alert(
       "下载 \(downloads.pending.count) 首歌曲？",
       isPresented: Binding(
-        get: { !downloads.pending.isEmpty }, set: { if !$0 { downloads.pending = [] } })
-    ) {
+        get: { !downloads.pending.isEmpty }, set: { if !$0 { downloads.pending = [] } }),
+      presenting: downloads.pending.isEmpty ? nil : downloads.pending
+    ) { songs in
       Button("取消", role: .cancel) {}
-      if downloads.pending.contains(where: \.needsSource) && lib.active == nil {
+      if songs.contains(where: \.needsSource) && lib.active == nil {
         Button("选择音源…") { lib.showSources = true }
       } else {
-        Button("开始下载") { downloads.enqueue() }
+        Button("开始下载") { downloads.enqueue(songs) }
       }
-    } message: {
+    } message: { _ in
       Text(
-        "仅下载有权保存的音乐。已跳过重复项、本地文件和直播。自定义音源会收到曲目信息。\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
+        "仅下载有权保存的音乐。跳过 \(downloads.skipped) 项（已有、重复、本地文件或不支持下载）。自定义音源会收到曲目信息。\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
       )
     }
     .alert(

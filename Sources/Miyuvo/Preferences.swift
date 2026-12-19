@@ -2,16 +2,18 @@ import MiyuvoNetwork
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-  case general, playback, sound, lyrics, downloads, library, network, updates
+  case general, playback, sound, lyrics, downloads, keys, library, sync, network, updates
   var id: Self { self }
   var item: (String, String, String) {
     switch self {
-    case .general: return ("通用", "gearshape", "外观 主题 搜索 历史 菜单栏 快捷键")
+    case .general: return ("通用", "gearshape", "外观 主题 搜索 历史 菜单栏 聚焦 清空")
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
     case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 时间 锁定 校准 菜单栏")
     case .sound: return ("音效", "slider.horizontal.3", "输出 倍速 均衡 淡入淡出 无缝")
     case .downloads: return ("下载", "arrow.down.circle", "离线 目录 歌词 封面 储存 文件 空间")
     case .library: return ("资料库", "books.vertical", "备份 恢复 导入 导出 位置 歌单")
+    case .keys: return ("快捷键", "keyboard", "全局 快捷键 按键 录制")
+    case .sync: return ("设备同步", "arrow.triangle.2.circlepath.icloud", "配对 共享 iCloud 续听")
     case .network: return ("网络", "network", "代理 连接 测试")
     case .updates: return ("更新", "arrow.triangle.2.circlepath", "版本 升级 GitHub")
     }
@@ -38,12 +40,24 @@ struct Preferences: View {
   @AppStorage("showAlbums") private var albums = false
   @AppStorage("settingsTab") private var tab = SettingsTab.general
 
+  @AppStorage("searchOnLaunch") private var searchOnLaunch = false
+  @AppStorage("clearSearch") private var clearSearch = false
   @State private var keyword = ""
   var body: some View {
     let choices = SettingsTab.allCases.filter {
       keyword.isEmpty || ($0.item.0 + " " + $0.item.2).localizedCaseInsensitiveContains(keyword)
     }
-    let selected = choices.contains(tab) ? tab : choices.first
+    #if DEBUG
+      let preview =
+        ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] == nil
+        ? nil
+        : ProcessInfo.processInfo.environment["MIYUVO_PAGE"].flatMap {
+          SettingsTab(rawValue: String($0.dropFirst(4)))
+        }
+      let selected = preview ?? (choices.contains(tab) ? tab : choices.first)
+    #else
+      let selected = choices.contains(tab) ? tab : choices.first
+    #endif
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 8) {
         HStack(spacing: 6) {
@@ -87,12 +101,14 @@ struct Preferences: View {
         ContentUnavailableView("未找到相关设置", systemImage: "magnifyingglass")
       }
     }.formStyle(.grouped).toggleStyle(.switch).tint(.miyuvo)
-      .frame(width: 726, height: 528).preferredColorScheme(appearance.scheme)
+      .frame(width: 726, height: 586).preferredColorScheme(appearance.scheme)
   }
   @ViewBuilder private func pane(_ selection: SettingsTab) -> some View {
     @Bindable var library = library
     @Bindable var player = player
     switch selection {
+    case .keys: Form { KeySettings() }
+    case .sync: SyncSettings()
     case .lyrics: LyricSettings()
     case .general:
       Form {
@@ -108,8 +124,9 @@ struct Preferences: View {
         Section("快捷控制") {
           Toggle("在菜单栏显示播放器", isOn: $showStatusPlayer)
         }
-        KeySettings()
         Section("搜索") {
+          Toggle("启动后聚焦搜索框", isOn: $searchOnLaunch)
+          Toggle("提交搜索后清空输入框", isOn: $clearSearch)
           Toggle("在本机保留最近 12 次搜索", isOn: $library.rememberSearch)
           if !library.history.isEmpty { Button("清空历史") { library.history = [] } }
           Picker("搜索曲库", selection: $library.provider) {

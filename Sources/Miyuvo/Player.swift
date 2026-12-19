@@ -61,6 +61,13 @@ struct Line: Identifiable, Equatable {
 
 @MainActor @Observable final class Player {
   let library: Library
+  let sync = LibrarySync()
+  func resumeShared(_ position: SharedPosition) {
+    guard position.track.valid else { return }
+    queue = [position.track.song]
+    order = PlaybackOrder()
+    start(0, from: Double(position.elapsed))
+  }
   let outputs = OutputMonitor()
   static let speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
   var speed = 1.0 {
@@ -86,6 +93,7 @@ struct Line: Identifiable, Equatable {
     guard outputs.selection.isEmpty || outputs.selected != nil else {
       reset()
       failure = "所选输出设备不可用，请在「设置 → 音效」中切换。"
+      library.notice = failure
       syncSystem()
       return false
     }
@@ -263,6 +271,7 @@ struct Line: Identifiable, Equatable {
         blocks = saved
       }
       outputs.start(self)
+      sync.start(self)
       shortcuts.restore()
       let savedRate = UserDefaults.standard.double(forKey: "speed")
       if Self.speeds.contains(savedRate) { speed = savedRate }
@@ -317,6 +326,7 @@ struct Line: Identifiable, Equatable {
   }
   func shutdown() {
     outputs.stop()
+    sync.stop()
     shortcuts.stop()
     saveQueue()
     setSleep(minutes: nil)
