@@ -96,21 +96,22 @@ struct TrackDownloadButton: View {
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) var lib
   let song: Song
+  var size: CGFloat = 14
   var body: some View {
     let store = lib.downloads
     if let job = store.jobs.first(where: { $0.id == song.id }) {
       Glyph(
         job.error == nil ? "arrow.down.to.line" : "exclamationmark.triangle",
-        job.error == nil ? "查看下载任务" : "下载失败，查看任务", 14
+        job.error == nil ? "查看下载任务" : "下载失败，查看任务", size
       ) {
         lib.go(.downloads)
       }.foregroundStyle(job.error == nil ? accent : Color.orange)
     } else if let saved = store.record(song.id), saved.available {
-      Glyph("checkmark", "已下载，在 Finder 中显示", 14) {
+      Glyph("checkmark", "已下载，在 Finder 中显示", size) {
         NSWorkspace.shared.activateFileViewerSelecting([saved.file])
       }.foregroundStyle(.secondary)
     } else {
-      Glyph("arrow.down", store.record(song.id) == nil ? "下载当前歌曲" : "重新下载当前歌曲", 14) {
+      Glyph("arrow.down", store.record(song.id) == nil ? "下载当前歌曲" : "重新下载当前歌曲", size) {
         store.ask([song])
       }.foregroundStyle(Color(nsColor: .secondaryLabelColor))
     }

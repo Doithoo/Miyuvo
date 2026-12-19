@@ -176,18 +176,21 @@ struct ListeningView: View {
         art: song.art, palette: palette, layout: layout, width: width, lyrics: lyrics
       )
       .padding(.bottom, compact ? 20 : 32)
-      VStack(alignment: lyrics ? .leading : .center, spacing: 6) {
-        Text(song.name).font(.system(size: compact ? 21 : 27, weight: .bold))
-          .lineLimit(1).minimumScaleFactor(0.8).hoverHint(song.name)
-        if !info.isEmpty {
-          Text(info).font(.system(size: compact ? 13 : 15)).foregroundStyle(.secondary)
-            .lineLimit(2).multilineTextAlignment(lyrics ? .leading : .center).hoverHint(info)
+      HStack(spacing: 8) {
+        VStack(alignment: lyrics ? .leading : .center, spacing: 6) {
+          Text(song.name).font(.system(size: compact ? 21 : 27, weight: .bold))
+            .lineLimit(1).minimumScaleFactor(0.8).hoverHint(song.name)
+          if !info.isEmpty {
+            Text(info).font(.system(size: compact ? 13 : 15)).foregroundStyle(.secondary)
+              .lineLimit(2).multilineTextAlignment(lyrics ? .leading : .center).hoverHint(info)
+          }
+        }.frame(maxWidth: .infinity, alignment: lyrics ? .leading : .center)
+        if lyrics {
+          HStack(spacing: 4) {
+            download(song)
+            favorite(song)
+          }.fixedSize()
         }
-      }.padding(.trailing, lyrics ? 40 : 0).frame(
-        maxWidth: .infinity, alignment: lyrics ? .leading : .center
-      )
-      .overlay(alignment: .trailing) {
-        if lyrics { favorite(song) }
       }
       .padding(.bottom, compact ? 14 : 21)
       if song.live {
@@ -207,10 +210,15 @@ struct ListeningView: View {
         }
         .foregroundStyle(player.loop == .off ? Color.secondary : accent)
       }.frame(maxWidth: .infinity)
+        .overlay(alignment: .leading) { if !lyrics { download(song) } }
         .overlay(alignment: .trailing) { if !lyrics { favorite(song) } }
         .padding(.top, compact ? 12 : 20)
     }.frame(width: layout.controls)
   }
+  @ViewBuilder private func download(_ song: Song) -> some View {
+    if song.supportsDownload { TrackDownloadButton(song: song, size: 17) }
+  }
+
   private func favorite(_ song: Song) -> some View {
     Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 17) {
       lib.like(song)
@@ -274,6 +282,7 @@ private struct Lyrics: View {
   var body: some View {
     let lines = player.lyrics
     let active = player.activeLine
+    let footer: CGFloat = 34
     ScrollViewReader { proxy in
       ScrollView {
         LazyVStack(alignment: .leading, spacing: fontSize * 0.88) {
@@ -292,30 +301,26 @@ private struct Lyrics: View {
                 .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).id(line.id)
           }
-        }.padding(.vertical, height / 2)
+        }.padding(.vertical, max(0, height - footer) / 2)
       }.scrollIndicators(.hidden)
         .mask(
           LinearGradient(
             colors: [.clear, .black, .black, .black, .clear], startPoint: .top, endPoint: .bottom)
         )
         .onChange(of: height) { _, _ in proxy.scrollTo(active ?? 0, anchor: .center) }
+        .onChange(of: fontSize) { _, _ in proxy.scrollTo(active ?? 0, anchor: .center) }
+        .onChange(of: player.words.translation) { _, _ in
+          proxy.scrollTo(active ?? 0, anchor: .center)
+        }
         .onChange(of: active, initial: true) { old, i in
           withAnimation(reduce || old == nil ? nil : .easeInOut(duration: 0.3)) {
             proxy.scrollTo(i ?? 0, anchor: .center)
           }
         }
     }.id(player.current?.id)
+      .padding(.bottom, footer)
       .overlay(alignment: .bottomTrailing) {
-        Menu {
-          Button(player.words.translation ? "隐藏译文" : "显示译文") { player.words.translation.toggle() }
-          Divider()
-          Text(String(format: "本曲校准 %+.1f 秒", player.delay))
-          Button("提前 0.1 秒") { player.delay -= 0.1 }
-          Button("延后 0.1 秒") { player.delay += 0.1 }
-          Button("重置校准") { player.delay = 0 }
-        } label: {
-          Image(systemName: "textformat.size")
-        }.menuStyle(.borderlessButton).tint(.secondary).fixedSize().controlHint("歌词显示与时间校准")
+        LyricControls().id(player.current?.id)
       }
   }
 }

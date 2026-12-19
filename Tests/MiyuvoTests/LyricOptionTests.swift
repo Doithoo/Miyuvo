@@ -3,6 +3,20 @@ import XCTest
 @testable import Miyuvo
 
 final class LyricOptionTests: XCTestCase {
+  func testCalibrationLabelsAndBounds() {
+    var options = LyricOptions()
+    let key = "track"
+    XCTAssertEqual(LyricOptions.timingLabel(options[key]), "0.0 秒")
+    options[key] -= 0.1
+    XCTAssertEqual(LyricOptions.timingLabel(options[key]), "提前 0.1 秒")
+    options[key] += 0.2
+    XCTAssertEqual(LyricOptions.timingLabel(options[key]), "延后 0.1 秒")
+    options[key] = 31
+    XCTAssertEqual(options[key], 30)
+    options[key] = 0
+    XCTAssertEqual(options, LyricOptions())
+  }
+
   @MainActor func testTiming() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

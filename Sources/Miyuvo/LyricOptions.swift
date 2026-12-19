@@ -7,11 +7,12 @@ struct LyricOptions: Codable, Equatable {
   var hidePaused = false
   var opacity = 0.55
   var menu = false
+  static let offsetLimit = 30.0
   private var offsets = [String: Double]()
   subscript(_ id: String) -> Double {
     get { offsets[id] ?? 0 }
     set {
-      let value = min(30, max(-30, (newValue * 10).rounded() / 10))
+      let value = min(Self.offsetLimit, max(-Self.offsetLimit, (newValue * 10).rounded() / 10))
       offsets[id] = value == 0 ? nil : value
     }
   }
@@ -52,17 +53,93 @@ extension Player {
   }
   var activeLine: Int? { hasLyrics ? Line.active(lyrics, at: progress.elapsed - delay) : nil }
 }
+extension LyricOptions {
+  static func timingLabel(_ delay: Double) -> String {
+    if delay == 0 { return "0.0 秒" }
+    return (delay > 0 ? "延后 " : "提前 ") + String(format: "%.1f 秒", abs(delay))
+  }
+}
+
 struct LyricTiming: View {
   @Environment(Player.self) var player
   var body: some View {
-    HStack(spacing: 10) {
-      Glyph("minus.circle", "歌词提前 0.1 秒", 16) { player.delay -= 0.1 }
-      Text(String(format: "%+.1f 秒", player.delay)).monospacedDigit().frame(width: 68)
-      Glyph("plus.circle", "歌词延后 0.1 秒", 16) { player.delay += 0.1 }
+    HStack(spacing: 8) {
+      Button("提前 0.1 秒") { player.delay -= 0.1 }
+        .disabled(player.delay <= -LyricOptions.offsetLimit)
+      Button("延后 0.1 秒") { player.delay += 0.1 }
+        .disabled(player.delay >= LyricOptions.offsetLimit)
       Button("重置") { player.delay = 0 }.disabled(player.delay == 0)
     }.disabled(player.current == nil)
   }
 }
+private struct LyricSizePicker: View {
+  @Environment(Player.self) private var player
+
+  var body: some View {
+    @Bindable var player = player
+    Picker("字号", selection: $player.words.size) {
+      Text("小").tag(0.85)
+      Text("标准").tag(1.0)
+      Text("大").tag(1.18)
+      Text("更大").tag(1.35)
+    }.pickerStyle(.segmented)
+  }
+}
+
+struct LyricControls: View {
+  @Environment(Player.self) private var player
+  @State private var presented = false
+  @State private var hover = false
+
+  var body: some View {
+    Button {
+      presented.toggle()
+    } label: {
+      HStack(spacing: 5) {
+        Image(systemName: "slider.horizontal.3").font(.system(size: 13, weight: .medium))
+        Text("歌词设置").font(.system(size: 12, weight: .medium))
+      }
+      .foregroundStyle(hover || presented ? Color.primary : Color.secondary)
+      .padding(.horizontal, 9).frame(height: 28)
+      .background(.primary.opacity(hover || presented ? 0.08 : 0), in: Capsule())
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .onHover { hover = $0 }
+    .accessibilityLabel("歌词设置")
+    .popover(isPresented: $presented, arrowEdge: .bottom) {
+      options
+    }
+  }
+
+  private var options: some View {
+    @Bindable var player = player
+    return VStack(alignment: .leading, spacing: 14) {
+      LyricSizePicker()
+      if player.lyrics.contains(where: { !$0.translation.isEmpty }) {
+        HStack {
+          Text("显示译文").accessibilityHidden(true)
+          Spacer()
+          Toggle("显示译文", isOn: $player.words.translation).labelsHidden().toggleStyle(.switch)
+        }
+      } else {
+        Text("本曲暂无译文").foregroundStyle(.secondary)
+      }
+      Divider()
+      VStack(alignment: .leading, spacing: 6) {
+        HStack {
+          Text("本曲时间校准")
+          Spacer()
+          Text(LyricOptions.timingLabel(player.delay)).monospacedDigit().foregroundStyle(.secondary)
+        }
+        LyricTiming()
+      }
+    }
+    .frame(width: 238, alignment: .leading)
+    .padding(16)
+  }
+}
+
 struct LyricSettings: View {
   @Environment(Player.self) var player
   @AppStorage("showStatusPlayer") var show = true
@@ -71,14 +148,12 @@ struct LyricSettings: View {
     Form {
       Section("同步歌词") {
         Toggle("显示同一时间的译文", isOn: $player.words.translation)
-        Picker("字号", selection: $player.words.size) {
-          Text("小").tag(0.85)
-          Text("标准").tag(1.0)
-          Text("大").tag(1.18)
-          Text("更大").tag(1.35)
-        }.pickerStyle(.segmented)
-        LabeledContent("当前歌曲校准") { LyricTiming() }
-        Text("正值让歌词延后，负值让歌词提前。每首歌单独记忆，译文取决于歌词来源。").font(.callout).foregroundStyle(.secondary)
+        LyricSizePicker()
+        LabeledContent("当前歌曲校准") {
+          Text(LyricOptions.timingLabel(player.delay)).monospacedDigit().foregroundStyle(.secondary)
+          LyricTiming()
+        }
+        Text("每首歌单独记忆校准时间，译文取决于歌词来源。").font(.callout).foregroundStyle(.secondary)
       }
       Section("桌面歌词") {
         Toggle(

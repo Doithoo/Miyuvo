@@ -1,6 +1,6 @@
 # Miyuvo · 觅悠
 
-读作 Mi–yu–vo，当前版本为 2.1.2。
+读作 Mi–yu–vo，当前版本为 2.1.3。
 
 一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。播放器源码和原创插画采用 MIT 许可。
 
@@ -126,6 +126,9 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 点击播放栏的封面、歌名或歌词图标，在主内容区展开正在播放。同步歌词与封面并排显示，点击歌词可跳转。没有同步歌词时封面居中。点击左上角向下箭头、按 Esc 或 ⌘[ 回到原页面，也可以直接点击侧栏切换页面。按 ⇧⌘L 显示或隐藏置顶桌面歌词，可拖动定位。支持同名 UTF-8 LRC、同时间戳的翻译及毫秒偏移。
 
+- 点歌词区右下角的「歌词设置」，可调整字号、切换译文或按 0.1 秒的步长校准歌词。字号和译文偏好与「设置 → 歌词」同步，时间校准只影响当前歌曲。
+- 支持下载的歌曲会显示向下箭头。有歌词时箭头在爱心左边，封面居中时在播放控制区最左侧。点箭头确认下载，下载中可点同一位置查看任务，下载完成后点对勾可在 Finder 中定位文件。
+
 ## 0.7 · 整理歌单
 
 - 「我的歌单」旁的加号可创建普通或智能歌单。智能歌单按来源、歌名、艺人、专辑和时长综合筛选，自动去重。点「编辑规则」可修改条件。
@@ -152,7 +155,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 维护者运行 `./scripts/release.sh` 生成 DMG、应用 ZIP、源码 ZIP、校验文件和签名更新清单。打包时自动挂载并核对 DMG 内容和应用签名。发布时同一 Release 应包含全部五个文件，发行说明优先链接到 DMG。签名脚本只读取本机 `~/Library/Application Support/MiyuvoRelease/signing.key`。请单独加密备份私钥，切勿提交或上传。已有更新通道请勿重新生成密钥。独立分支如要创建自己的更新通道，需修改仓库标识，在全新发行环境移除分支中的旧公钥后运行 `swift scripts/sign-release.swift --initialize`，只提交新公钥。
 
-在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/2.1.2" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
+在本地发行完成后，可运行 `MIYUVO_RELEASE_TEST="$PWD/dist/2.1.3" swift test --filter UpdateTests` 测试签名、校验、版本回退拦截及临时目录内的整包替换。把变量改为 `github` 时使用实际私有发行资产测试。测试不会替换已安装的应用。
 
 ## 1.1 · 下载与离线播放
 
