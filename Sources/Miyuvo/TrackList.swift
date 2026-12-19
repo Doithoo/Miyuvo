@@ -58,7 +58,6 @@ enum TrackFilter: String {
   case all = "所有歌曲"
   case liked = "仅喜欢"
   case downloaded = "仅已下载"
-  case cached = "仅 LX 缓存"
 }
 
 struct TrackOrder: Equatable {
@@ -73,7 +72,7 @@ struct TrackOrder: Equatable {
 
   func rows(
     _ input: [Song], term: String, filter: TrackFilter, data: CollectionData,
-    cached: Set<String>, downloaded: Set<String>
+    downloaded: Set<String>
   ) -> [Song] {
     let likes = field == .liked || filter == .liked ? Set(data.likes.map(\.id)) : []
     let query = term.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -83,7 +82,6 @@ struct TrackOrder: Equatable {
       : input.filter { song in
         switch filter {
         case .liked where !likes.contains(song.id): return false
-        case .cached where !cached.contains(song.id): return false
         case .downloaded where !downloaded.contains(song.id): return false
         default: break
         }
@@ -208,7 +206,6 @@ struct TrackOptionsMenu: View {
   @Binding var plays: Bool
   @Binding var cover: Bool
   let page: Page
-  let hasCache: Bool
   let source: String?
   let chooseSource: () -> Void
 
@@ -219,7 +216,6 @@ struct TrackOptionsMenu: View {
       filter(.all)
       if page != .likes { filter(.liked) }
       if page != .downloads { filter(.downloaded) }
-      if hasCache || scope == .cached { filter(.cached) }
       Divider()
       Menu("排序选项") {
         ForEach(TrackField.allCases, id: \.self) { field in

@@ -110,7 +110,7 @@ struct CompactPlayer: View {
     let song = player.current
     VStack(spacing: 12) {
       HStack(spacing: 12) {
-        Cover(song?.art ?? "", 9).frame(width: 56, height: 56)
+        PlayingCover(art: song?.art ?? "", side: 56)
         VStack(alignment: .leading, spacing: 5) {
           Text(song?.name ?? "Miyuvo").font(.headline).lineLimit(1)
           Text(player.failure ?? song?.artist ?? "尚未播放").foregroundStyle(.secondary).lineLimit(1)

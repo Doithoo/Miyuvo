@@ -65,7 +65,7 @@ private struct DesktopLyrics: View {
   @Environment(Player.self) var player
   @State private var hover = false
   var body: some View {
-    let lines = player.lyrics
+    let lines = player.hasLyrics ? player.lyrics : []
     let index = player.activeLine
     VStack(spacing: 5) {
       Text(index.map { lines[$0].original } ?? player.current?.name ?? "Miyuvo")
@@ -109,9 +109,9 @@ struct ListeningLayout {
     let available = min(1320, max(0, width - margin * 2))
     gap = lyrics ? min(110, width * 0.075) : 0
     let column = lyrics ? (available - gap) * 0.47 : available
-    let maxSide = lyrics ? min(554, column) : min(650, available * 0.78)
+    let maxSide = lyrics ? min(554, column) : min(590, available * 0.68)
     let room = max(0, height - (compact ? 206 : 264))
-    cover = floor(max(0, min(room, maxSide, height * 0.58)))
+    cover = floor(max(0, min(room, maxSide, height * (lyrics ? 0.58 : 0.51))))
     controls = lyrics ? max(cover, min(350, column)) : min(available, max(cover, 480))
     lines = lyrics ? min(available - gap - controls, 600) : 0
     lineHeight = min(max(0, height - 36), cover + (compact ? 158 : 208))
@@ -125,14 +125,14 @@ struct ListeningView: View {
   @Environment(Player.self) private var player
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var reduce
-  @State private var hue = Color.indigo
+  @State private var palette = CoverPalette()
   var body: some View {
+    let hasLyrics = player.hasLyrics
     GeometryReader { geo in
-      let hasLyrics = !player.lyrics.isEmpty
       let layout = ListeningLayout(geo.size, lyrics: hasLyrics)
       HStack(spacing: layout.gap) {
         if let song = player.current {
-          record(song, layout, lyrics: hasLyrics)
+          record(song, layout, lyrics: hasLyrics, width: geo.size.width)
           if hasLyrics {
             Lyrics(height: layout.lineHeight, fontSize: layout.lyricSize * player.words.size)
               .frame(width: layout.lines, height: layout.lineHeight)
@@ -140,15 +140,19 @@ struct ListeningView: View {
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduce ? nil : .easeInOut(duration: 0.28), value: hasLyrics)
-    }.background {
+    }.clipped().background {
       let dark = scheme == .dark
       ZStack {
         Color(nsColor: .windowBackgroundColor)
         LinearGradient(
           colors: [
-            hue.opacity(dark ? 0.46 : 0.34), hue.opacity(dark ? 0.13 : 0.07),
-            hue.opacity(dark ? 0.28 : 0.17),
+            palette.ink.opacity(dark ? 0.20 : 0.09), palette.light.opacity(dark ? 0.09 : 0.035),
+            palette.light.opacity(0),
           ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        RadialGradient(
+          colors: [palette.light.opacity(dark ? 0.35 : 0.19), palette.light.opacity(0)],
+          center: hasLyrics ? UnitPoint(x: 0.25, y: 0.4) : UnitPoint(x: 0.5, y: 0.40),
+          startRadius: 0, endRadius: 620)
       }.ignoresSafeArea(edges: .top)
     }.background {
       Button("收起正在播放") { lib.listening = false }.keyboardShortcut(.cancelAction).frame(
@@ -157,12 +161,14 @@ struct ListeningView: View {
     }.task(id: player.current?.art) {
       let image = await Cover.load(player.current?.art ?? "")
       guard !Task.isCancelled else { return }
-      let color = Self.tint(image)
-      withAnimation(reduce ? nil : .easeInOut(duration: 0.55)) { hue = color }
+      let color = CoverPalette(image)
+      withAnimation(reduce ? nil : .easeInOut(duration: 0.55)) { palette = color }
     }
   }
 
-  private func record(_ song: Song, _ layout: ListeningLayout, lyrics: Bool) -> some View {
+  private func record(_ song: Song, _ layout: ListeningLayout, lyrics: Bool, width: CGFloat)
+    -> some View
+  {
     let compact = layout.compact
     let info = [song.artist, song.album].filter { !$0.isEmpty }.joined(separator: "  ·  ")
     return VStack(spacing: 0) {
@@ -172,6 +178,11 @@ struct ListeningView: View {
           color: .black.opacity(scheme == .dark ? 0.34 : 0.18), radius: layout.cover * 0.055,
           y: layout.cover * 0.032
         )
+        .background {
+          let span = lyrics ? layout.cover * 1.62 : width
+          CoverMotion(palette: palette, side: layout.cover, strings: !lyrics)
+            .frame(width: span, height: layout.cover * 1.62)
+        }
         .padding(.bottom, compact ? 20 : 32)
       VStack(alignment: lyrics ? .leading : .center, spacing: 6) {
         Text(song.name).font(.system(size: compact ? 21 : 27, weight: .bold))
@@ -214,13 +225,18 @@ struct ListeningView: View {
     }
     .foregroundStyle(lib.liked(song) ? Color.primary : Color.secondary)
   }
-  private static func tint(_ image: NSImage?) -> Color {
+}
+struct CoverPalette {
+  var ink = Color.indigo
+  var light = Color.cyan
+
+  init(_ image: NSImage? = nil) {
     guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
       let ctx = CGContext(
         data: nil, width: 6, height: 6, bitsPerComponent: 8, bytesPerRow: 24,
         space: CGColorSpaceCreateDeviceRGB(),
         bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let data = ctx.data
-    else { return .indigo }
+    else { return }
     ctx.interpolationQuality = .high
     ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 6, height: 6))
     let samples = data.assumingMemoryBound(to: UInt8.self)
@@ -237,10 +253,21 @@ struct ListeningView: View {
         $0.saturationComponent * $0.brightnessComponent < $1.saturationComponent
           * $1.brightnessComponent
       })
-    else { return .indigo }
-    return Color(
-      hue: color.hueComponent, saturation: min(0.8, color.saturationComponent * 1.5),
-      brightness: 0.83)
+    else { return }
+    guard color.saturationComponent > 0.08 else {
+      ink = .gray
+      light = Color(hue: 0.61, saturation: 0.21, brightness: 0.84)
+      return
+    }
+    let hue = color.hueComponent
+    let companion = candidates.filter {
+      let delta = abs($0.hueComponent - hue)
+      return (0.08...0.36).contains(min(delta, 1 - delta)) && $0.saturationComponent > 0.16
+    }.max { $0.brightnessComponent < $1.brightnessComponent }
+    ink = Color(hue: hue, saturation: min(0.78, color.saturationComponent + 0.12), brightness: 0.76)
+    light = Color(
+      hue: Double(companion?.hueComponent ?? (hue + 0.095).truncatingRemainder(dividingBy: 1)),
+      saturation: 0.53, brightness: 0.95)
   }
 }
 

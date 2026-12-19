@@ -263,7 +263,7 @@ struct SoundPane: View {
         }
         Toggle("音量均衡", isOn: $player.sound.normalize)
       } footer: {
-        Text("适用于本地音频和兼容的 LX 缓存。无缝衔接需要下一首是采样率、声道一致的本地文件。")
+        Text("适用于本地音频和已下载文件。无缝衔接需要下一首是采样率、声道一致的本地文件。")
       }
       Section {
         Toggle("五段均衡器", isOn: $player.sound.equalize)

@@ -12,6 +12,8 @@ final class PlaybackPulse: Sendable {
     var previous = SIMD32<Float>(repeating: 0)
     var last = 0.0
     var interval = 0.0
+    var travel = 0.0
+    var previousTravel = 0.0
     var enabled = true
   }
   private let history: OSAllocatedUnfairLock<History>
@@ -32,6 +34,7 @@ final class PlaybackPulse: Sendable {
     _ = history.withLockIfAvailable { state in
       guard state.enabled else { return }
       state.previous = state.values
+      state.previousTravel = state.travel
       state.interval = min(0.1, Double(frames) / rate)
       for start in stride(from: 0, to: frames, by: step) {
         let length = min(step, frames - start)
@@ -52,18 +55,29 @@ final class PlaybackPulse: Sendable {
         let amount = min(1, Float(Double(length) / rate) * (value > previous ? 65 : 20))
         for i in (1..<32).reversed() { state.values[i] = state.values[i - 1] }
         state.values[0] = previous + (value - previous) * amount
+        // Advance the folds by audio energy, never wall time. Silence holds the shape.
+        state.travel += Double(state.values[0]) * Double(length) / rate
       }
       state.last = CACurrentMediaTime()
     }
   }
 
   func levels(at time: Double = CACurrentMediaTime(), smooth: Bool = false) -> SIMD32<Float> {
+    frame(at: time, smooth: smooth).levels
+  }
+
+  func frame(at time: Double = CACurrentMediaTime(), smooth: Bool = true)
+    -> (levels: SIMD32<Float>, travel: Double)
+  {
     let snapshot = history.withLock { $0 }
     let age = max(0, time - snapshot.last)
     let fade = Float(max(0, min(1, (0.4 - age) / 0.22)))
-    guard smooth, age < snapshot.interval else { return snapshot.values * fade }
-    return snapshot.previous + (snapshot.values - snapshot.previous)
-      * Float(age / snapshot.interval)
+    guard smooth, age < snapshot.interval else { return (snapshot.values * fade, snapshot.travel) }
+    let t = age / snapshot.interval
+    return (
+      snapshot.previous + (snapshot.values - snapshot.previous) * Float(t),
+      snapshot.previousTravel + (snapshot.travel - snapshot.previousTravel) * t
+    )
   }
 
   func observe(_ node: AVAudioNode) {
@@ -139,62 +153,5 @@ final class PlaybackPulse: Sendable {
     static func storage(_ tap: MTAudioProcessingTap) -> Unmanaged<TapContext> {
       .fromOpaque(MTAudioProcessingTapGetStorage(tap))
     }
-  }
-}
-
-// Only the active glyph and the few points behind the playhead redraw.
-struct PulseView: View {
-  enum Style {
-    case row, compact, expanded
-    var count: Int {
-      switch self {
-      case .row: 5
-      case .compact: 9
-      case .expanded: 17
-      }
-    }
-  }
-  @Environment(Player.self) private var player
-  @Environment(\.accessibilityReduceMotion) private var reduce
-  let style: Style
-  var tint: Color = .primary
-
-  var body: some View {
-    let active =
-      player.showPulse && !reduce && player.playing && !player.waiting
-      && player.current?.live == false
-    Group {
-      if active {
-        let pulse = player.pulse
-        TimelineView(.animation(minimumInterval: 1.0 / 24)) { _ in
-          let levels = pulse.levels(smooth: true)
-          Canvas { context, size in
-            let pitch = size.width / CGFloat(style.count)
-            let width = min(pitch * 0.58, style == .expanded ? 2.4 : 1.9)
-            for i in 0..<style.count {
-              let age = style.count - 1 - i
-              let level = CGFloat(levels[style == .row ? age * 2 : age])
-              let height: CGFloat
-              if style == .row {
-                let base: CGFloat = i == 1 || i == 3 ? 6 : i == 2 ? 4 : 2
-                let peak = i == 0 || i == 4 ? size.height * 0.65 : size.height
-                height = base + (peak - base) * level
-              } else {
-                let taper = sin(.pi * (CGFloat(i) + 0.5) / CGFloat(style.count))
-                let baseline: CGFloat = style == .compact ? 3 : 4
-                height = baseline + (size.height - baseline) * level * taper
-                if height <= baseline + 0.3 { continue }
-              }
-              let rect = CGRect(
-                x: pitch * (CGFloat(i) + 0.5) - width / 2,
-                y: (size.height - height) / 2, width: width, height: height)
-              context.fill(Path(roundedRect: rect, cornerRadius: width / 2), with: .color(tint))
-            }
-          }
-        }
-      } else if style == .row {
-        Image(systemName: "waveform").foregroundStyle(tint)
-      }
-    }.allowsHitTesting(false).accessibilityHidden(true)
   }
 }

@@ -19,18 +19,8 @@ struct SourceSettings: View {
   }
   var body: some View {
     @Bindable var lib = lib
-    Section("LX Music") {
+    Section("自定义音源") {
       HStack(spacing: 8) {
-        Button("导入 LX 歌单") {
-          importing = true
-          Task {
-            defer { importing = false }
-            do { report("已导入 \(try await lib.importLX()) 个歌单。") } catch {
-              report(error.localizedDescription, failed: true)
-            }
-          }
-        }.disabled(importing)
-        Button("读取 LX 音源") { read() }
         Button("从链接导入…") { link = true }
           .sheet(isPresented: $link) {
             SourceLinkSheet { count in report("已导入 \(count) 个音源。请选择要启用的音源。") }
@@ -40,6 +30,18 @@ struct SourceSettings: View {
           panel.allowedContentTypes = [.javaScript, .json]
           if panel.runModal() == .OK, let url = panel.url { read(url) }
         }
+        Menu("从 LX 迁移") {
+          Button("导入 LX 歌单") {
+            importing = true
+            Task {
+              defer { importing = false }
+              do { report("已导入 \(try await lib.importLX()) 个歌单。") } catch {
+                report(error.localizedDescription, failed: true)
+              }
+            }
+          }.disabled(importing)
+          Button("读取 LX 音源") { read() }
+        }.fixedSize()
       }.buttonStyle(.bordered).fixedSize(horizontal: true, vertical: false)
       if !status.isEmpty {
         Text(status).font(.callout).foregroundStyle(error ? Color.red : Color.secondary)
@@ -67,7 +69,7 @@ struct SourceSettings: View {
                 } catch { report(error.localizedDescription, failed: true) }
               }
             } message: { source in
-              Text("将从 Miyuvo 移除「\(source.name)」。LX 中的原始文件会保留。")
+              Text("将从 Miyuvo 移除「\(source.name)」。原始文件会保留。")
             }
         }
       }
@@ -75,8 +77,8 @@ struct SourceSettings: View {
         ForEach(["128k", "320k", "flac", "flac24bit"], id: \.self) { Text($0) }
       }
       Toggle("原平台失败时匹配其他曲库的同一版本", isOn: $lib.matchCatalogs)
-      Toggle("优先使用 LX 本机音频和同步歌词", isOn: $lib.useLXCache)
-      Text("仅读取这台 Mac 的 LX 数据。请只启用可信且有权使用的音源。播放时脚本可向第三方发送曲目信息，跨库匹配会将歌名和艺人发送到酷我或网易云。").font(.callout)
+      Text("歌单与脚本独立保存在 Miyuvo，播放无需安装 LX。请只启用可信且有权使用的音源。播放时脚本可向第三方发送曲目信息，跨库匹配会将歌名和艺人发送到酷我或网易云。")
+        .font(.callout)
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
   }

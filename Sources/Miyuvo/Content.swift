@@ -29,7 +29,6 @@ struct Content: View {
   @AppStorage("rememberScroll") private var rememberScroll = true
   @State private var filter = ""
   @State private var confirmingClear = false
-  @State private var cached = Set<String>()
   @State private var scope = TrackFilter.all
   @State private var order = TrackOrder()
   @State private var restoring: ListPosition?
@@ -41,7 +40,6 @@ struct Content: View {
     default: return false
     }
   }
-  @State private var cacheReady = false
   @State private var localSizes = [URL: Int64]()
   @State private var locateCurrent = false
 
@@ -132,7 +130,7 @@ struct Content: View {
     let tracks =
       sortable
       ? order.rows(
-        original, term: term, filter: scope, data: lib.data, cached: cached,
+        original, term: term, filter: scope, data: lib.data,
         downloaded: scope == .downloaded
           ? Set(lib.downloads.records.filter(\.available).map(\.id)) : []) : original
     let layout = columns
@@ -191,7 +189,7 @@ struct Content: View {
                 editable(tracks[i], i, list)
               } else {
                 SongRow(
-                  song: tracks[i], position: i, cached: cached.contains(tracks[i].id),
+                  song: tracks[i], position: i,
                   columns: layout, highlighted: $highlighted
                 ) {
                   if page == .queue {
@@ -239,11 +237,11 @@ struct Content: View {
       .onAppear {
         if paginated, rememberScroll, let previous = lib.positions[page] {
           filter = previous.filter
-          scope = previous.scope == .cached && !lib.useLXCache ? .all : previous.scope
+          scope = previous.scope
           order = previous.order
           restoring = previous
         }
-      }.onChange(of: restoring != nil && !loading && (scope != .cached || cacheReady)) {
+      }.onChange(of: restoring != nil && !loading) {
         if let restoring { restoreAnchor(restoring, in: tracks) }
       }
       .onChange(of: pages.total) {
@@ -293,6 +291,14 @@ struct Content: View {
           {
             editing = true
             selected = ["mist", "pool"]
+          } else if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,
+            ProcessInfo.processInfo.environment["MIYUVO_PAGE"] == "tracks"
+          {
+            if ProcessInfo.processInfo.environment["MIYUVO_SORT_PREVIEW"] == "1" {
+              order.choose(.plays)
+            } else {
+              highlighted = TrackSelection(id: "jazz", position: 1)
+            }
           }
         }
       #endif
@@ -303,29 +309,6 @@ struct Content: View {
       }
       .task(id: retry) { await fetch() }
       .onChange(of: AppNetwork.shared.route) { _, _ in retry += 1 }
-      .task(id: lib.useLXCache) {
-        guard lib.useLXCache, case .list = page else {
-          if scope == .cached { scope = .all }
-          cached = []
-          return
-        }
-        defer { cacheReady = true }
-        #if DEBUG
-          let env = ProcessInfo.processInfo.environment
-          if env["MIYUVO_SNAPSHOT"] != nil, env["MIYUVO_PAGE"] == "tracks" {
-            cached = ["mist", "pool"]
-            if env["MIYUVO_SORT_PREVIEW"] == "1" {
-              order.choose(.plays)
-              scope = .cached
-            } else {
-              highlighted = TrackSelection(id: "jazz", position: 1)
-            }
-            return
-          }
-        #endif
-        let ids = await LXMedia.cachedIDs(songs)
-        if !Task.isCancelled { cached = ids }
-      }
   }
 
   private func turnPage(_ index: Int) {
@@ -607,7 +590,7 @@ struct Content: View {
       page != .downloads && (original.contains(where: \.needsSource) || isMetadataSearch)
     return TrackOptionsMenu(
       scope: restarting($scope), order: restarting($order), album: $showAlbum, plays: $showPlays,
-      cover: $showCovers, page: page, hasCache: !cached.isEmpty,
+      cover: $showCovers, page: page,
       source: needsSource ? lib.active.map { "切换音源 · " + $0.name + "…" } ?? "选择音源…" : nil
     ) { lib.showSources = true }
   }
@@ -770,7 +753,6 @@ struct SongRow: View {
   @Environment(Player.self) private var player
   let song: Song
   let position: Int
-  let cached: Bool
   let columns: TrackColumns?
   @Binding var highlighted: TrackSelection?
   var selection: TrackSelection { TrackSelection(id: song.id, position: position) }
@@ -795,7 +777,7 @@ struct SongRow: View {
                 ? "pause.fill" : "play.fill"
             ).foregroundStyle(active ? accent : Color.primary)
           } else if active {
-            PulseView(style: .row, tint: accent).frame(width: 16, height: 16)
+            PlayingMark(tint: accent).frame(width: 16, height: 16)
           } else {
             Text(String(format: "%02d", position + 1)).lineLimit(1).minimumScaleFactor(0.6)
               .monospacedDigit().foregroundStyle(
@@ -824,10 +806,6 @@ struct SongRow: View {
         } else if lib.downloads.jobs.contains(where: { $0.id == song.id }) {
           Image(systemName: "arrow.down.to.line").foregroundStyle(.secondary).hoverHint(
             "查看已下载中的任务")
-        } else if cached {
-          Image(systemName: "checkmark.circle").font(.system(size: 12)).foregroundStyle(
-            .secondary
-          ).hoverHint("LX 本机缓存")
         }
         if let columns, columns.artist {
           Text(song.artist).foregroundStyle(.secondary).frame(

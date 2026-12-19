@@ -43,7 +43,7 @@ final class TrackListTests: XCTestCase {
       return song
     }
     let queue = TrackOrder(field: .duration, descending: true).rows(
-      songs, term: "Ana", filter: .all, data: CollectionData(), cached: [], downloaded: [])
+      songs, term: "Ana", filter: .all, data: CollectionData(), downloaded: [])
     XCTAssertEqual(queue.count, 107)
     let second = TrackPages(count: queue.count, requested: 1)
     XCTAssertEqual(queue[second.visible.lowerBound].id, "112")
@@ -60,7 +60,7 @@ final class TrackListTests: XCTestCase {
     var order = TrackOrder()
     func result(_ scope: TrackFilter = .all, term: String = "") -> [String] {
       order.rows(
-        rows, term: term, filter: scope, data: data, cached: ["a", "b"], downloaded: ["b", "c"]
+        rows, term: term, filter: scope, data: data, downloaded: ["b", "c"]
       ).map(\.id)
     }
     order.choose(.title)
@@ -77,10 +77,9 @@ final class TrackListTests: XCTestCase {
     XCTAssertEqual(result(), ["a", "c", "b"])
     order.choose(.plays)
     XCTAssertEqual(result(), ["b", "c", "a"])
-    XCTAssertEqual(result(.cached), ["b", "a"])
     XCTAssertEqual(result(.liked, term: "  Ana "), ["c"])
     XCTAssertEqual(result(.downloaded, term: "TRACK"), ["b"])
-    XCTAssertEqual(result(.cached, term: "autumn"), ["b"])
+    XCTAssertEqual(result(.downloaded, term: "autumn"), ["b", "c"])
     XCTAssertEqual(result(.downloaded, term: "spring"), [])
     order.choose(.plays)
     XCTAssertEqual(result(), ["a", "c", "b"])

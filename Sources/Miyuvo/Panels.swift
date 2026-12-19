@@ -54,7 +54,7 @@ struct BottomBar: View {
         Button {
           lib.listening = true
         } label: {
-          Cover(song.art, 6).frame(width: 36, height: 36)
+          PlayingCover(art: song.art, side: 36)
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.06)))
         }.buttonStyle(ArtworkButton()).controlHint("展开正在播放与歌词")
         VStack(spacing: 1) {
@@ -209,11 +209,6 @@ struct TimelineBar: View {
           Capsule().fill(.primary.opacity(0.8)).frame(width: played, height: compact ? 3 : 4)
           if scrub != nil {
             Circle().fill(.primary).frame(width: 10, height: 10).offset(x: played - 5)
-          } else if played > 0 {
-            PulseView(style: compact ? .compact : .expanded, tint: .primary.opacity(0.8))
-              .frame(width: compact ? 34 : 82, height: compact ? 14 : 22)
-              .frame(width: min(played, compact ? 34 : 82), alignment: .trailing)
-              .clipped().offset(x: max(0, played - (compact ? 34 : 82)))
           }
         }.frame(height: 16).contentShape(Rectangle())
           .gesture(

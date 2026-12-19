@@ -92,6 +92,65 @@ final class ResolutionTests: XCTestCase {
     }
   }
 
+  func testNetworkTimeoutCanStillUseAnAdvertisedExactMatch() async throws {
+    var calls = [String]()
+    let stream = try await Resolution(source: script, song: song, quality: "320k").stream {
+      candidate, type in
+      calls.append(candidate.source + type)
+      if candidate == self.song {
+        var failure = self.reply(type)
+        failure.networkFailed = true
+        return failure
+      }
+      return self.reply(type, url: self.audio)
+    } search: { _, provider in
+      XCTAssertEqual(provider, .kw)
+      return [self.other]
+    }
+    XCTAssertEqual(calls, ["mg320k", "kw128k"])
+    XCTAssertTrue(stream.route.contains("酷我"))
+    let isolated = Resolution(source: script, song: song, quality: "320k", matchCatalogs: false)
+    do {
+      _ = try await isolated.stream { _, type in
+        var failure = self.reply(type)
+        failure.networkFailed = true
+        return failure
+      } search: { _, _ in
+        XCTFail("Catalog matching disabled")
+        return []
+      }
+      XCTFail("Missing network failure")
+    } catch {
+      XCTAssertTrue(error.localizedDescription.contains("网络"))
+    }
+  }
+
+  func testSecondaryCreditRequiresSameAlbumLeadAndDuration() {
+    var original = song
+    original.artist = "Orchestra、Composer"
+    original.album = "Nocturnes"
+    var candidate = original
+    candidate.artist = "Orchestra"
+    candidate.source = "kw"
+    XCTAssertEqual(Resolution.equivalent(original, in: [candidate]), candidate)
+    var exact = original
+    exact.duration += 2
+    XCTAssertEqual(Resolution.equivalent(original, in: [candidate, exact]), exact)
+    for wrong in ["Composer", "Orchestra、Different", "Another Orchestra"] {
+      var alternate = candidate
+      alternate.artist = wrong
+      XCTAssertNil(Resolution.equivalent(original, in: [alternate]))
+    }
+    candidate.duration += 2
+    XCTAssertNil(Resolution.equivalent(original, in: [candidate]))
+    candidate.duration -= 2
+    candidate.album = "Live"
+    XCTAssertNil(Resolution.equivalent(original, in: [candidate]))
+    original.album = ""
+    candidate.album = ""
+    XCTAssertNil(Resolution.equivalent(original, in: [candidate]))
+  }
+
   func testNoForbiddenRetries() async throws {
     for statuses in [[429], [403], [407], [404]] {
       var requests = 0

@@ -213,9 +213,6 @@ struct CollectionData: Codable {
   var matchCatalogs = UserDefaults.standard.object(forKey: "matchCatalogs") as? Bool ?? true {
     didSet { UserDefaults.standard.set(matchCatalogs, forKey: "matchCatalogs") }
   }
-  var useLXCache = UserDefaults.standard.object(forKey: "useLXCache") as? Bool ?? true {
-    didSet { UserDefaults.standard.set(useLXCache, forKey: "useLXCache") }
-  }
   var showSources = false
   var showCreate = false
   var ruleDraft: Playlist?

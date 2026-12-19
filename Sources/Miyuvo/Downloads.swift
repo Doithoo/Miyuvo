@@ -73,7 +73,7 @@ enum DownloadFile {
   }
   static func address(
     _ song: Song, source: Script?, quality: String, route: NetworkRoute, session: URLSession
-  ) async throws -> URL {
+  ) async throws -> (URL, Resolution?) {
     if song.source == "audius", song.id.hasPrefix("au:") {
       let key = String(song.id.dropFirst(3))
       guard !key.isEmpty, key.allSatisfy({ $0.isLetter || $0.isNumber }) else {
@@ -84,12 +84,13 @@ enum DownloadFile {
       guard let row = (try JSONSerialization.jsonObject(with: data) as? Fields)?["data"] as? Fields,
         row.str("id") == key, audius(row), let url = URL(string: base + "/download?app_name=Miyuvo")
       else { throw Problem("创作者未开放免费下载。") }
-      return url
+      return (url, nil)
     }
     guard song.needsSource, let source else { throw Problem("请先选择有权下载的自定义音源。") }
-    return try await Resolution(
+    let stream = try await Resolution(
       source: source, song: song, quality: quality, network: route, matchCatalogs: false
-    ).resolve()
+    ).stream()
+    return (stream.url, stream.lyricProvider)
   }
 
   static func validate(_ temp: URL, response: URLResponse, song: Song) throws -> (String, Int64) {
@@ -119,8 +120,8 @@ enum DownloadFile {
   static func receive(
     _ song: Song, source: Script?, quality: String, route: NetworkRoute, session: URLSession,
     progress: @escaping @Sendable (Double) -> Void
-  ) async throws -> (URL, String, Int64) {
-    let url = try await address(
+  ) async throws -> (URL, String, Int64, Resolution?) {
+    let (url, provider) = try await address(
       song, source: source, quality: quality, route: route, session: session)
     try Task.checkCancellation()
     let (temp, response) = try await session.download(
@@ -128,7 +129,7 @@ enum DownloadFile {
     do {
       try Task.checkCancellation()
       let (ext, size) = try validate(temp, response: response, song: song)
-      return (temp, ext, size)
+      return (temp, ext, size, provider)
     } catch {
       try? FileManager.default.removeItem(at: temp)
       throw error
@@ -259,7 +260,7 @@ enum DownloadFile {
         guard let self else { return }
         do {
           guard issue == nil else { throw Problem("下载索引不可用。") }
-          let (temp, ext, bytes) = try await DownloadFile.receive(
+          let (temp, ext, bytes, provider) = try await DownloadFile.receive(
             job.song, source: source, quality: quality, route: route, session: session
           ) { [weak self] value in
             Task { @MainActor in
@@ -282,7 +283,7 @@ enum DownloadFile {
           running[id] = nil
           pump()
           let extra = await Self.sidecars(
-            job.song, options: options, session: session, useLX: library.useLXCache)
+            job.song, options: options, session: session, provider: provider)
           guard record(id)?.file == url, item.available else { return }
           for (suffix, data) in extra {
             let file = url.deletingPathExtension().appendingPathExtension(suffix)
@@ -305,14 +306,11 @@ enum DownloadFile {
     }
   }
   nonisolated static func sidecars(
-    _ song: Song, options: DownloadOptions, session: URLSession, useLX: Bool
+    _ song: Song, options: DownloadOptions, session: URLSession, provider: Resolution?
   ) async -> [(String, Data)] {
     var files = [(String, Data)]()
     if options.lyrics {
-      var text = useLX && song.needsSource ? LXMedia.lookup(song).lyrics : nil
-      if song.source == "wy", let online = try? await Catalog.lyric(song, session: session) {
-        text = online
-      }
+      let text = await Catalog.onlineLyrics(song, provider: provider, session: session)
       if let text, !Line.parse(text).isEmpty { files.append(("lrc", Data(text.utf8))) }
     }
     if options.artwork, song.art.hasPrefix("https://"), let url = URL(string: song.art),
@@ -334,6 +332,18 @@ enum DownloadFile {
 }
 
 extension Catalog {
+  static func onlineLyrics(_ song: Song, provider: Resolution?, session: URLSession) async
+    -> String?
+  {
+    if song.source == "wy", let text = try? await lyric(song, session: session),
+      !Line.parse(text).isEmpty
+    {
+      return text
+    }
+    guard !Task.isCancelled, let provider else { return nil }
+    return try? await provider.lyrics()
+  }
+
   static func lyric(_ song: Song, session: URLSession) async throws -> String? {
     let data = try await request(
       "https://music.163.com/api/song/lyric",

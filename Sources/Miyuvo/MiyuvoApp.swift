@@ -467,7 +467,7 @@ struct Sidebar: View {
             Button {
               lib.showSources = true
             } label: {
-              Label("导入 LX 歌单", systemImage: "square.and.arrow.down")
+              Label("从 LX 迁移", systemImage: "square.and.arrow.down")
                 .font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, 12).padding(
                   .top, 6)
             }.buttonStyle(.plain)
@@ -774,12 +774,10 @@ struct Shell: View {
   private func searchBar(_ width: CGFloat) -> some View {
     Group {
       if lib.listening {
-        HStack(spacing: 8) {
-          Text("正在播放").font(.headline)
-          if !player.route.isEmpty {
-            Text(player.route).foregroundStyle(.secondary).font(.callout).lineLimit(1)
-          }
-        }.frame(width: width, height: 34)
+        let status = player.waiting ? "正在加载" : player.playing ? "正在播放" : "已暂停"
+        Text(status).font(.headline)
+          .hoverHint(player.route.isEmpty ? status : player.route)
+          .frame(width: width, height: 34)
       } else {
         ToolbarSearch(width: width, editing: $editingSearch).environment(lib)
           .onAppear { if lib.focusWhenReady { DispatchQueue.main.async { lib.focusSearch() } } }

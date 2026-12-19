@@ -35,14 +35,18 @@ private enum Host {
     var selected = ""
     var alternatives = [String]()
     var standard = false
-    let begin: @convention(block) (String, [String], Bool) -> Void = { type, sources, lower in
+    let lyricsOnly = payload["lyricsOnly"] as? Bool == true
+    var supportsLyrics = false
+    let begin: @convention(block) (String, [String], Bool, Bool) -> Void = {
+      type, sources, lower, lyrics in
+      supportsLyrics = lyrics
       selected = String(type.prefix(32))
       alternatives = ["kw", "wy"].filter { sources.contains($0) }
       standard = lower
       statuses.removeAll()
       networkFailed = false
     }
-    func complete(_ status: Int32, url: URL? = nil) -> Never {
+    func complete(_ status: Int32, url: URL? = nil, lyrics: String? = nil) -> Never {
       // A running 0.3.0 player can still launch this helper after an in-place update.
       if payload["structuredReply"] as? Bool != true {
         if let url {
@@ -60,6 +64,8 @@ private enum Host {
         "quality": selected, "platforms": alternatives, "standard": standard,
         "statuses": statuses.sorted(), "networkFailed": networkFailed,
       ]
+      if let lyrics { result["lyrics"] = lyrics }
+      if supportsLyrics { result["supportsLyrics"] = true }
       if let url { result["url"] = url.absoluteString }
       if let data = try? JSONSerialization.data(withJSONObject: result) {
         FileHandle.standardOutput.write(data)
@@ -67,6 +73,10 @@ private enum Host {
       exit(status)
     }
     let finish: @convention(block) (String) -> Void = { text in
+      if lyricsOnly {
+        guard !text.isEmpty, text.utf8.count <= 256 * 1024 else { complete(3) }
+        complete(0, lyrics: text)
+      }
       guard let url = webURL(text) else { complete(3) }
       complete(0, url: url)
     }
@@ -172,6 +182,7 @@ private enum Host {
     ctx.setObject(
       scriptInfo, forKeyedSubscript: "scriptInfo" as NSString)
     ctx.setObject(platform, forKeyedSubscript: "platform" as NSString)
+    ctx.setObject(lyricsOnly, forKeyedSubscript: "lyricsOnly" as NSString)
     ctx.setObject(quality, forKeyedSubscript: "quality" as NSString)
     ctx.setObject(metadata, forKeyedSubscript: "metadata" as NSString)
     ctx.evaluateScript(
@@ -196,7 +207,7 @@ private enum Host {
           return cap && (!cap.actions || cap.actions.includes('musicUrl'));
         });
         if (!supported.includes(platform)) {
-          beginRequest('',supported,false);
+          beginRequest('',supported,false,false);
           return rejectSource(5);
         }
         const musicInfo=JSON.parse(metadata);
@@ -209,7 +220,17 @@ private enum Host {
         const index=order.indexOf(quality);
         const type=types.includes(quality) ? quality :
           order.slice(index+1).find(q=>types.includes(q)) || types[0] || quality;
-        beginRequest(type,supported,type!=='128k' && (!types.length || types.includes('128k')));
+        const actions=ready.sources[platform].actions;
+        const lyrics=Array.isArray(actions) && actions.includes('lyric');
+        beginRequest(type,supported,type!=='128k' && (!types.length || types.includes('128k')),lyrics);
+        if (lyricsOnly) {
+          if (!lyrics) return rejectSource(5);
+          Promise.resolve().then(()=>handler({source:platform,action:'lyric',info:{musicInfo}}))
+            .then(value=>finish(typeof value==='string' ? value :
+              [value?.lyric,value?.tlyric].filter(t=>typeof t==='string').join('\\n')))
+            .catch(()=>rejectSource(3));
+          return;
+        }
         Promise.resolve().then(()=>handler({source:platform,action:'musicUrl',
           info:{type,musicInfo}})).then(url=>finish(typeof url==='string'?url:''))
           .catch(error=>rejectSource(error instanceof TypeError || error instanceof ReferenceError ? 4 : 3));
@@ -226,6 +247,13 @@ private enum Host {
           return ()=>{cancelled=true}}
       };
       """)
+    // A script may never settle its Promise after an HTTP timeout. Preserve
+    // its declared catalog capabilities before the parent terminates it.
+    DispatchQueue.main.asyncAfter(deadline: .now() + 12) {
+      guard !selected.isEmpty else { return }
+      networkFailed = true
+      complete(3)
+    }
     ctx.evaluateScript("(function(){\n" + code + "\n}).call(globalThis);")
     dispatchMain()
   }

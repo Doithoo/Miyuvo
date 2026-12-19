@@ -17,6 +17,31 @@ struct LyricOptions: Codable, Equatable {
   }
 }
 extension Line {
+  // Suppress only known placeholders and credits accompanying them.
+  // Read every language at a timestamp so a real translated lyric is never lost.
+  static func hasLyrics(_ lines: [Line]) -> Bool {
+    guard !lines.isEmpty else { return false }
+    let placeholders = ["纯音乐请欣赏", "純音樂請欣賞", "纯音乐", "純音樂", "instrumental", "instrumentalversion"]
+    let credits = ["作曲", "编曲", "編曲", "作词", "作詞", "制作人", "製作人", "演奏", "composer", "arranger"]
+    var instrumental = false
+    for line in lines {
+      for part in line.text.split(whereSeparator: \.isNewline) {
+        let words = part.lowercased().filter { $0.isLetter || $0.isNumber }
+        if placeholders.contains(words) {
+          instrumental = true
+          continue
+        }
+        if let colon = part.firstIndex(where: { $0 == ":" || $0 == "：" }),
+          credits.contains(part[..<colon].trimmingCharacters(in: .whitespaces).lowercased())
+        {
+          continue
+        }
+        return true
+      }
+    }
+    return !instrumental
+  }
+
   var original: String { String(text.prefix { !$0.isNewline }) }
   var translation: String { String(text.dropFirst(original.count).drop(while: { $0.isNewline })) }
 }
@@ -25,7 +50,7 @@ extension Player {
     get { current.map { words[$0.id] } ?? 0 }
     set { if let song = current { words[song.id] = newValue } }
   }
-  var activeLine: Int? { Line.active(lyrics, at: progress.elapsed - delay) }
+  var activeLine: Int? { hasLyrics ? Line.active(lyrics, at: progress.elapsed - delay) : nil }
 }
 struct LyricTiming: View {
   @Environment(Player.self) var player

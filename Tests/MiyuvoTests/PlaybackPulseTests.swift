@@ -17,10 +17,16 @@ final class PlaybackPulseTests: XCTestCase {
       return pulse.levels()[0]
     }
     XCTAssertEqual(sample(0), 0)
+    XCTAssertEqual(pulse.frame(smooth: false).travel, 0)
     let quiet = sample(0.002)
+    let start = pulse.frame(smooth: false).travel
+    XCTAssertGreaterThan(start, 0)
     let loud = sample(0.1)
     XCTAssertGreaterThan(quiet, 0)
     XCTAssertGreaterThan(loud, quiet)
+    let position = pulse.frame(smooth: false).travel
+    XCTAssertGreaterThan(position - start, start)
+    XCTAssertEqual(pulse.frame(at: CACurrentMediaTime() + 1).travel, position)
     XCTAssertEqual(pulse.levels()[1], quiet)
     XCTAssertEqual(sample(1), 1)
     for _ in 0..<40 { _ = sample(0) }
@@ -28,6 +34,7 @@ final class PlaybackPulseTests: XCTestCase {
     _ = sample(0.5)
     XCTAssertEqual(pulse.levels(at: CACurrentMediaTime() + 1).max(), 0)
     pulse.reset(enabled: false)
+    XCTAssertEqual(pulse.frame().travel, 0)
     XCTAssertEqual(sample(0.5), 0)
     pulse.reset()
     XCTAssertGreaterThan(sample(0.5), 0)

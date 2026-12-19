@@ -46,27 +46,64 @@ final class PlaybackTests: XCTestCase {
     wrong.artist = "Cover"
     XCTAssertNil(Resolution.equivalent(original, in: [wrong]))
   }
-  func testCache() {
-    func le(_ n: UInt64) -> Data { withUnsafeBytes(of: n.littleEndian) { Data($0) } }
-    let key = Data("1/0/fixture".utf8)
-    var header = le(0xfcfb_6d1b_a772_5c30)
-    header += Data(repeating: 0, count: 4)
-    header += le(UInt64(key.count))
-    header += Data(repeating: 0, count: 4)
-    header += key
-    func block(_ start: UInt64, _ content: String) -> Data {
-      le(0xeb97_bf01_6553_676b) + le(start) + le(UInt64(content.utf8.count)) + le(0)
-        + Data(content.utf8)
-    }
-    let data = header + block(3, "abcd") + block(0, "ID3")
-    XCTAssertEqual(LXMedia.extract(data, key: key, duration: 0), Data("ID3abcd".utf8))
-    XCTAssertNil(LXMedia.extract(data.dropLast(), key: key, duration: 0))
-    XCTAssertNil(LXMedia.extract(data, key: key, duration: 140))
-    XCTAssertNil(
-      LXMedia.extract(header + block(4, "abcd") + block(0, "ID3"), key: key, duration: 0))
-    XCTAssertNil(LXMedia.extract(header + block(UInt64.max, "abcd"), key: key, duration: 0))
-    XCTAssertNil(LXMedia.extract(data, key: Data("9/0/fixture".utf8), duration: 0))
+  func testInstrumentalPlaceholdersDoNotHideRealLyrics() {
+    func show(_ text: String) -> Bool { Line.hasLyrics(Line.parse(text)) }
+    XCTAssertFalse(show(""))
+    XCTAssertFalse(show("[00:00]作曲: dylanf\n[00:03]编曲：dylanf\n[00:12]纯音乐，请欣赏"))
+    XCTAssertFalse(show("[00:01]純音樂，請欣賞。"))
+    XCTAssertFalse(show("[00:00]Instrumental"))
+    XCTAssertTrue(show("[00:01]纯音乐，请欣赏\n[00:01]Real translated line"))
+    XCTAssertTrue(show("[00:00]作曲: Miyuvo\n[00:03]纯音乐的夜晚"))
+    XCTAssertTrue(show("[00:00]作曲：Miyuvo"))
   }
+
+  @MainActor func testImportedSourceWorksAfterOriginalIsRemoved() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let lib = Library(root: dir)
+    let file = dir.appending(path: "Demo.js")
+    let fixture = """
+      lx.on('request', async ({action,info}) => {
+        if (action === 'lyric') return {lyric:'[00:02]Morning', tlyric:'[00:02]清晨'};
+        return 'https://example.org/' + info.musicInfo.songmid;
+      });
+      lx.send('inited',{sources:{kw:{qualitys:['128k'],actions:['musicUrl','lyric']}}});
+      """
+    try fixture.write(to: file, atomically: true, encoding: .utf8)
+    XCTAssertEqual(try lib.importSources(from: file), 1)
+    try FileManager.default.removeItem(at: file)
+    let source = try XCTUnwrap(Library(root: dir).scripts.first)
+    let song = LX.song(
+      source: "kw", name: "Test", artist: "Artist", duration: 90, meta: ["songId": 123])
+    let stream = try await Resolution(source: source, song: song, quality: "128k").stream()
+    XCTAssertEqual(stream.url.absoluteString, "https://example.org/123")
+    let provider = try XCTUnwrap(stream.lyricProvider)
+    let words = try await provider.lyrics()
+    XCTAssertEqual(Line.parse(words ?? "").first?.translation, "清晨")
+    var options = DownloadOptions()
+    options.artwork = false
+    options.lyrics = true
+    let files = await Downloads.sidecars(
+      song, options: options, session: .shared, provider: provider)
+    XCTAssertEqual(files.first?.0, "lrc")
+    XCTAssertEqual(files.first?.1, Data((words ?? "").utf8))
+  }
+
+  @MainActor func testMissingSourceAsksForSetup() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let lib = Library(root: dir)
+    let player = Player(lib, system: false)
+    defer { player.shutdown() }
+    player.play([
+      LX.song(source: "kw", name: "Test", artist: "Artist", duration: 90, meta: ["songId": 123])
+    ])
+    for _ in 0..<20 where !lib.showSources { try await Task.sleep(for: .milliseconds(20)) }
+    XCTAssertTrue(lib.showSources)
+    XCTAssertFalse(player.playing)
+    XCTAssertTrue(player.route.isEmpty)
+  }
+
   @MainActor func testQueue() {
     let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: dir) }

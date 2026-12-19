@@ -204,9 +204,12 @@ struct Line: Identifiable, Equatable {
 
   @ObservationIgnored private var radioStream: RadioStream?
   @ObservationIgnored private var loader: AudioLoader?
-  @ObservationIgnored private var localPlayback: PlaybackFile?
+  @ObservationIgnored private var lyricTask: Task<Void, Never>?
   @ObservationIgnored private var fallback: Resolution?
-  var lyrics = [Line]()
+  var lyrics = [Line]() {
+    didSet { hasLyrics = Line.hasLyrics(lyrics) }
+  }
+  private(set) var hasLyrics = false
   var volume: Double = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.65 {
     didSet {
       av.volume = Float(volume)
@@ -461,7 +464,8 @@ struct Line: Identifiable, Equatable {
     playing = false
     waiting = false
     alternatives = []
-    localPlayback = nil
+    lyricTask?.cancel()
+    lyricTask = nil
     fallback = nil
     route = ""
     failure = nil
@@ -472,6 +476,16 @@ struct Line: Identifiable, Equatable {
     let stream = try await resolver.stream()
     try Task.checkCancellation()
     route = stream.route
+    // Lyrics must never delay playback. Reset cancels this task on retry or track change.
+    let session = AppNetwork.shared.session
+    lyricTask = Task {
+      guard
+        let text = await Catalog.onlineLyrics(
+          resolver.song, provider: stream.lyricProvider, session: session),
+        !Task.isCancelled
+      else { return }
+      lyrics = Line.parse(text)
+    }
     fallback = stream.retry
     return stream.url
   }
@@ -511,34 +525,7 @@ struct Line: Identifiable, Equatable {
           route = "已下载"
           urls = [offline]
         } else if song.needsSource {
-          let media =
-            library.useLXCache
-            ? await Task.detached(priority: .userInitiated) { LXMedia.lookup(song) }.value
-            : LXMedia()
-          try Task.checkCancellation()
-          lyrics = Line.parse(media.lyrics ?? "")
-          let resolver = library.active.map {
-            Resolution(
-              source: $0, song: song, quality: library.quality, matchCatalogs: library.matchCatalogs
-            )
-          }
-          if let file = media.file {
-            localPlayback = file
-            route = "LX 本机缓存"
-            fallback = resolver
-            urls = [file.url]
-          } else if let resolver {
-            if let address = media.address, await Self.available(address) {
-              try Task.checkCancellation()
-              route = "LX 在线地址"
-              fallback = resolver
-              urls = [address]
-            } else {
-              try Task.checkCancellation()
-              route = resolver.source.name
-              urls = [try await resolve(resolver)]
-            }
-          } else {
+          guard let source = library.active else {
             reset()
             if automaticStart && skipErrors {
               fail("缺少可用音源。")
@@ -548,6 +535,11 @@ struct Line: Identifiable, Equatable {
             syncSystem()
             return
           }
+          let resolver = Resolution(
+            source: source, song: song, quality: library.quality,
+            matchCatalogs: library.matchCatalogs)
+          route = source.name
+          urls = [try await resolve(resolver)]
         } else {
           urls = try await Catalog.streams(song)
         }
@@ -557,27 +549,12 @@ struct Line: Identifiable, Equatable {
         if let file = offline?.deletingPathExtension().appendingPathExtension("lrc") {
           let text = await Task.detached { try? String(contentsOf: file, encoding: .utf8) }.value
           if !Task.isCancelled { lyrics = Line.parse(text ?? "") }
-        } else if lyrics.isEmpty, song.source == "wy",
-          let text = try? await Catalog.lyric(song, session: AppNetwork.shared.session),
-          !Task.isCancelled
-        {
-          lyrics = Line.parse(text)
         }
       } catch {
         if !Task.isCancelled { fail(error.localizedDescription) }
       }
     }
   }
-  private static func available(_ address: URL) async -> Bool {
-    var request = URLRequest(url: address, timeoutInterval: 3)
-    request.httpMethod = "HEAD"
-    guard let (_, response) = try? await AppNetwork.shared.session.data(for: request),
-      let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
-      http.mimeType?.hasPrefix("audio/") == true
-    else { return false }
-    return true
-  }
-
   private func loadNext(mismatch: Unverified? = nil) {
     guard checkOutput() else { return }
     if alternatives.isEmpty, let resolver = fallback {
@@ -703,7 +680,6 @@ struct Line: Identifiable, Equatable {
     work?.cancel()
     coverTask?.cancel()
     artwork = nil
-    localPlayback = nil
     fallback = nil
     order = next
     attempted = false
