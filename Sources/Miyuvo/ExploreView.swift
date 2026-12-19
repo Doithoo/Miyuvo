@@ -16,7 +16,6 @@ extension View {
 
 struct ExploreView: View {
   @Environment(\.activeAccent) private var accent
-  @Environment(\.colorScheme) private var scheme
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
   let page: Page
@@ -34,16 +33,7 @@ struct ExploreView: View {
           VStack(alignment: .leading, spacing: 30) {
             if page != .browse {
               VStack(alignment: .leading, spacing: 13) {
-                HStack {
-                  if home {
-                    heading("热门榜单", .charts)
-                  } else {
-                    Text("排行榜").font(.system(size: 21, weight: .bold))
-                  }
-                  Spacer()
-                  browsePicker
-                  refresh
-                }.id("top")
+                browseHeader
                 HStack(spacing: 20) {
                   ForEach(Shelf.highlights(feed.source)) { item in
                     ChartPreview(shelf: item, songs: feed.previews[item.id])
@@ -56,17 +46,10 @@ struct ExploreView: View {
                 if home {
                   heading("热门歌单", .browse)
                 } else {
-                  HStack {
-                    Text("歌单广场").font(.system(size: 21, weight: .bold))
-                    Spacer()
-                    browsePicker
-                    Picker("排序", selection: $discovery.sortByPlays) {
-                      Text("推荐").tag(false)
-                      Text("本页播放量").tag(true)
-                    }.labelsHidden().pickerStyle(.menu).fixedSize()
-                    refresh
-                  }.id("top")
-                  topics(width: geo.size.width - 2 * inset)
+                  VStack(alignment: .leading, spacing: 9) {
+                    browseHeader
+                    topics(width: geo.size.width - 2 * inset)
+                  }.padding(.bottom, 4)
                 }
                 if let error = feed.browsingError {
                   problem(error)
@@ -177,58 +160,88 @@ struct ExploreView: View {
     }
   }
 
-  private var browsePicker: some View {
-    HStack(spacing: 9) {
-      Text("浏览").font(.callout).foregroundStyle(.secondary)
-      HStack(spacing: 0) {
-        ForEach(ShelfSource.allCases, id: \.self) { source in
-          let active = source == lib.browseSource
-          Button {
-            lib.browseSource = source
-          } label: {
-            Text(source.rawValue).font(.system(size: 12, weight: active ? .semibold : .regular))
-              .foregroundStyle(active ? Color.primary : .secondary)
-              .frame(width: 64, height: 24)
-              .background {
-                if active {
-                  Capsule().fill(
-                    scheme == .dark
-                      ? Color.white.opacity(0.16) : Color(nsColor: .controlBackgroundColor)
-                  )
-                  .shadow(color: .black.opacity(0.13), radius: 2, y: 1)
-                }
-              }
-              .contentShape(Capsule())
-          }.buttonStyle(.plain)
-            .accessibilityAddTraits(active ? .isSelected : [])
-            .hoverHint((active ? "当前浏览平台为" : "切换浏览平台到") + source.rawValue)
-        }
-      }.padding(2).background(.primary.opacity(0.065), in: Capsule())
-    }.fixedSize()
-  }
-
-  private var refresh: some View {
-    HStack(spacing: 10) {
-      if feed.source == .wy && lib.active == nil {
-        Button("选择播放音源") { lib.showSources = true }.buttonStyle(.bordered).controlSize(.small)
+  private var browseHeader: some View {
+    @Bindable var discovery = feed
+    return HStack(spacing: 12) {
+      if home {
+        heading("热门榜单", .charts)
+      } else {
+        Text(page.title).font(.system(size: 23, weight: .bold))
       }
-      Glyph("arrow.clockwise", "刷新内容", 13) { feed.clear() }.foregroundStyle(.secondary)
-    }
-  }
-  private func topics(width: CGFloat) -> some View {
-    let labels = feed.source.topics
-    let rows = Layout.topicRows(labels, width: width)
-    return VStack(alignment: .leading, spacing: 4) {
-      ForEach(rows, id: \.self) { row in
-        HStack(spacing: Layout.topicSpacing) {
-          ForEach(row, id: \.self) { i in
-            TopicButton(title: labels[i], selected: feed.topic == i) {
-              feed.selectTopic(i)
+      Menu {
+        Section("浏览平台") {
+          ForEach(ShelfSource.allCases, id: \.self) { source in
+            Button {
+              lib.browseSource = source
+            } label: {
+              if source == feed.source {
+                Label(source.rawValue, systemImage: "checkmark")
+              } else {
+                Text(source.rawValue)
+              }
             }
           }
         }
+        if feed.source != .audius {
+          Divider()
+          Button(lib.active == nil ? "选择播放音源…" : "切换播放音源…") { lib.showSources = true }
+        }
+      } label: {
+        Text(feed.source.rawValue)
+      }.menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize().tint(.primary)
+        .font(.system(size: 12, weight: .medium)).padding(.horizontal, 10).frame(height: 25)
+        .background(.primary.opacity(0.06), in: Capsule())
+        .accessibilityLabel("浏览平台，\(feed.source.rawValue)").hoverHint("切换浏览平台")
+      Spacer()
+      if page == .browse {
+        Menu {
+          Picker("歌单排序", selection: $discovery.sortByPlays) {
+            Text("平台推荐").tag(false)
+            Text("本页播放量").tag(true)
+          }.pickerStyle(.inline)
+        } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 11, weight: .medium))
+            Text(feed.sortByPlays ? "本页播放量" : "推荐").font(.system(size: 12, weight: .medium))
+          }.frame(height: 26).contentShape(Rectangle())
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(.secondary)
+          .hoverHint("歌单排序")
+        Divider().frame(height: 13)
       }
-    }
+      Glyph("arrow.clockwise", "刷新内容", 13) { feed.clear() }.foregroundStyle(.secondary)
+    }.frame(height: 32).id("top")
+  }
+
+  private func topics(width: CGFloat) -> some View {
+    let labels = feed.source.topics
+    let visible = Layout.visibleTopics(labels, selected: feed.topic, width: width)
+    return HStack(spacing: width > 800 ? 26 : 20) {
+      ForEach(visible, id: \.self) { i in
+        TopicButton(title: labels[i], selected: feed.topic == i) { feed.selectTopic(i) }
+      }
+      if visible.count < labels.count {
+        Spacer(minLength: 0)
+        Menu {
+          ForEach(labels.indices, id: \.self) { i in
+            Button {
+              feed.selectTopic(i)
+            } label: {
+              if feed.topic == i {
+                Label(labels[i], systemImage: "checkmark")
+              } else {
+                Text(labels[i])
+              }
+            }
+          }
+        } label: {
+          HStack(spacing: 6) {
+            Image(systemName: "square.grid.2x2").font(.system(size: 11))
+            Text("全部分类").font(.system(size: 12))
+          }.frame(height: 30).contentShape(Rectangle())
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(.secondary)
+          .hoverHint("查看所有歌单分类")
+      }
+    }.frame(maxWidth: .infinity, alignment: .leading)
   }
 
   private var pagination: some View {
@@ -301,12 +314,14 @@ private struct TopicButton: View {
     Button(action: action) {
       Text(title)
         .font(.system(size: 13, weight: selected ? .semibold : .regular))
-        .frame(width: Layout.topicWidth(title), height: 28)
-        .background(
-          selected ? Color.primary.opacity(0.095) : Color.primary.opacity(hovered ? 0.055 : 0),
-          in: Capsule()
-        )
-        .contentShape(Capsule())
+        .foregroundStyle(selected || hovered ? Color.primary : .secondary)
+        .lineLimit(1).fixedSize()
+        .frame(height: 32)
+        .overlay(alignment: .bottom) {
+          Capsule().fill(Color.primary.opacity(selected ? 0.82 : hovered ? 0.2 : 0))
+            .frame(width: 16, height: 2)
+        }
+        .contentShape(Rectangle())
     }.buttonStyle(.plain).onHover { hovered = $0 }
       .accessibilityAddTraits(selected ? .isSelected : [])
   }

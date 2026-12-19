@@ -45,11 +45,25 @@ struct Mix: Identifiable, Hashable {
 }
 
 enum Provider: String, CaseIterable, Identifiable {
+  case all = "综合"
   case wy = "网易云"
   case kw = "酷我"
+  case tx = "QQ音乐"
+  case kg = "酷狗"
   case audius = "Audius"
   case library = "我的音乐"
   var id: Self { self }
+  static let online = allCases.filter { $0 != .all && $0 != .library }
+  static func platform(of song: Song) -> Provider {
+    switch song.source {
+    case "kw": return .kw
+    case "tx": return .tx
+    case "kg": return .kg
+    case "wy": return .wy
+    case "audius": return .audius
+    default: return song.needsSource ? .wy : .library
+    }
+  }
 }
 
 typealias Fields = [String: Any]
@@ -141,6 +155,10 @@ enum Catalog {
     async throws -> [Song]
   {
     switch provider {
+    case .all:
+      return try await combinedSearch { try await search(query, in: $0, session: session) }
+    case .tx, .kg:
+      return try await PlatformCatalog.search(query, provider: provider, session: session)
     case .library: return []
     case .audius: return try await audius(query: query, session: session)
     case .kw:

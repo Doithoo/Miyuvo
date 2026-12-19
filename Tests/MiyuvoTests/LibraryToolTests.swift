@@ -64,7 +64,7 @@ extension LibraryToolTests {
     defaults.set("酷我", forKey: "catalog")
     defaults.set("网易云", forKey: "shelfSource")
     let lib = Library(root: dir, searchDefaults: defaults)
-    XCTAssertEqual(Provider.allCases, [.wy, .kw, .audius, .library])
+    XCTAssertEqual(Provider.allCases, [.all, .wy, .kw, .tx, .kg, .audius, .library])
     XCTAssertEqual(lib.provider, .kw)
     XCTAssertEqual(lib.browseSource, .wy)
     lib.go(.browse)

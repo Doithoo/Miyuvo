@@ -123,21 +123,34 @@ struct SearchScopes: View {
   let selection: Provider
   let select: (Provider) -> Void
   var body: some View {
-    HStack(spacing: 3) {
-      ForEach(Provider.allCases) { provider in
-        let active = selection == provider
-        Button {
-          select(provider)
-        } label: {
-          Text(provider.rawValue).lineLimit(1)
-            .font(.system(size: 12, weight: active ? .semibold : .regular))
-            .foregroundStyle(active ? accent : Color(nsColor: .labelColor))
-            .frame(maxWidth: .infinity).frame(height: 29)
-            .background(active ? accent.opacity(0.13) : .clear, in: Capsule())
-            .contentShape(Capsule())
-        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    ViewThatFits(in: .horizontal) {
+      HStack(spacing: 2) {
+        ForEach(Provider.allCases) { provider in
+          item(provider).frame(minWidth: provider == .library ? 57 : provider == .tx ? 51 : 44)
+        }
+      }
+      VStack(spacing: 4) {
+        HStack(spacing: 3) {
+          ForEach(Provider.allCases.prefix(4)) { item($0) }
+        }
+        HStack(spacing: 3) {
+          ForEach(Provider.allCases.dropFirst(4)) { item($0) }
+        }
       }
     }
+  }
+  private func item(_ provider: Provider) -> some View {
+    let active = selection == provider
+    return Button {
+      select(provider)
+    } label: {
+      Text(provider.rawValue).lineLimit(1)
+        .font(.system(size: 12, weight: active ? .semibold : .regular))
+        .foregroundStyle(active ? accent : Color(nsColor: .labelColor))
+        .frame(maxWidth: .infinity).frame(height: 29)
+        .background(active ? accent.opacity(0.13) : .clear, in: Capsule())
+        .contentShape(Capsule())
+    }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
   }
 }
 
@@ -152,6 +165,10 @@ struct SearchPanel: View {
         .padding(.leading, 3)
       SearchScopes(selection: lib.provider) { scope in
         lib.provider = scope
+      }
+      if lib.provider == .all {
+        Text("综合搜索会将关键词发送至五个在线平台。")
+          .font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 3)
       }
       if !term.isEmpty {
         Divider()
@@ -192,10 +209,7 @@ struct SearchPanel: View {
     } label: {
       HStack(spacing: 10) {
         Image(systemName: recent ? "clock" : "magnifyingglass").foregroundStyle(.secondary)
-        Text(
-          recent
-            ? term : "在\(lib.provider == .audius ? " Audius " : lib.provider.rawValue)搜索「\(term)」"
-        ).lineLimit(1)
+        Text(recent ? term : actionTitle(term)).lineLimit(1)
         Spacer(minLength: 0)
         if !recent { Image(systemName: "return").foregroundStyle(.secondary) }
       }
@@ -207,6 +221,12 @@ struct SearchPanel: View {
     }.buttonStyle(.plain).onHover { inside in
       if inside { hovered = term } else if hovered == term { hovered = nil }
     }
+  }
+
+  private func actionTitle(_ term: String) -> String {
+    if lib.provider == .all { return "综合搜索「\(term)」" }
+    let name = lib.provider == .audius ? " Audius " : lib.provider.rawValue
+    return "在\(name)搜索「\(term)」"
   }
 
   private func dismiss() {

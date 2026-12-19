@@ -73,7 +73,7 @@ enum LX {
     info["singer"] = artist
     info["source"] = source
     info["interval"] = clock(duration)
-    info["songmid"] = meta["songId"]
+    info["songmid"] = source == "tx" && !meta.str("mid").isEmpty ? meta["mid"] : meta["songId"]
     info["albumId"] = meta["albumId"]
     info["img"] = meta["picUrl"]
     info["types"] = meta["qualitys"]

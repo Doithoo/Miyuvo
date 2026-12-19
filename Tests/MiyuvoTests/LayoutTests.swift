@@ -32,10 +32,21 @@ final class LayoutTests: XCTestCase {
     }
   }
 
-  func testPlaylistTopicsWrapIntoBalancedRows() {
-    XCTAssertEqual(Layout.topicRows(ShelfSource.wy.topics, width: 1100), [0..<15])
-    XCTAssertEqual(Layout.topicRows(ShelfSource.wy.topics, width: 650), [0..<8, 8..<15])
-    XCTAssertEqual(Layout.topicRows(ShelfSource.audius.topics, width: 300), [0..<3])
+  func testTopicStripKeepsTheSelectedCategoryVisible() {
+    for width: CGFloat in [610, 730, 1100, 1800] {
+      for source in ShelfSource.allCases {
+        let labels = source.topics
+        for selected in labels.indices {
+          let ids = Layout.visibleTopics(labels, selected: selected, width: width)
+          XCTAssertEqual(ids.first, 0)
+          XCTAssertTrue(ids.contains(selected))
+          XCTAssertEqual(Set(ids).count, ids.count)
+          XCTAssertLessThanOrEqual(ids.count, 10)
+          let size = ids.reduce(0) { $0 + labels[$1].count * 14 + (width > 800 ? 26 : 20) }
+          XCTAssertLessThanOrEqual(CGFloat(size + 106), width)
+        }
+      }
+    }
   }
 
   func testScrollIndicatorAndLastRowClearFloatingPlayer() {

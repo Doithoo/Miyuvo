@@ -9,7 +9,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case .general:
       return (
         "通用", "gearshape",
-        "外观 主题 音乐 律动 光柱 琴弦 波形 动效 搜索范围 曲库 浏览平台 主页 歌单广场 排行榜 网易云 酷我 Audius 我的音乐 历史 菜单栏 聚焦 清空 关闭 主窗口 后台 退出"
+        "外观 主题 音乐 律动 光柱 琴弦 波形 动效 搜索范围 曲库 浏览平台 主页 歌单广场 排行榜 网易云 酷我 酷狗 QQ音乐 综合搜索 Audius 我的音乐 历史 菜单栏 聚焦 清空 关闭 主窗口 后台 退出"
       )
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
     case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 时间 锁定 校准 菜单栏")
@@ -142,11 +142,11 @@ struct Preferences: View {
         Section("搜索与浏览") {
           Picker("搜索范围", selection: $library.provider) {
             ForEach(Provider.allCases) { Text($0.rawValue).tag($0) }
-          }.pickerStyle(.segmented)
+          }.pickerStyle(.menu)
           Picker("浏览平台", selection: $library.browseSource) {
             ForEach(ShelfSource.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-          }.pickerStyle(.segmented)
-          Text("浏览平台只影响主页、歌单广场和排行榜。两项选择与主窗口同步，分别保存。")
+          }.pickerStyle(.menu)
+          Text("浏览平台用于主页、歌单广场和排行榜。选择综合搜索时，关键词将发送至五个在线平台。")
             .font(.callout).foregroundStyle(.secondary)
 
           Toggle("启动后聚焦搜索框", isOn: $searchOnLaunch)

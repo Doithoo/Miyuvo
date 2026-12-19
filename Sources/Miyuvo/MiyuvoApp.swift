@@ -43,7 +43,10 @@ import SwiftUI
           lib.data.last = track
           lib.data.recent = Array(Catalog.stations.prefix(6))
         }
-        lib.discovery.select(env["MIYUVO_CATALOG"] == "audius" ? .audius : .wy)
+        lib.discovery.select(
+          ShelfSource.allCases.first {
+            $0.key == env["MIYUVO_CATALOG"] || $0.rawValue == env["MIYUVO_CATALOG"]
+          } ?? .wy)
         if env["MIYUVO_PAGE"]?.hasPrefix("set-") == true { lib.go(.local) }
         switch env["MIYUVO_PAGE"] {
         case "recent", "queue", "listening", "playlist", "tracks", "instrumental", "sources",
@@ -385,14 +388,15 @@ enum Layout {
   static let compactThreshold: CGFloat = 1000
   static let compactSearch: CGFloat = 276
   static let regularSearch: CGFloat = 410
-  static let topicSpacing: CGFloat = 5
-  static func topicWidth(_ title: String) -> CGFloat { CGFloat(title.count) * 13 + 22 }
-  static func topicRows(_ labels: [String], width: CGFloat) -> [Range<Int>] {
-    let required = labels.reduce(-topicSpacing) { $0 + topicWidth($1) + topicSpacing }
-    guard width < required, labels.count > 1 else { return [labels.indices] }
-    // Both current catalogs fit in at most two rows at the minimum window width.
-    let split = (labels.count + 1) / 2
-    return [0..<split, split..<labels.count]
+  // Leave room for the full category menu and always expose the current selection.
+  static func visibleTopics(_ labels: [String], selected: Int, width: CGFloat) -> [Int] {
+    guard labels.indices.contains(selected) else { return [] }
+    let widest = CGFloat(labels.map(\.count).max() ?? 0) * 14
+    let gap: CGFloat = width > 800 ? 26 : 20
+    let count = min(10, max(2, Int((width - 106) / (widest + gap))))
+    var result = Array(labels.indices.prefix(count))
+    if !result.contains(selected) { result[result.count - 1] = selected }
+    return result
   }
   static func columns(_ width: CGFloat) -> Int {
     max(4, min(8, Int((width - inset(width) * 2 + 20) / 171)))

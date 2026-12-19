@@ -287,7 +287,7 @@ final class DiscoveryTests: XCTestCase {
       XCTAssertFalse(charts.isEmpty)
       XCTAssertFalse(tracks.isEmpty)
       XCTAssertTrue(
-        tracks.allSatisfy { source == .wy ? $0.needsSource : $0.url?.scheme == "https" })
+        tracks.allSatisfy { source != .audius ? $0.needsSource : $0.url?.scheme == "https" })
       if !second.isEmpty { XCTAssertNotEqual(lists.first?.id, second.first?.id) }
     }
   }

@@ -36,7 +36,7 @@ struct Content: View {
   @State private var jumpToTop = false
   private var paginated: Bool {
     switch page {
-    case .shelf, .mix, .list, .likes: return true
+    case .shelf, .mix, .list, .likes, .search(_, .all): return true
     default: return false
     }
   }
@@ -407,7 +407,7 @@ struct Content: View {
         SearchScopes(selection: selected) { provider in
           lib.provider = provider
           lib.go(.search(term, provider))
-        }.frame(width: 328)
+        }.frame(width: 416)
         Spacer()
         Text("“\(term)”").foregroundStyle(.secondary).lineLimit(1)
       }.padding(.bottom, 14)
@@ -458,7 +458,9 @@ struct Content: View {
         }
         if !fetched.isEmpty {
           HStack {
-            if item.source == .wy && fetched.count < shelfTotal && scope == .all && filter.isEmpty {
+            if item.source != .audius && fetched.count < shelfTotal && scope == .all
+              && filter.isEmpty
+            {
               Text("已载入 \(fetched.count) / \(shelfTotal) 首")
                 .foregroundStyle(.secondary)
                 .hoverHint("部分曲目暂未返回。播放和收藏仅包含已载入的曲目。")
@@ -619,7 +621,7 @@ struct Content: View {
       }
   }
   var isMetadataSearch: Bool {
-    if case .search(_, let p) = page { return p == .kw || p == .wy }
+    if case .search(_, let p) = page { return p != .audius && p != .library }
     return false
   }
   func playAll(_ tracks: [Song]) -> some View {
@@ -783,7 +785,15 @@ struct SongRow: View {
       HStack(spacing: 13) {
         if columns?.cover != false { Cover(song.art, 6).frame(width: 40, height: 40) }
         VStack(alignment: .leading, spacing: 3) {
-          Text(song.name).font(.system(size: 14, weight: active ? .semibold : .medium))
+          HStack(spacing: 6) {
+            Text(song.name).font(.system(size: 14, weight: active ? .semibold : .medium))
+            if case .search(_, .all) = lib.page {
+              Text(Provider.platform(of: song).rawValue).font(.system(size: 10))
+                .foregroundStyle(.secondary).fixedSize()
+                .padding(.horizontal, 5).padding(.vertical, 2)
+                .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 4))
+            }
+          }
           if columns?.artist != true {
             Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
           }
@@ -855,8 +865,7 @@ struct SongRow: View {
     Button("加入队尾") { player.append([song]) }
     if !song.artist.isEmpty && !song.live {
       Button("搜索艺人「" + song.artist + "」") {
-        let catalog: Provider =
-          song.local ? .library : song.source == "kw" ? .kw : song.needsSource ? .wy : .audius
+        let catalog = Provider.platform(of: song)
         lib.go(.search(song.artist, catalog))
       }
     }

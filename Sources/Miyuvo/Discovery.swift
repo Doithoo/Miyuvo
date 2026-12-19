@@ -3,12 +3,47 @@ import Observation
 
 enum ShelfSource: String, CaseIterable {
   case wy = "网易云"
+  case kw = "酷我"
+  case tx = "QQ音乐"
+  case kg = "酷狗"
   case audius = "Audius"
-  var topics: [String] {
-    self == .wy
-      ? ["全部", "华语", "欧美", "日语", "流行", "轻音乐", "古典", "摇滚", "民谣", "电子", "爵士", "治愈", "运动", "学习", "夜晚"]
-      : ["本周", "本月", "年度"]
+
+  var key: String {
+    switch self {
+    case .wy: return "wy"
+    case .kw: return "kw"
+    case .tx: return "tx"
+    case .kg: return "kg"
+    case .audius: return "au"
+    }
   }
+
+  var categories: [(String, Int)] {
+    switch self {
+    case .wy:
+      return [
+        "全部", "华语", "欧美", "日语", "流行", "轻音乐", "古典", "摇滚", "民谣", "电子", "爵士", "治愈", "运动", "学习", "夜晚",
+      ].map { ($0, 0) }
+    case .kw:
+      return [
+        ("全部", 0), ("华语", 37), ("欧美", 35), ("粤语", 13), ("流行", 393), ("轻音乐", 173), ("古风", 127),
+        ("民谣", 392), ("古典", 390), ("摇滚", 389), ("电子", 391), ("爵士", 397), ("运动", 366), ("学习", 1876),
+        ("清晨", 353), ("睡眠", 354),
+      ]
+    case .tx:
+      return [
+        ("全部", 10_000_000), ("华语", 165), ("欧美", 167), ("粤语", 166), ("流行", 6), ("摇滚", 11),
+        ("伤感", 52),
+      ]
+    case .kg:
+      return [
+        ("全部", 0), ("经典", 12), ("粤语", 19), ("英语", 20), ("日语", 21), ("轻音乐", 34), ("安静", 44),
+        ("励志", 81), ("韩语", 23), ("舞曲", 10), ("90后", 76), ("80后", 14), ("70后", 13),
+      ]
+    case .audius: return [("本周", 0), ("本月", 1), ("年度", 2)]
+    }
+  }
+  var topics: [String] { categories.map { $0.0 } }
   static let periods = ["week", "month", "year"]
 }
 
@@ -21,7 +56,11 @@ struct Shelf: Hashable, Identifiable {
   let chart: Bool
   var count = 0
   var plays = 0
-  var id: String { "shelf:\(source == .wy ? "wy" : "au"):\(key)" }
+  var id: String {
+    // Preserve saved IDs and keep independent chart and playlist ID spaces apart.
+    let prefix = chart && source != .wy && source != .audius ? "chart:" : ""
+    return "shelf:\(source.key):\(prefix)\(key)"
+  }
   var audience: String {
     if plays >= 100_000_000 { return String(format: "%.1f亿", Double(plays) / 100_000_000) }
     if plays >= 10_000 { return String(format: "%.1f万", Double(plays) / 10_000) }
@@ -29,10 +68,15 @@ struct Shelf: Hashable, Identifiable {
   }
 
   static func highlights(_ source: ShelfSource) -> [Shelf] {
-    let choices =
-      source == .wy
-      ? [("3778678", "热歌榜"), ("19723756", "飙升榜"), ("3779629", "新歌榜")]
-      : [("time:week", "本周热榜"), ("time:month", "本月热榜"), ("time:allTime", "历史热榜")]
+    let choices: [(String, String)]
+    switch source {
+    case .wy: choices = [("3778678", "热歌榜"), ("19723756", "飙升榜"), ("3779629", "新歌榜")]
+    case .kw: choices = [("16", "热歌榜"), ("93", "飙升榜"), ("17", "新歌榜")]
+    case .tx: choices = [("26", "热歌榜"), ("62", "飙升榜"), ("27", "新歌榜")]
+    case .kg: choices = [("8888", "TOP 500"), ("6666", "飙升榜"), ("74534", "新歌榜")]
+    case .audius:
+      choices = [("time:week", "本周热榜"), ("time:month", "本月热榜"), ("time:allTime", "历史热榜")]
+    }
     return zip(choices, ["sunset", "mist", "moon"]).map { pair, art in
       Shelf(
         source: source, key: pair.0, title: pair.1, subtitle: source.rawValue, art: art, chart: true
@@ -81,6 +125,9 @@ extension Catalog {
   static func shelfPage(_ data: Data, source: ShelfSource, chart: Bool = false, page: Int) throws
     -> PlaylistPage
   {
+    if source != .wy && source != .audius {
+      return try PlatformCatalog.shelves(data, source: source, chart: chart, page: page)
+    }
     let key = source == .audius ? "data" : (chart ? "list" : "playlists")
     guard let obj = try JSONSerialization.jsonObject(with: data) as? Fields,
       let items = obj[key] as? [Fields]
@@ -123,6 +170,9 @@ extension Catalog {
     let limit = source == .audius ? PlaylistPage.size + 1 : PlaylistPage.size
     let data: Data
     switch source {
+    case .kw, .kg, .tx:
+      let target = try PlatformCatalog.lists(source, topic: topic, page: page)
+      data = try await request(target.url, target.params)
     case .wy:
       data = try await request(
         "https://music.163.com/api/playlist/list",
@@ -152,6 +202,10 @@ extension Catalog {
           source: .audius, key: "genre:" + $0.genre, title: (labels[$0.genre] ?? $0.genre) + "榜",
           subtitle: "Audius · 本周", art: $0.id, chart: true)
       }
+    }
+    if source != .wy {
+      let target = try PlatformCatalog.charts(source)
+      return try shelves(await request(target.url, target.params), source: source, chart: true)
     }
     let data = try await request("https://music.163.com/api/toplist")
     let home = Set(Shelf.highlights(.wy).map(\.id))
@@ -187,6 +241,9 @@ extension Catalog {
     try Task.checkCancellation()
     let items: [Song]
     var total = shelf.count
+    if shelf.source != .wy && shelf.source != .audius {
+      return try await PlatformCatalog.tracks(shelf, fetch: fetch)
+    }
     if shelf.source == .wy {
       let detail: Fields
       do {
