@@ -150,4 +150,5 @@ struct ListPosition {
   var filter: String
   var scope: TrackFilter
   var order: TrackOrder
+  var pageIndex: Int
 }

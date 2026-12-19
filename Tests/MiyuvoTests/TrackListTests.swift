@@ -15,6 +15,46 @@ final class TrackListTests: XCTestCase {
       source: "wy"),
   ]
 
+  func testTrackPagesCoverEachIndexOnceAndClampAfterRemoval() {
+    for (count, total) in [(0, 1), (24, 1), (50, 1), (51, 2), (100, 2), (107, 3), (200, 4)] {
+      let pages = TrackPages(count: count, requested: -1)
+      XCTAssertEqual(pages.index, 0)
+      XCTAssertEqual(pages.total, total)
+      let indices = (0..<pages.total).flatMap { page in
+        TrackPages(count: count, requested: page).visible
+      }
+      XCTAssertEqual(indices, Array(0..<count))
+    }
+    XCTAssertEqual(TrackPages(count: 107, requested: 2).visible, 100..<107)
+    XCTAssertEqual(TrackPages(count: 100, requested: 2).visible, 50..<100)
+    XCTAssertEqual(TrackPages(count: 200, requested: 3, enabled: false).visible, 0..<200)
+    let long = TrackPages(count: 10_001, requested: 200)
+    XCTAssertEqual(long.groups.count, 11)
+    XCTAssertEqual(long.groups.flatMap { $0 }, Array(0...200))
+    XCTAssertEqual(long.visible, 10_000..<10_001)
+  }
+
+  func testTrackPagesKeepQueueIndicesAfterFilteringAndSorting() {
+    let songs = (0..<214).map { index in
+      var song = rows[0]
+      song.id = String(index)
+      song.duration = Double(index)
+      song.artist = index.isMultiple(of: 2) ? "Ana" : "Ben"
+      return song
+    }
+    let queue = TrackOrder(field: .duration, descending: true).rows(
+      songs, term: "Ana", filter: .all, data: CollectionData(), cached: [], downloaded: [])
+    XCTAssertEqual(queue.count, 107)
+    let second = TrackPages(count: queue.count, requested: 1)
+    XCTAssertEqual(queue[second.visible.lowerBound].id, "112")
+    XCTAssertEqual(queue[second.visible.upperBound - 1].id, "14")
+    XCTAssertEqual(queue[second.visible.upperBound].id, "12")
+    for row in queue.indices {
+      let index = TrackPages.page(containing: row)
+      XCTAssertTrue(TrackPages(count: queue.count, requested: index).visible.contains(row))
+    }
+  }
+
   func testSortingAndFilteringPreserveUnderlyingOrder() {
     let data = CollectionData(likes: [rows[1], rows[2]], playCounts: ["b": 5, "c": 3])
     var order = TrackOrder()

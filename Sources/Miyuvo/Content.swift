@@ -32,7 +32,15 @@ struct Content: View {
   @State private var cached = Set<String>()
   @State private var scope = TrackFilter.all
   @State private var order = TrackOrder()
-  @State private var restoring: String?
+  @State private var restoring: ListPosition?
+  @State private var trackPage = 0
+  @State private var jumpToTop = false
+  private var paginated: Bool {
+    switch page {
+    case .shelf, .mix, .list, .likes: return true
+    default: return false
+    }
+  }
   @State private var cacheReady = false
   @State private var localSizes = [URL: Int64]()
   @State private var locateCurrent = false
@@ -110,14 +118,12 @@ struct Content: View {
     }
   }
   var body: some View {
-    if page == .queue {
-      ScrollViewReader { proxy in
-        content.onChange(of: locateCurrent) { _, _ in
+    ScrollViewReader { proxy in
+      content
+        .onChange(of: locateCurrent) { _, _ in
           withAnimation { proxy.scrollTo(player.index, anchor: .center) }
         }
-      }
-    } else {
-      content
+        .onChange(of: jumpToTop) { proxy.scrollTo("trackListTop", anchor: .top) }
     }
   }
   private var content: some View {
@@ -130,6 +136,7 @@ struct Content: View {
         downloaded: scope == .downloaded
           ? Set(lib.downloads.records.filter(\.available).map(\.id)) : []) : original
     let layout = columns
+    let pages = TrackPages(count: tracks.count, requested: trackPage, enabled: paginated)
     let compactHeader = playlist != nil || page == .likes || page == .recent
     return ScrollView {
       VStack(alignment: .leading, spacing: 0) {
@@ -139,8 +146,18 @@ struct Content: View {
               Text(pageTitle).font(.system(size: 23, weight: .bold)).lineLimit(1).hoverHint(
                 pageTitle)
               if sortable && !original.isEmpty {
-                Text(summary(tracks, total: original.count)).font(.system(size: 12))
-                  .foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                HStack(spacing: 12) {
+                  let details = summary(tracks, total: original.count)
+                  ViewThatFits(in: .horizontal) {
+                    Text(details).fixedSize()
+                    if tracks.count != original.count {
+                      Text("\(tracks.count) / \(original.count) 首").fixedSize().hoverHint(details)
+                    }
+                    Text("\(tracks.count) 首").hoverHint(details)
+                  }.font(.system(size: 12)).foregroundStyle(.secondary).monospacedDigit().lineLimit(
+                    1)
+                  if pages.total > 1 { TrackPager(pages: pages, select: turnPage) }
+                }
               }
             }
             Spacer()
@@ -160,16 +177,16 @@ struct Content: View {
         }
         if page == .downloads { DownloadQueueView(store: lib.downloads) }
         if emptyLibrary == nil && !editing && (page != .downloads || !original.isEmpty) {
-          if !compactHeader { listHeader(tracks, original: original) }
+          if !compactHeader { listHeader(tracks, original: original, pages: pages) }
           if let layout, !tracks.isEmpty {
-            TrackColumnHeader(columns: layout, order: $order)
+            TrackColumnHeader(columns: layout, order: restarting($order))
           }
         }
         if grid && !tracks.isEmpty {
           Albums(songs: tracks, selection: $selectedAlbum)
         } else if !tracks.isEmpty {
           LazyVStack(spacing: 0) {
-            ForEach(tracks.indices, id: \.self) { i in
+            ForEach(pages.visible, id: \.self) { i in
               if let list = playlist, editing {
                 editable(tracks[i], i, list)
               } else {
@@ -193,6 +210,10 @@ struct Content: View {
               }
             }
           }.scrollTargetLayout()
+          if pages.total > 1 {
+            TrackPager(pages: pages, select: turnPage)
+              .frame(maxWidth: .infinity).padding(.top, 16)
+          }
         } else if loading || lib.importing {
           ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(45)
         } else if let error {
@@ -212,24 +233,29 @@ struct Content: View {
           empty
         }
       }.padding(.horizontal, inset).padding(.top, 18).padding(.bottom, Layout.endSpace).frame(
-        maxWidth: .infinity, alignment: .leading)
+        maxWidth: .infinity, alignment: .leading
+      ).id("trackListTop")
     }.scrollPosition(id: $anchor, anchor: .top)
       .onAppear {
-        if rememberScroll, let previous = lib.positions[page], case .list = page {
+        if paginated, rememberScroll, let previous = lib.positions[page] {
           filter = previous.filter
           scope = previous.scope == .cached && !lib.useLXCache ? .all : previous.scope
           order = previous.order
-          restoring = previous.id
+          restoring = previous
         }
-      }.onChange(of: restoring) { restoreAnchor(tracks) }
-      .onChange(of: cacheReady) { restoreAnchor(tracks) }
+      }.onChange(of: restoring != nil && !loading && (scope != .cached || cacheReady)) {
+        if let restoring { restoreAnchor(restoring, in: tracks) }
+      }
+      .onChange(of: pages.total) {
+        if !loading && restoring == nil && trackPage >= pages.total { turnPage(pages.total - 1) }
+      }
       .onDisappear {
-        if case .list = page {
+        if paginated, restoring == nil {
           lib.positions[page] =
             rememberScroll
             ? ListPosition(
-              id: anchor.flatMap { tracks.indices.contains($0) ? tracks[$0].id : nil },
-              filter: filter, scope: scope, order: order) : nil
+              id: anchor.flatMap { pages.visible.contains($0) ? tracks[$0].id : nil },
+              filter: filter, scope: scope, order: order, pageIndex: pages.index) : nil
         }
       }.overlay {
         if let emptyLibrary, !lib.importing, !loading, error == nil {
@@ -302,9 +328,31 @@ struct Content: View {
       }
   }
 
-  private func restoreAnchor(_ rows: [Song]) {
-    guard let restoring, scope != .cached || cacheReady else { return }
-    anchor = rows.firstIndex { $0.id == restoring }
+  private func turnPage(_ index: Int) {
+    guard index != trackPage else { return }
+    restoring = nil
+    highlighted = nil
+    anchor = nil
+    trackPage = index
+    jumpToTop.toggle()
+  }
+
+  // Only user edits reset the page. Restoring saved filters must keep the saved position.
+  private func restarting<Value: Equatable>(_ value: Binding<Value>) -> Binding<Value> {
+    Binding(
+      get: { value.wrappedValue },
+      set: {
+        guard value.wrappedValue != $0 else { return }
+        value.wrappedValue = $0
+        turnPage(0)
+      })
+  }
+
+  private func restoreAnchor(_ restoring: ListPosition, in rows: [Song]) {
+    let row = restoring.id.flatMap { id in rows.firstIndex { $0.id == id } }
+    let requested = row.map(TrackPages.page(containing:)) ?? restoring.pageIndex
+    trackPage = TrackPages(count: rows.count, requested: requested).index
+    anchor = row
     self.restoring = nil
   }
   private func summary(_ rows: [Song], total: Int) -> String {
@@ -370,7 +418,7 @@ struct Content: View {
       row
     }
   }
-  @ViewBuilder func listHeader(_ tracks: [Song], original: [Song]) -> some View {
+  @ViewBuilder func listHeader(_ tracks: [Song], original: [Song], pages: TrackPages) -> some View {
     if case .search(let term, let selected) = page {
       HStack(spacing: 6) {
         ForEach(Provider.allCases) { provider in
@@ -445,6 +493,7 @@ struct Content: View {
             } else {
               Text(summary(tracks, total: shelfTotal)).foregroundStyle(.secondary)
             }
+            if pages.total > 1 { TrackPager(pages: pages, select: turnPage).padding(.leading, 4) }
             Spacer()
             options(original)
             filterField
@@ -557,7 +606,7 @@ struct Content: View {
     let needsSource =
       page != .downloads && (original.contains(where: \.needsSource) || isMetadataSearch)
     return TrackOptionsMenu(
-      scope: $scope, order: $order, album: $showAlbum, plays: $showPlays,
+      scope: restarting($scope), order: restarting($order), album: $showAlbum, plays: $showPlays,
       cover: $showCovers, page: page, hasCache: !cached.isEmpty,
       source: needsSource ? lib.active.map { "切换音源 · " + $0.name + "…" } ?? "选择音源…" : nil
     ) { lib.showSources = true }
@@ -574,10 +623,11 @@ struct Content: View {
   var filterField: some View {
     HStack(spacing: 6) {
       Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
-      TextField("在歌曲中查找", text: $filter).textFieldStyle(.plain)
+      TextField("在歌曲中查找", text: restarting($filter)).textFieldStyle(.plain)
         .focused(filterFocus)
       if !filter.isEmpty {
         Button {
+          turnPage(0)
           filter = ""
         } label: {
           Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -747,8 +797,9 @@ struct SongRow: View {
           } else if active {
             Image(systemName: "waveform").foregroundStyle(accent)
           } else {
-            Text(String(format: "%02d", position + 1)).monospacedDigit().foregroundStyle(
-              .secondary)
+            Text(String(format: "%02d", position + 1)).lineLimit(1).minimumScaleFactor(0.6)
+              .monospacedDigit().foregroundStyle(
+                .secondary)
           }
         }.font(.system(size: 12)).frame(width: 24, height: 36).contentShape(Rectangle())
       }.buttonStyle(.plain).controlHint(rowAction + " " + song.name)

@@ -134,7 +134,7 @@ struct BatchBar: View {
     return HStack {
       Button(!tracks.isEmpty && selected.count == tracks.count ? "取消全选" : "全选") {
         ids = selected.count == tracks.count ? [] : Set(tracks.map(\.id))
-      }.keyboardShortcut("a")
+      }.keyboardShortcut("a").hoverHint("选择或取消选择所有页的 \(tracks.count) 首歌曲")
       Text("已选 \(selected.count) 首").foregroundStyle(.secondary)
       Spacer()
       Group {
