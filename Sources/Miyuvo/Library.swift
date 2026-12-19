@@ -6,9 +6,27 @@ enum Page: Hashable {
   case list(String)
   case mix(Mix)
   case search(String, Provider)
+  case memories
+  case selection(SelectionMix)
   case queue
+  case directories(Bool)
+  case works(String, String)
+  case duplicates, missing
+  var requiresNetwork: Bool {
+    switch self {
+    case .search(_, .library): return false
+    case .discover, .charts, .browse, .shelf, .mix, .radio, .search: return true
+    default: return false
+    }
+  }
   var title: String {
     switch self {
+    case .memories: return "音乐足迹"
+    case .selection(let mix): return mix.rawValue
+    case .directories(let albums): return albums ? "专辑" : "艺人"
+    case .works(let artist, let album): return album.isEmpty ? artist : album
+    case .duplicates: return "可能重复的录音"
+    case .missing: return "找不到的文件"
     case .discover: return "主页"
     case .browse: return "歌单广场"
     case .charts: return "排行榜"
@@ -34,6 +52,9 @@ struct CollectionData: Codable {
   var last: Song? = nil
   // Optional so libraries created before play tracking decode without migration.
   var playCounts: [String: Int]?
+  var aliases: [String: String]?
+  var moments: [Moment]?
+  var listens: [Listen]?
   func plays(_ song: Song) -> Int { max(0, playCounts?[song.id] ?? 0) }
   mutating func countPlay(_ song: Song) {
     guard !song.live else { return }
@@ -74,7 +95,7 @@ struct CollectionData: Codable {
     var seen = Set<String>()
     return (local + likes + lists.flatMap(\.songs) + recent).filter {
       seen.insert($0.id).inserted
-        && [$0.name, $0.artist, $0.album].contains { $0.localizedCaseInsensitiveContains(term) }
+        && LocalMatch.matches($0, term: term)
     }
   }
 }
@@ -85,9 +106,21 @@ struct CollectionData: Codable {
   var listening = false
   private var queueFromListening = false
   private var listeningOverQueue = false
-  var showingQueue: Bool { page == .queue && !listening }
+  var wide = false
+  var queuePanel = false
+  @ObservationIgnored var dragged: [Song] = []
+  let dragKey = UUID().uuidString
+  func drag(_ songs: [Song]) -> String {
+    dragged = songs
+    return dragKey
+  }
+  var showingQueue: Bool { queuePanel || (page == .queue && !listening) }
   var queueAction: String { showingQueue ? "收起播放队列" : "查看播放队列" }
   func toggleQueue() {
+    if queuePanel || (wide && page != .queue) {
+      queuePanel.toggle()
+      return
+    }
     if showingQueue {
       if listeningOverQueue {
         listeningOverQueue = false
@@ -143,7 +176,7 @@ struct CollectionData: Codable {
     page = target
     if case .search(let term, let catalog) = target {
       query = searchDefaults?.bool(forKey: "clearSearch") == true ? "" : term
-      provider = catalog
+      if !AppNetwork.shared.offline { provider = catalog }
     } else {
       query = ""
     }
@@ -211,6 +244,12 @@ struct CollectionData: Codable {
   var matchCatalogs = UserDefaults.standard.object(forKey: "matchCatalogs") as? Bool ?? true {
     didSet { UserDefaults.standard.set(matchCatalogs, forKey: "matchCatalogs") }
   }
+  var fallbackIDs = [String]() {
+    didSet { searchDefaults?.set(fallbackIDs, forKey: "fallbackIDs") }
+  }
+  var sourceStatus = [String: String]()
+  var aliasSong: Song?
+  var aliasName = ""
   var showSources = false
   var showCreate = false
   var ruleDraft: Playlist?
@@ -234,8 +273,18 @@ struct CollectionData: Codable {
   private let scriptsFile: URL
   private let writer = DispatchQueue(label: "Miyuvo.save", qos: .utility)
   private var canSave = true
+  var undoLists: [Playlist]?
+  func restoreLists() {
+    guard let undoLists else { return }
+    data.lists = undoLists
+    self.undoLists = nil
+    if !valid(page) { go(.likes) }
+  }
   var data: CollectionData {
-    didSet { save() }
+    didSet {
+      if oldValue.lists != data.lists { undoLists = oldValue.lists }
+      save()
+    }
   }
   static func migrate(from old: URL, to root: URL) throws {
     let fm = FileManager.default
@@ -265,6 +314,7 @@ struct CollectionData: Codable {
   init(root: URL = LocalFiles.root, searchDefaults defaults: UserDefaults? = nil) {
     searchDefaults = defaults ?? (root == LocalFiles.root ? .standard : nil)
     downloads = Downloads(root: root)
+    fallbackIDs = searchDefaults?.stringArray(forKey: "fallbackIDs") ?? []
     file = root.appending(path: "Library.json")
     scriptsFile = root.appending(path: "Sources.json")
     data = CollectionData()
@@ -287,6 +337,7 @@ struct CollectionData: Codable {
       canSave = false
       notice = "资料库读取失败，本次修改不会覆盖原文件。" + error.localizedDescription
     }
+    undoLists = nil
     if let bytes = try? Data(contentsOf: scriptsFile) {
       scripts = (try? JSONDecoder().decode([Script].self, from: bytes)) ?? []
     }
@@ -352,6 +403,10 @@ struct CollectionData: Codable {
     show(dest)
   }
   func openLink(_ url: URL) {
+    if url.isFileURL {
+      load([url])
+      return
+    }
     guard url.scheme == "miyuvo", url.user == nil, url.password == nil, url.port == nil else {
       return
     }
@@ -378,7 +433,7 @@ struct CollectionData: Codable {
     let text = searchTerm
     if !text.isEmpty {
       if rememberSearch { history = Array(([text] + history.filter { $0 != text }).prefix(12)) }
-      go(.search(text, provider))
+      go(.search(text, AppNetwork.shared.offline ? .library : provider))
       if searchDefaults?.bool(forKey: "clearSearch") == true { query = "" }
     }
   }
@@ -396,7 +451,16 @@ struct CollectionData: Codable {
     copy.recent.insert(song, at: 0)
     copy.recent = Array(copy.recent.prefix(100))
     copy.last = song
-    if newPlay { copy.countPlay(song) }
+    if newPlay {
+      copy.countPlay(song)
+      if !song.live && (searchDefaults?.object(forKey: "keepJournal") as? Bool) != false {
+        if copy.listens == nil { copy.listens = [] }
+        copy.listens?.append(Listen(song: song))
+        if let count = copy.listens?.count, count > 10000 {
+          copy.listens?.removeFirst(count - 10000)
+        }
+      }
+    }
     data = copy
   }
   func create(_ name: String) {
@@ -434,8 +498,16 @@ struct CollectionData: Codable {
         notice = "没有找到可播放的本地音频。"
         return
       }
-      let ids = Set(songs.map(\.id))
-      data.local = data.local.filter { !ids.contains($0.id) } + songs
+      let old = Dictionary(
+        data.local.compactMap { song in song.url.map { ($0, song.id) } },
+        uniquingKeysWith: { a, _ in a })
+      let imported = songs.map { song in
+        var copy = song
+        copy.id = old[song.url ?? root] ?? song.id
+        return copy
+      }
+      let ids = Set(imported.map(\.id))
+      data.local = data.local.filter { !ids.contains($0.id) } + imported
     }
   }
   func importLX() async throws -> Int {
@@ -449,6 +521,10 @@ struct CollectionData: Codable {
   func changeScripts(_ new: [Script]) throws {
     try JSONEncoder().encode(new).write(to: scriptsFile, options: .atomic)
     let previous = active
+    fallbackIDs = fallbackIDs.filter { id in
+      new.contains { $0.id == id && $0.script == scripts.first(where: { $0.id == id })?.script }
+    }
+    sourceStatus = [:]
     scripts = new
     if active?.script != previous?.script || active == nil { activeID = "" }
   }

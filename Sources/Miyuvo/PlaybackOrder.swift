@@ -3,6 +3,7 @@ import Foundation
 // Positions distinguish repeated occurrences of the same recording in a queue.
 struct PlaybackOrder: Codable {
   private(set) var priority: [Int] = []
+  private var randomState: UInt64? = UInt64.random(in: 1...UInt64.max)
   private var visited: Set<Int> = []
   private var history: [Int] = []
   private var forward: [Int] = []
@@ -50,6 +51,29 @@ struct PlaybackOrder: Codable {
     return last
   }
 
+  private mutating func draw(excluding current: Int, count: Int) -> Int {
+    // Preview and playback use the same deterministic draws. Avoid allocating a
+    // full candidate array for every row of a large shuffled queue.
+    func pick(_ limit: Int) -> Int {
+      let seed = (randomState ?? 42) &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+      randomState = seed
+      return Int((seed >> 16) % UInt64(limit))
+    }
+    let remaining = count - visited.count - (visited.contains(current) ? 0 : 1)
+    guard remaining > 0 else { return current }
+    for _ in 0..<12 {
+      let candidate = pick(count)
+      if candidate != current && !visited.contains(candidate) { return candidate }
+    }
+    // Near the end of a cycle, select by rank instead of retrying indefinitely.
+    var rank = pick(remaining)
+    for i in 0..<count where i != current && !visited.contains(i) {
+      if rank == 0 { return i }
+      rank -= 1
+    }
+    return current
+  }
+
   mutating func next(from current: Int, count: Int, shuffle: Bool, wrap: Bool) -> Int? {
     guard count > 0 else { return nil }
     if !shuffle {
@@ -68,8 +92,7 @@ struct PlaybackOrder: Codable {
         guard wrap else { return nil }
         visited.removeAll()
       }
-      result =
-        (0..<count).filter { $0 != current && !visited.contains($0) }.randomElement() ?? current
+      result = draw(excluding: current, count: count)
     }
     history.append(current)
     if history.count > count { history.removeFirst() }

@@ -67,7 +67,7 @@ struct PlayingCover: View {
 }
 
 enum PulseStyle: String {
-  case columns, strings
+  case columns, strings, minimal
 }
 
 struct CoverMotion: View {

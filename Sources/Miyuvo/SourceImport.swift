@@ -73,6 +73,41 @@ struct SourceSettings: View {
             }
         }
       }
+      if let active = lib.active {
+        Text(lib.sourceStatus[active.id] ?? "本次使用尚未验证播放").foregroundStyle(.secondary)
+        if lib.scripts.count > 1 {
+          DisclosureGroup("备用音源 · \(lib.fallbackIDs.filter{$0 != active.id}.count)") {
+            Text("默认关闭。仅勾选你信任的脚本。获取地址失败后会按顺序向它们发送歌曲信息。").font(.callout).foregroundStyle(.secondary)
+            ForEach(
+              lib.scripts.filter { $0.id != active.id }.sorted {
+                (lib.fallbackIDs.firstIndex(of: $0.id) ?? Int.max)
+                  < (lib.fallbackIDs.firstIndex(of: $1.id) ?? Int.max)
+              }
+            ) { script in
+              HStack {
+                Toggle(
+                  script.name,
+                  isOn: Binding(
+                    get: { lib.fallbackIDs.contains(script.id) },
+                    set: { enabled in
+                      lib.fallbackIDs.removeAll { $0 == script.id }
+                      if enabled { lib.fallbackIDs.append(script.id) }
+                    })
+                ).toggleStyle(.checkbox)
+                Spacer()
+                Text(lib.sourceStatus[script.id] ?? "尚未验证").font(.caption).foregroundStyle(
+                  .secondary)
+                if let i = lib.fallbackIDs.firstIndex(of: script.id), i > 0 {
+                  Button("置顶") {
+                    lib.fallbackIDs.remove(at: i)
+                    lib.fallbackIDs.insert(script.id, at: 0)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
       Picker("首选音质", selection: $lib.quality) {
         ForEach(["128k", "320k", "flac", "flac24bit"], id: \.self) { Text($0) }
       }

@@ -125,6 +125,8 @@ struct ListeningView: View {
   @Environment(Player.self) private var player
   @Environment(\.colorScheme) private var scheme
   @Environment(\.accessibilityReduceMotion) private var reduce
+  @State private var idle = false
+  @State private var activity = 0
   @State private var palette = CoverPalette()
   var body: some View {
     let hasLyrics = player.hasLyrics
@@ -140,7 +142,15 @@ struct ListeningView: View {
         }
       }.frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(reduce ? nil : .easeInOut(duration: 0.28), value: hasLyrics)
-    }.clipped().background {
+    }.clipped().onContinuousHover { phase in
+      if case .active = phase {
+        idle = false
+        activity &+= 1
+      }
+    }.task(id: activity) {
+      try? await Task.sleep(for: .seconds(5))
+      if !Task.isCancelled && !reduce { idle = true }
+    }.background {
       let dark = scheme == .dark
       ZStack {
         Color(nsColor: .windowBackgroundColor)
@@ -212,6 +222,9 @@ struct ListeningView: View {
       }.frame(maxWidth: .infinity)
         .overlay(alignment: .leading) { if !lyrics { download(song) } }
         .overlay(alignment: .trailing) { if !lyrics { favorite(song) } }
+        .opacity(idle && player.playing ? 0.22 : 1).animation(
+          reduce ? nil : .easeOut(duration: 0.3), value: idle
+        )
         .padding(.top, compact ? 12 : 20)
     }.frame(width: layout.controls)
   }
@@ -275,6 +288,14 @@ struct CoverPalette {
 }
 
 private struct Lyrics: View {
+  @State private var browsing = false
+  @State private var selected = Set<Int>()
+  @State private var hover: Int?
+  @AppStorage("translationRatio") private var ratio = 0.72
+  private func copy(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+  }
   let height: CGFloat
   let fontSize: CGFloat
   @Environment(Player.self) var player
@@ -286,19 +307,7 @@ private struct Lyrics: View {
       ScrollView {
         LazyVStack(alignment: .leading, spacing: fontSize * 0.88) {
           ForEach(lines) { line in
-            Button {
-              player.seek(max(0, line.time + player.delay))
-            } label: {
-              VStack(alignment: .leading, spacing: 5) {
-                Text(line.original).font(.system(size: fontSize, weight: .semibold))
-                if player.words.translation, !line.translation.isEmpty {
-                  Text(line.translation).font(.system(size: fontSize * 0.72)).opacity(0.78)
-                }
-              }.lineSpacing(4)
-                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                .foregroundStyle(line.id == active ? .primary : .secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            }.buttonStyle(.plain).id(line.id)
+            lyricRow(line, active: active)
           }
         }.padding(.vertical, height / 2)
       }.scrollIndicators(.hidden)
@@ -306,16 +315,79 @@ private struct Lyrics: View {
           LinearGradient(
             colors: [.clear, .black, .black, .black, .clear], startPoint: .top, endPoint: .bottom)
         )
+        .background(ScrollObserver { browsing = true })
+        .overlay(alignment: .bottom) {
+          if browsing {
+            Button("回到当前歌词") {
+              browsing = false
+              proxy.scrollTo(active ?? 0, anchor: .center)
+            }.buttonStyle(ListActionStyle())
+          }
+        }
+        .onChange(of: player.current?.id) {
+          browsing = false
+          selected = []
+        }
         .onChange(of: height) { _, _ in proxy.scrollTo(active ?? 0, anchor: .center) }
         .onChange(of: fontSize) { _, _ in proxy.scrollTo(active ?? 0, anchor: .center) }
         .onChange(of: player.words.translation) { _, _ in
           proxy.scrollTo(active ?? 0, anchor: .center)
         }
         .onChange(of: active, initial: true) { old, i in
+          guard !browsing else { return }
           withAnimation(reduce || old == nil ? nil : .easeInOut(duration: 0.3)) {
             proxy.scrollTo(i ?? 0, anchor: .center)
           }
         }
     }.id(player.current?.id)
+  }
+
+  private func lyricRow(_ line: Line, active: Int?) -> some View {
+    Button {
+      if NSEvent.modifierFlags.contains(.command) {
+        if !selected.insert(line.id).inserted { selected.remove(line.id) }
+      } else {
+        browsing = false
+        player.seek(max(0, line.time + player.delay))
+      }
+    } label: {
+      VStack(alignment: .leading, spacing: 5) {
+        LyricText(line: line, active: line.id == active).font(
+          .system(size: fontSize, weight: .semibold)
+        )
+        .scaleEffect(line.id == active && !reduce ? 1.035 : 1, anchor: .leading)
+        if player.words.translation, !line.translation.isEmpty {
+          Text(line.translation).font(.system(size: fontSize * CGFloat(ratio))).opacity(0.78)
+        }
+      }.lineSpacing(4)
+        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        .foregroundStyle(line.id == active ? .primary : .secondary)
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+    }.buttonStyle(.plain).id(line.id)
+      .background(
+        selected.contains(line.id) ? Color.accentColor.opacity(0.12) : .clear,
+        in: RoundedRectangle(cornerRadius: 6)
+      )
+      .onHover { hover = $0 ? line.id : nil }
+      .overlay(alignment: .topTrailing) {
+        if hover == line.id {
+          Text(clock(line.time + player.delay)).font(.caption.monospacedDigit()).foregroundStyle(
+            .secondary
+          ).offset(y: -16).allowsHitTesting(false)
+        }
+      }
+      .contextMenu {
+        Button("收藏这句歌词") {
+          if let song = player.current {
+            player.library.bookmark(song, time: max(0, line.time + player.delay), text: line.text)
+          }
+        }
+        Button("复制这句歌词") { copy(line.text) }
+        Button("复制所选歌词") {
+          copy(
+            player.lyrics.filter { selected.contains($0.id) }.map(\.text).joined(separator: "\n"))
+          selected = []
+        }.disabled(selected.isEmpty)
+      }
   }
 }

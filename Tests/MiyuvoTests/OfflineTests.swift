@@ -39,6 +39,33 @@ final class OfflineTests: XCTestCase {
     for i in 0..<2 { buffer.floatChannelData![i].initialize(repeating: 0, count: 88200) }
     try file.write(from: buffer)
   }
+  func testTaggedAudioRoundtrip() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let source = folder.appending(path: "source.m4a")
+    let output = folder.appending(path: "tagged.m4a")
+    do {
+      let settings: [String: Any] = [
+        AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44100, AVNumberOfChannelsKey: 2,
+      ]
+      let audio = try AVAudioFile(forWriting: source, settings: settings)
+      let buffer = AVAudioPCMBuffer(pcmFormat: audio.processingFormat, frameCapacity: 88200)!
+      buffer.frameLength = 88200
+      for i in 0...1 { buffer.floatChannelData![i].initialize(repeating: 0, count: 88200) }
+      try audio.write(from: buffer)
+    }
+    let original = try Data(contentsOf: source)
+    var song = Catalog.stations[0]
+    song.duration = 2
+    song.name = "Music"
+    try await TaggedAudio.write(song, from: source, to: output)
+    let imported = await LocalFiles.scan([output])
+    XCTAssertEqual(imported.first?.name, song.name)
+    XCTAssertEqual(imported.first?.artist, song.artist)
+    XCTAssertEqual(imported.first?.album, song.album)
+    XCTAssertEqual(try Data(contentsOf: source), original)
+  }
   @MainActor func testOfflineIdentity() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

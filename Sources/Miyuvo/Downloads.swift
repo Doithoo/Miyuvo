@@ -151,12 +151,74 @@ enum DownloadFile {
 }
 
 @MainActor @Observable final class Downloads {
-  struct Job: Identifiable {
+  struct Job: Identifiable, Codable {
+    var paused = false
     let song: Song
     let group: String?
     var id: String { song.id }
     var progress: Double?
     var error: String?
+  }
+  private let tasksFile: URL
+  private func saveJobs() {
+    do { try JSONEncoder().encode(jobs).write(to: tasksFile, options: .atomic) } catch {
+      library?.notice = "无法保存下载队列，请检查磁盘空间。"
+    }
+  }
+  func pause(_ id: String) {
+    guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
+    running.removeValue(forKey: id)?.cancel()
+    jobs[i].paused = true
+    jobs[i].progress = nil
+    jobs[i].error = nil
+    saveJobs()
+    pump()
+  }
+  func pauseAll() {
+    for task in running.values { task.cancel() }
+    running.removeAll()
+    for i in jobs.indices {
+      jobs[i].paused = true
+      jobs[i].progress = nil
+    }
+    saveJobs()
+  }
+  func resumeAll() {
+    guard !AppNetwork.shared.offline else { return }
+    for i in jobs.indices where jobs[i].paused || jobs[i].error != nil {
+      jobs[i].paused = false
+      jobs[i].error = nil
+    }
+    saveJobs()
+    pump()
+  }
+  func locate(_ item: OfflineTrack) {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.audio]
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard let audio = LocalAudio.read(url), audio.length > 0,
+      Player.matchesDuration(
+        Double(audio.length) / audio.processingFormat.sampleRate, expected: item.song.duration),
+      !records.contains(where: { $0.file == url && $0.id != item.id })
+    else {
+      library?.notice = "音频无法读取、已被使用或时长不符。"
+      return
+    }
+    do {
+      let bytes = Int64(try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+      var moved = OfflineTrack(song: item.song, file: url, bytes: bytes)
+      let jpg = url.deletingPathExtension().appendingPathExtension("jpg")
+      if FileManager.default.fileExists(atPath: jpg.path) { moved.song.art = jpg.path }
+      try persist(records.map { $0.id == item.id ? moved : $0 })
+    } catch { library?.notice = error.localizedDescription }
+  }
+  var estimate: String {
+    let quality = options.quality.isEmpty ? library?.quality ?? "" : options.quality
+    guard quality == "128k" || quality == "320k",
+      pending.allSatisfy({ $0.duration > 0 && $0.duration < 100000 && $0.needsSource })
+    else { return "" }
+    let bytes = pending.reduce(0.0) { $0 + $1.duration } * (quality == "128k" ? 16000 : 40000)
+    return "预计约 " + ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) + "。"
   }
   private let index: URL
   private let settings: URL
@@ -182,6 +244,7 @@ enum DownloadFile {
       fromByteCount: records.reduce(0) { $0 + $1.bytes }, countStyle: .file)
   }
   init(root: URL) {
+    tasksFile = root.appending(path: "PendingDownloads.json")
     index = root.appending(path: "Downloads.json")
     settings = root.appending(path: "DownloadOptions.json")
     if let data = try? Data(contentsOf: settings),
@@ -195,6 +258,19 @@ enum DownloadFile {
         issue = "下载索引无法读取。请备份 Downloads.json 后检查文件。"
       }
     }
+    if let data = try? Data(contentsOf: tasksFile) {
+      do {
+        var seen = Set(records.filter(\.available).map(\.id))
+        jobs = try JSONDecoder().decode([Job].self, from: data).filter {
+          $0.song.supportsDownload && seen.insert($0.id).inserted
+        }.map { job in
+          var saved = job
+          saved.paused = true
+          saved.progress = nil
+          return saved
+        }
+      } catch { issue = "下载队列无法读取，请检查 PendingDownloads.json。" }
+    }
   }
   func record(_ id: String) -> OfflineTrack? { records.first { $0.id == id } }
   func file(_ song: Song) -> URL? {
@@ -203,11 +279,22 @@ enum DownloadFile {
     return item.file
   }
   func ask(_ songs: [Song], group: String? = nil) {
+    guard !AppNetwork.shared.offline else {
+      library?.notice = "请先退出离线播放。"
+      return
+    }
     self.group = group
+    var known = Dictionary(
+      grouping: records.filter(\.available).map(\.song) + jobs.map(\.song), by: Recording.init)
     var seen = Set(records.filter(\.available).map(\.id) + jobs.map(\.id))
     pending = songs.filter {
-      $0.supportsDownload
-        && seen.insert($0.id).inserted
+      guard $0.supportsDownload, seen.insert($0.id).inserted else { return false }
+      let song = $0
+      if let key = Recording(song) {
+        if known[key]?.contains(where: { Recording.same(song, $0) }) == true { return false }
+        known[key, default: []].append(song)
+      }
+      return true
     }
     skipped = songs.count - pending.count
     if pending.isEmpty { library?.notice = "所选歌曲已在本机或下载列表中，或不支持下载。" }
@@ -227,6 +314,7 @@ enum DownloadFile {
   }
   func retry(_ id: String) {
     if let i = jobs.firstIndex(where: { $0.id == id }) {
+      jobs[i].paused = false
       jobs[i].error = nil
       jobs[i].progress = nil
     }
@@ -247,8 +335,10 @@ enum DownloadFile {
   }
   private func pump() {
     guard let library else { return }
+    saveJobs()
+    guard !AppNetwork.shared.offline else { return }
     while running.count < min(4, max(1, options.limit)),
-      let job = jobs.first(where: { $0.error == nil && running[$0.id] == nil })
+      let job = jobs.first(where: { !$0.paused && $0.error == nil && running[$0.id] == nil })
     {
       let source = library.active
       let quality = options.quality.isEmpty ? library.quality : options.quality
@@ -265,7 +355,7 @@ enum DownloadFile {
           ) { [weak self] value in
             Task { @MainActor in
               guard let self, let i = self.jobs.firstIndex(where: { $0.id == id }),
-                self.jobs[i].error == nil
+                !self.jobs[i].paused, self.jobs[i].error == nil
               else { return }
               if value - (self.jobs[i].progress ?? -1) >= 0.01 { self.jobs[i].progress = value }
             }

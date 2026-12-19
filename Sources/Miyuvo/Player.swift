@@ -13,6 +13,7 @@ struct Line: Identifiable, Equatable {
   let id: Int
   let time: Double
   let text: String
+  var cues: [WordCue] = []
   static func parse(_ text: String) -> [Line] {
     var lines = [Double: [String]]()
     var offset = 0.0
@@ -40,7 +41,10 @@ struct Line: Identifiable, Equatable {
       }
     }
     return lines.keys.sorted().enumerated().map { i, t in
-      Line(id: i, time: max(0, t - offset), text: lines[t, default: []].joined(separator: "\n"))
+      var parts = lines[t, default: []]
+      let cues = WordCue.parse(parts.first ?? "", offset: offset)
+      if !cues.isEmpty { parts[0] = cues.map(\.text).joined() }
+      return Line(id: i, time: max(0, t - offset), text: parts.joined(separator: "\n"), cues: cues)
     }
   }
   static func active(_ lines: [Line], at time: Double) -> Int? {
@@ -173,6 +177,35 @@ struct Line: Identifiable, Equatable {
     }
   }
   var route = ""
+  var prepareOnline = false {
+    didSet {
+      if !prepareOnline { clearPrefetch() }
+      if system { UserDefaults.standard.set(prepareOnline, forKey: "prepareOnline") }
+    }
+  }
+  @ObservationIgnored private var prefetch: Task<Resolution.Stream?, Never>?
+  @ObservationIgnored private var requested: Resolution?
+  private var usedScript: String?
+  private var declared = ""
+  var playbackDetails: [String] {
+    var info = [
+      route.isEmpty
+        ? (current?.local == true ? "本地音乐" : current?.source ?? "") : "来源与请求音质 · " + route
+    ]
+    if let local {
+      info.append(local.formatInfo)
+      if sound.equalize { info.append("均衡器已开启") }
+      if sound.normalize { info.append("音量均衡已开启") }
+    }
+    if let rate = av.currentItem?.accessLog()?.events.last?.indicatedBitrate, rate.isFinite,
+      rate < 1e10,
+      rate > 0
+    {
+      info.append("媒体标称码率 · " + String(Int(rate / 1000)) + " kbps")
+    }
+    info.append("输出 · " + (outputs.selected?.name ?? "跟随系统"))
+    return info
+  }
   var failure: String?
   private struct Unverified {
     let url: URL
@@ -188,7 +221,7 @@ struct Line: Identifiable, Equatable {
   }
 
   func playUnverified() {
-    guard let candidate, candidate.songID == current?.id else { return }
+    guard !AppNetwork.shared.offline, let candidate, candidate.songID == current?.id else { return }
     reset()
     route = candidate.route + " · 版本未核实"
     accepted = true
@@ -246,6 +279,7 @@ struct Line: Identifiable, Equatable {
     if system {
       showPulse = UserDefaults.standard.object(forKey: "showPulse") as? Bool ?? true
       sound = Sound.load()
+      prepareOnline = UserDefaults.standard.bool(forKey: "prepareOnline")
       if let data = UserDefaults.standard.data(forKey: "lyricOptions"),
         let saved = try? JSONDecoder().decode(LyricOptions.self, from: data)
       {
@@ -351,9 +385,75 @@ struct Line: Identifiable, Equatable {
     }
     library.flush()
   }
+  private(set) var previousQueue: PlaybackSession?
+  private func rememberPrevious() {
+    if current != nil {
+      previousQueue = PlaybackSession(
+        songs: queue, index: index, elapsed: progress.elapsed, order: order, shuffle: shuffle,
+        countedPlay: countedPlay)
+    }
+  }
+  func restorePrevious() {
+    guard let saved = previousQueue else { return }
+    previousQueue = nil
+    reset()
+    queue = saved.songs
+    shuffle = saved.shuffle
+    order = saved.order
+    countedPlay = saved.countedPlay ?? false
+    start(saved.index, from: saved.elapsed, resuming: true)
+  }
+  func onlyCurrent() {
+    guard let current else { return }
+    rememberPrevious()
+    queue = [current]
+    index = 0
+    order = PlaybackOrder()
+  }
+  var nextPositions: [Int] {
+    guard current != nil, !stopAfterTrack else { return [] }
+    var plan = order
+    var cursor = index
+    var positions = [Int]()
+    for _ in 0..<queue.count {
+      if positions.count == 100 || (loop == .one && plan.priority.isEmpty) { break }
+      guard
+        let i = plan.next(from: cursor, count: queue.count, shuffle: shuffle, wrap: loop == .all),
+        i != index, !positions.contains(i)
+      else { break }
+      if !blocks.blocks(queue[i])
+        && (!AppNetwork.shared.offline || library.downloads.file(queue[i]) != nil)
+      {
+        positions.append(i)
+      }
+      cursor = i
+    }
+    return positions
+  }
+  func reorder(_ from: Int, before target: Int) {
+    let slots = nextPositions
+    guard let a = slots.firstIndex(of: from), let b = slots.firstIndex(of: target), a != b else {
+      return
+    }
+    rememberPrevious()
+    var items = slots.map { queue[$0] }
+    let moved = items.remove(at: a)
+    items.insert(moved, at: b)
+    var updated = queue
+    for (slot, song) in zip(slots, items) { updated[slot] = song }
+    queue = updated
+  }
+  func jump(to moment: Moment) {
+    rememberPrevious()
+    canSuggestQueue = false
+    queue = [moment.song]
+    order = PlaybackOrder()
+    start(0, from: moment.time)
+  }
   func play(_ songs: [Song], at position: Int = 0) {
     guard songs.indices.contains(position) else { return }
     canSuggestQueue = false
+    if songs != queue { rememberPrevious() }
     queue = songs
     order = PlaybackOrder()
     start(position)
@@ -425,6 +525,7 @@ struct Line: Identifiable, Equatable {
   }
 
   func clearQueue() {
+    rememberPrevious()
     countedPlay = false
     canSuggestQueue = false
     stopAfterTrack = false
@@ -441,6 +542,7 @@ struct Line: Identifiable, Equatable {
   }
 
   private func reset() {
+    clearPrefetch()
     local?.stop()
     local = nil
     upcoming = nil
@@ -468,14 +570,47 @@ struct Line: Identifiable, Equatable {
     lyricTask = nil
     fallback = nil
     route = ""
+    if let failure, library.notice == failure { library.notice = nil }
     failure = nil
     candidate = nil
     accepted = false
   }
-  private func resolve(_ resolver: Resolution) async throws -> URL {
-    let stream = try await resolver.stream()
+  private func clearPrefetch() {
+    prefetch?.cancel()
+    prefetch = nil
+    requested = nil
+  }
+  private func prepareAddress() {
+    guard prepareOnline, prefetch == nil, playing, !waiting, !stopAfterTrack,
+      !AppNetwork.shared.offline,
+      current?.live == false, progress.duration > 12, progress.duration - progress.elapsed <= 7,
+      let script = library.active, let i = nextPositions.first,
+      queue[i].needsSource, library.downloads.file(queue[i]) == nil
+    else { return }
+    let request = Resolution(
+      source: script, song: queue[i], quality: library.quality, network: AppNetwork.shared.route,
+      matchCatalogs: library.matchCatalogs)
+    requested = request
+    prefetch = Task { try? await request.stream() }
+  }
+  private func resolve(_ resolver: Resolution, prepared: Task<Resolution.Stream?, Never>? = nil)
+    async throws -> URL
+  {
+    let stream: Resolution.Stream
+    if let ready = await prepared?.value {
+      stream = ready
+    } else {
+      try Task.checkCancellation()
+      stream = try await resolver.stream()
+    }
     try Task.checkCancellation()
     route = stream.route
+    usedScript = resolver.source.id
+    declared =
+      " · 声明支持 "
+      + stream.platforms.map {
+        ["wy": "网易云", "kw": "酷我", "kg": "酷狗", "tx": "QQ音乐", "mg": "咪咕"][$0] ?? $0
+      }.joined(separator: "、")
     // Lyrics must never delay playback. Reset cancels this task on retry or track change.
     let session = AppNetwork.shared.session
     lyricTask = Task {
@@ -496,12 +631,22 @@ struct Line: Identifiable, Equatable {
     guard queue.indices.contains(position) else { return }
     canSuggestQueue = false
     automaticStart = automatic
+    var warmed: Task<Resolution.Stream?, Never>?
+    if automatic, prepareOnline, let requested, requested.song == queue[position],
+      requested.source.id == library.activeID, requested.source.script == library.active?.script,
+      requested.quality == library.quality, requested.network == AppNetwork.shared.route,
+      requested.matchCatalogs == library.matchCatalogs, !AppNetwork.shared.offline
+    {
+      warmed = prefetch
+      prefetch = nil
+    }
     if !automatic { failures = 0 }
     if !resuming {
       stopAfterTrack = false
       countedPlay = false
     }
     reset()
+    usedScript = nil
     index = position
     if let downloaded = library.downloads.record(queue[position].id), downloaded.available,
       downloaded.song.art.hasPrefix("/"),
@@ -521,6 +666,7 @@ struct Line: Identifiable, Equatable {
       do {
         let urls: [URL]
         let offline = library.downloads.file(song)
+        if AppNetwork.shared.offline && offline == nil { throw Problem("当前为离线播放，这首歌尚未下载。") }
         if !song.local, let offline {
           route = "已下载"
           urls = [offline]
@@ -535,11 +681,29 @@ struct Line: Identifiable, Equatable {
             syncSystem()
             return
           }
-          let resolver = Resolution(
-            source: source, song: song, quality: library.quality,
-            matchCatalogs: library.matchCatalogs)
-          route = source.name
-          urls = [try await resolve(resolver)]
+          var url: URL?
+          var last: Error = Problem("音源不可用")
+          for id in [source.id] + library.fallbackIDs.filter({ $0 != source.id }) {
+            try Task.checkCancellation()
+            guard library.activeID == source.id,
+              id == source.id || library.fallbackIDs.contains(id),
+              let script = library.scripts.first(where: { $0.id == id })
+            else { continue }
+            route = script.name
+            do {
+              url = try await resolve(
+                Resolution(
+                  source: script, song: song, quality: library.quality,
+                  matchCatalogs: library.matchCatalogs), prepared: id == source.id ? warmed : nil)
+              break
+            } catch {
+              try Task.checkCancellation()
+              library.sourceStatus[id] = "最近请求失败"
+              last = error
+            }
+          }
+          guard let url else { throw last }
+          urls = [url]
         } else {
           urls = try await Catalog.streams(song)
         }
@@ -619,8 +783,11 @@ struct Line: Identifiable, Equatable {
       audio.onTick = { [weak self, weak audio] seconds in
         guard let self, let audio, self.local === audio, self.playing else { return }
         self.progress.elapsed = seconds
+        self.prepareAddress()
         if !self.recorded, seconds > 0, let current = self.current { self.record(current) }
-        if audio.duration - seconds < 2 { self.prepareNext(audio) }
+        if audio.duration - seconds < (self.sound.transition == .overlap ? self.sound.seconds : 2) {
+          self.prepareNext(audio)
+        }
       }
       audio.onEnd = { [weak self, weak audio] joined in
         guard let self, let audio, self.local === audio else { return }
@@ -658,12 +825,15 @@ struct Line: Identifiable, Equatable {
   }
 
   private func invalidateNext() {
+    clearPrefetch()
     attempted = false
     upcoming = nil
     if let local, local.hasNext { local.start(at: progress.elapsed, playing: playing) }
   }
   private func prepareNext(_ audio: LocalAudio) {
-    guard !attempted, !stopAfterTrack, sound.transition == .continuous else { return }
+    guard !attempted, !stopAfterTrack,
+      sound.transition == .continuous || sound.transition == .overlap
+    else { return }
     attempted = true
     var plan = order
     let target =
@@ -671,7 +841,13 @@ struct Line: Identifiable, Equatable {
       ? index : plan.next(from: index, count: queue.count, shuffle: shuffle, wrap: loop != .off)
     guard let i = target, queue.indices.contains(i), !blocks.blocks(queue[i]),
       let url = library.downloads.file(queue[i]),
-      let file = LocalAudio.read(url), audio.append(file)
+      let file = LocalAudio.read(url)
+    else { return }
+    let album = queue[i].album
+    let sameAlbum =
+      !album.isEmpty && album != "本地音乐" && current?.album == album
+      && queue[i].artist == current?.artist
+    guard audio.append(file, crossfade: sound.transition == .overlap && !sameAlbum && i != index)
     else { return }
     upcoming = (i, plan)
   }
@@ -780,11 +956,13 @@ struct Line: Identifiable, Equatable {
     if seconds.isFinite { progress.elapsed = max(0, seconds) }
     if !song.live && item.duration.seconds.isFinite { progress.duration = item.duration.seconds }
     waiting = av.timeControlStatus == .waitingToPlayAtSpecifiedRate
+    prepareAddress()
     if !recorded && av.timeControlStatus == .playing && seconds > 0 {
       record(song)
     }
   }
   private func record(_ song: Song) {
+    if let id = usedScript, !accepted { library.sourceStatus[id] = "最近播放成功" + declared }
     recorded = true
     failures = 0
     fallback = nil
@@ -811,8 +989,9 @@ struct Line: Identifiable, Equatable {
         return
       }
     }
-    failure = text
-    library.notice = failures >= 3 ? "连续三首无法播放，已暂停。" + text : text
+    if let id = usedScript { library.sourceStatus[id] = "最近播放失败" + declared }
+    failure = failures >= 3 ? "连续三首无法播放，已暂停。" + text : text
+    library.notice = failure
     syncSystem()
   }
   private var playbackControl: (icon: String, label: String) {
@@ -854,6 +1033,14 @@ struct Line: Identifiable, Equatable {
     }
     syncSystem()
   }
+  func enterOffline() {
+    clearPrefetch()
+    candidate = nil
+    if let song = current, !song.local, local == nil, playing || waiting || av.currentItem != nil {
+      reset()
+      syncSystem()
+    }
+  }
   func advance(automatic: Bool) -> Int? {
     var cursor = index
     for _ in 0..<queue.count {
@@ -861,7 +1048,11 @@ struct Line: Identifiable, Equatable {
         let target = order.next(
           from: cursor, count: queue.count, shuffle: shuffle, wrap: !automatic || loop != .off)
       else { return nil }
-      if !blocks.blocks(queue[target]) { return target }
+      if !blocks.blocks(queue[target])
+        && (!AppNetwork.shared.offline || library.downloads.file(queue[target]) != nil)
+      {
+        return target
+      }
       cursor = target
     }
     return nil
@@ -898,6 +1089,7 @@ struct Line: Identifiable, Equatable {
     guard current?.live == false, progress.duration > 0, value.isFinite else { return }
     pulse.reset(enabled: showPulse)
     canSuggestQueue = false
+    clearPrefetch()
     progress.elapsed = min(progress.duration, max(0, value))
     if let local {
       upcoming = nil

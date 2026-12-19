@@ -196,6 +196,7 @@ struct LyricControls: View {
 }
 
 struct LyricSettings: View {
+  @AppStorage("translationRatio") var ratio = 0.72
   @Environment(Player.self) var player
   @AppStorage("showStatusPlayer") var show = true
   var body: some View {
@@ -204,6 +205,10 @@ struct LyricSettings: View {
       Section("同步歌词") {
         Toggle("显示同一时间的译文", isOn: $player.words.translation)
         LyricSizePicker()
+        LabeledContent("译文字号") {
+          Slider(value: $ratio, in: 0.55...1, step: 0.05).frame(width: 130)
+          Text(ratio.formatted(.percent)).monospacedDigit()
+        }
         LabeledContent("当前歌曲校准") {
           Text(LyricOptions.timingLabel(player.delay)).monospacedDigit()
             .foregroundStyle(

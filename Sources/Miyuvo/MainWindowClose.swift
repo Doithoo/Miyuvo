@@ -62,6 +62,11 @@ struct MainWindowClose: NSViewRepresentable {
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
+      if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] == nil, let window,
+        window.frameAutosaveName.isEmpty
+      {
+        window.setFrameAutosaveName("MiyuvoMain")
+      }
       install()
     }
 

@@ -6,11 +6,13 @@ import Observation
   static let shared = AppNetwork()
   private static let key = "networkRoute"
   private let defaults: UserDefaults
+  var offline: Bool { didSet { defaults.set(offline, forKey: "offlinePlayback") } }
   private(set) var route: NetworkRoute
   private(set) var session: URLSession
 
   init(defaults: UserDefaults = .standard) {
     self.defaults = defaults
+    offline = defaults.bool(forKey: "offlinePlayback")
     let saved = defaults.data(forKey: Self.key).flatMap {
       try? JSONDecoder().decode(NetworkRoute.self, from: $0)
     }

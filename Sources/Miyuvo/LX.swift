@@ -7,6 +7,10 @@ struct Playlist: Identifiable, Codable, Equatable {
   var name: String
   var songs: [Song] = []
   var rule: SmartRule? = nil
+  var pinned: Bool?
+  var folder: String?
+  var artwork: String?
+  var following: Shelf?
 }
 
 struct Script: Codable, Identifiable {

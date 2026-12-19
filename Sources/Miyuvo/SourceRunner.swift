@@ -15,6 +15,7 @@ struct Resolution {
     var route: String
     var retry: Resolution?
     var lyricProvider: Resolution?
+    var platforms: [String] = []
   }
 
   struct Reply: Decodable {
@@ -138,7 +139,7 @@ struct Resolution {
           : nil
         return Stream(
           url: address, route: route, retry: plan.steps.isEmpty ? nil : plan,
-          lyricProvider: lyricProvider)
+          lyricProvider: lyricProvider, platforms: reply.platforms)
       }
     }
     try Task.checkCancellation()

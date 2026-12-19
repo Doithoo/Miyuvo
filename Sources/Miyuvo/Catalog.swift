@@ -34,6 +34,14 @@ struct Mix: Identifiable, Hashable {
   let name: String
   let label: String
   let genre: String
+  static let scenes = [
+    Mix(id: "pool", name: "清晨", label: "轻快与明亮", genre: "Tropical House"),
+    Mix(id: "mist", name: "专注", label: "空间与留白", genre: "Ambient"),
+    Mix(id: "piano", name: "阅读", label: "弦乐与钢琴", genre: "Classical"),
+    Mix(id: "jazz", name: "咖啡", label: "松弛的午后", genre: "Jazz"),
+    Mix(id: "sunset", name: "雨天", label: "舒缓节拍", genre: "Chill"),
+    Mix(id: "moon", name: "深夜", label: "电子漫游", genre: "Electronic"),
+  ]
   static let sunset = Mix(id: "sunset", name: "日落之后", label: "舒缓节拍，陪你从黄昏听到入夜", genre: "Chill")
   static let all = [
     Mix(id: "mist", name: "山间薄雾", label: "Ambient", genre: "Ambient"),
@@ -229,7 +237,7 @@ enum LocalFiles {
         else { continue }
         var song = Song(
           id: file.absoluteString, name: file.deletingPathExtension().lastPathComponent,
-          artist: "未知艺人", album: "本地音乐", art: Mix.all[songs.count % 5].id,
+          artist: "未知艺人", album: "本地音乐", art: "",
           duration: duration, url: file, source: "local")
         for item in (try? await asset.load(.commonMetadata)) ?? [] {
           if item.commonKey == .commonKeyArtwork, let data = try? await item.load(.dataValue),

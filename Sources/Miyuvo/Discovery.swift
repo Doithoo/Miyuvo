@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-enum ShelfSource: String, CaseIterable {
+enum ShelfSource: String, CaseIterable, Codable {
   case wy = "网易云"
   case kw = "酷我"
   case tx = "QQ音乐"
@@ -47,7 +47,7 @@ enum ShelfSource: String, CaseIterable {
   static let periods = ["week", "month", "year"]
 }
 
-struct Shelf: Hashable, Identifiable {
+struct Shelf: Hashable, Identifiable, Codable {
   let source: ShelfSource
   let key: String
   let title: String
@@ -235,20 +235,21 @@ extension Catalog {
   }
 
   static func loadShelf(
-    _ shelf: Shelf,
+    _ shelf: Shelf, preview: Bool = false,
     fetch: (String, [String: String]) async throws -> Data = { try await request($0, $1) }
   ) async throws -> (songs: [Song], total: Int) {
     try Task.checkCancellation()
     let items: [Song]
     var total = shelf.count
     if shelf.source != .wy && shelf.source != .audius {
-      return try await PlatformCatalog.tracks(shelf, fetch: fetch)
+      return try await PlatformCatalog.tracks(shelf, preview: preview, fetch: fetch)
     }
     if shelf.source == .wy {
       let detail: Fields
       do {
         let data = try await fetch(
-          "https://music.163.com/api/v6/playlist/detail", ["id": shelf.key, "n": "1000"])
+          "https://music.163.com/api/v6/playlist/detail",
+          ["id": shelf.key, "n": preview ? "3" : "1000"])
         guard
           let playlist = (try JSONSerialization.jsonObject(with: data) as? Fields)?["playlist"]
             as? Fields
@@ -270,6 +271,7 @@ extension Catalog {
       let ids = (detail["trackIds"] as? [Fields] ?? []).map { $0.str("id") }
       total = max(total, ids.count)
       let embedded = neteaseSongs(detail["tracks"] as? [Fields] ?? [])
+      if preview && !embedded.isEmpty { return (Array(embedded.prefix(3)), total) }
       items = try await completePlaylist(ids: ids, embedded: embedded) { batch in
         let data = try await fetch(
           "https://music.163.com/api/song/detail", ["ids": "[" + batch.joined(separator: ",") + "]"]
@@ -281,7 +283,7 @@ extension Catalog {
         return neteaseSongs(rows)
       }
     } else {
-      var params = ["limit": "100", "app_name": "Miyuvo"]
+      var params = ["limit": preview ? "3" : "100", "app_name": "Miyuvo"]
       var path = "tracks/trending"
       if shelf.key.hasPrefix("time:") {
         params["time"] = String(shelf.key.dropFirst(5))
@@ -345,6 +347,7 @@ extension Catalog {
   var playlists: [Shelf] { playlistPage?.items ?? [] }
   var charts: [Shelf] = []
   var previews: [String: [Song]] = [:]
+  var fullCharts = [String: [Song]]()
   var browsingError: String?
   var chartError: String?
   private var loaded: String?
@@ -352,13 +355,22 @@ extension Catalog {
   private var previewTime: Date?
   var query: String { "\(source.rawValue)-\(topic)-\(page)-\(revision)" }
 
+  private var saved = [ShelfSource: (Int, Int, String, [Page: String], Bool)]()
+  func refresh() {
+    revision += 1
+    loaded = nil
+    chartSource = nil
+    previewTime = nil
+    fullCharts = [:]
+    browsingError = nil
+    chartError = nil
+  }
   func select(_ next: ShelfSource) {
     guard next != source else { return }
+    saved[source] = (topic, page, chartFilter, lastCard, sortByPlays)
     source = next
-    topic = 0
-    page = 0
-    chartFilter = ""
     clear()
+    (topic, page, chartFilter, lastCard, sortByPlays) = saved[next] ?? (0, 0, "", [:], false)
   }
   var pageDescription: String {
     if let total = playlistPage?.totalPages {
@@ -391,6 +403,7 @@ extension Catalog {
     revision += 1
     resetLists()
     charts = []
+    fullCharts = [:]
     previews = [:]
     chartSource = nil
     previewTime = nil
@@ -402,7 +415,7 @@ extension Catalog {
     let p = home ? 0 : page
     let key = "\(source.rawValue)-\(index)-\(p)"
     if key == loaded { return }
-    playlistPage = nil
+    if loaded != nil { playlistPage = nil }
     loaded = nil
     browsingError = nil
     do {
@@ -433,7 +446,8 @@ extension Catalog {
   }
   func updatePreview(_ shelf: Shelf, songs: [Song]) {
     if source == shelf.source && Shelf.highlights(source).contains(where: { $0.id == shelf.id }) {
-      previews[shelf.id] = songs
+      fullCharts[shelf.id] = songs
+      previews[shelf.id] = Array(songs.prefix(3))
     }
   }
   func highlights() async {
@@ -445,10 +459,9 @@ extension Catalog {
     await withTaskGroup(of: (String, [Song]).self) { group in
       for card in cards {
         group.addTask {
-          guard let result = try? await Catalog.loadShelf(card),
-            result.songs.count == result.total
+          guard let result = try? await Catalog.loadShelf(card, preview: true)
           else { return (card.id, []) }
-          return (card.id, result.songs)
+          return (card.id, Array(result.songs.prefix(3)))
         }
       }
       for await (key, songs) in group {

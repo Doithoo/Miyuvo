@@ -3,6 +3,9 @@ import SwiftUI
 // Keep the artwork and its wash independent of the animation clock.
 struct ListeningArtwork: View {
   @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+  @AppStorage("pulseStyle") private var style = PulseStyle.columns
+  @Environment(\.accessibilityReduceMotion) var reduce
+  @Environment(Player.self) var player
   let art: String
   let palette: CoverPalette
   let layout: ListeningLayout
@@ -16,13 +19,16 @@ struct ListeningArtwork: View {
       if reduceTransparency {
         Cover(art, min(23, side * 0.046))
       } else {
-        Cover(art, 0).mask { ArtworkFeather.cover }
+        Cover(art, 0, seed: player.current?.album ?? "").mask { ArtworkFeather.cover }
       }
     }
+    .id(art).transition(.opacity).animation(reduce ? nil : .easeInOut(duration: 0.55), value: art)
     .frame(width: side, height: side)
     .background {
-      CoverMotion(palette: palette, side: side, lyricSpan: span)
-        .frame(width: lyrics ? side * 1.62 : width, height: side * 1.62)
+      if style != .minimal {
+        CoverMotion(palette: palette, side: side, lyricSpan: span)
+          .frame(width: lyrics ? side * 1.62 : width, height: side * 1.62)
+      }
     }
     .background {
       if !reduceTransparency, let wash = palette.wash {

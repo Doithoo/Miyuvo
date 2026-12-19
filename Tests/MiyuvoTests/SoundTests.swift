@@ -51,6 +51,26 @@ final class SoundTests: XCTestCase {
     XCTAssertGreaterThan(player.progress.elapsed, position)
     XCTAssertEqual(player.library.data.plays(song), 1)
   }
+  @MainActor func testOverlapAdvancesIntoNextTrack() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let player = Player(Library(root: folder), system: false)
+    defer { player.shutdown() }
+    player.shuffle = false
+    player.loop = .off
+    player.sound.transition = .overlap
+    player.sound.seconds = 1
+    var a = try track("from", 2.4, folder)
+    a.album = "A"
+    var b = try track("to", 4, folder)
+    b.album = "B"
+    player.play([a, b])
+    for _ in 0..<45 where player.index == 0 { try await Task.sleep(for: .milliseconds(100)) }
+    XCTAssertEqual(player.current?.id, b.id)
+    XCTAssertEqual(player.joinedTracks, 1)
+    XCTAssertGreaterThan(player.progress.elapsed, 0.45)
+    XCTAssertEqual(player.library.data.plays(b), 1)
+  }
   func testGainAndFade() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

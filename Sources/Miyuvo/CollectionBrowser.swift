@@ -1,0 +1,172 @@
+import SwiftUI
+
+extension Library {
+  var collectionSongs: [Song] {
+    data.tracks(in: Playlist(name: "", rule: SmartRule()), downloads: downloads.saved).filter {
+      !$0.live
+    }
+  }
+  func editList(_ id: String, _ update: (inout Playlist) -> Void) {
+    guard let i = data.lists.firstIndex(where: { $0.id == id }) else { return }
+    update(&data.lists[i])
+  }
+  func relocate(_ song: Song, player: Player) {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.audio]
+    panel.prompt = "重新关联"
+    guard song.local, panel.runModal() == .OK, let file = panel.url else { return }
+    Task {
+      guard var replacement = await LocalFiles.scan([file]).first,
+        Player.matchesDuration(replacement.duration, expected: song.duration),
+        !data.local.contains(where: { $0.id != song.id && $0.url == replacement.url })
+      else {
+        notice = "文件不可用、时长不符或已在资料库中。"
+        return
+      }
+      replacement.id = song.id
+      var updated = data
+      func replace(_ items: [Song]) -> [Song] { items.map { $0.id == song.id ? replacement : $0 } }
+      updated.local = replace(updated.local)
+      updated.likes = replace(updated.likes)
+      updated.recent = replace(updated.recent)
+      if updated.last?.id == song.id { updated.last = replacement }
+      for i in updated.lists.indices { updated.lists[i].songs = replace(updated.lists[i].songs) }
+      if let moments = updated.moments {
+        updated.moments = moments.map {
+          var m = $0
+          if m.song.id == song.id { m.song = replacement }
+          return m
+        }
+      }
+      if let listens = updated.listens {
+        updated.listens = listens.map {
+          var l = $0
+          if l.song.id == song.id { l.song = replacement }
+          return l
+        }
+      }
+      data = updated
+      player.queue = replace(player.queue)
+    }
+  }
+  func changeArt(_ id: String) {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.image]
+    guard panel.runModal() == .OK, let file = panel.url else { return }
+    guard let bytes = try? Data(contentsOf: file), let path = LocalFiles.saveCover(bytes) else {
+      notice = "无法读取这张图片。"
+      return
+    }
+    editList(id) { $0.artwork = path }
+  }
+  var repeated: [Song] {
+    let groups = Dictionary(grouping: collectionSongs, by: Recording.init)
+    return groups.compactMap { key, items -> [Song]? in
+      guard key != nil, items.count > 1 else { return nil }
+      return items.filter { song in
+        items.contains { $0.id != song.id && abs($0.duration - song.duration) <= 1 }
+      }
+    }.flatMap { $0 }.sorted { $0.name < $1.name }
+  }
+}
+struct CollectionBrowser: View {
+  let albums: Bool
+  let width: CGFloat
+  @Environment(Library.self) var lib
+  @State private var query = ""
+  struct GroupKey: Hashable {
+    let artist, album: String
+    var title: String { album.isEmpty ? artist : album }
+  }
+  var body: some View {
+    let groups = Dictionary(grouping: lib.collectionSongs) {
+      GroupKey(artist: $0.artist, album: albums ? $0.album : "")
+    }
+    let keys = groups.keys.filter {
+      !$0.title.isEmpty
+        && (query.isEmpty || ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(query))
+    }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    ScrollView {
+      VStack(alignment: .leading, spacing: 22) {
+        HStack {
+          Text(albums ? "专辑" : "艺人").font(Design.pageTitle)
+          Text(String(keys.count)).foregroundStyle(.secondary)
+          Spacer()
+          TextField("在资料库中查找", text: $query).textFieldStyle(.roundedBorder).frame(width: 180)
+        }
+        if keys.isEmpty {
+          ContentUnavailableView(
+            "暂时没有匹配的作品", systemImage: "music.note", description: Text("收藏、导入或下载音乐后可在这里浏览。"))
+        }
+        LazyVGrid(
+          columns: [GridItem(.adaptive(minimum: 138, maximum: 192), spacing: 20, alignment: .top)],
+          spacing: 24
+        ) {
+          ForEach(keys, id: \.self) { key in
+            let songs = groups[key] ?? []
+            Button {
+              lib.go(.works(key.artist, key.album))
+            } label: {
+              CaptionedCover(
+                art: songs.first?.art ?? "", title: key.title,
+                subtitle: (albums ? key.artist + " · " : "") + "\(songs.count) 首")
+            }.buttonStyle(ArtworkButton())
+          }
+        }
+      }.padding(.horizontal, Layout.inset(width)).padding(.top, 18).padding(
+        .bottom, Layout.endSpace)
+    }
+  }
+}
+struct PlaylistCover: View {
+  let list: Playlist
+  var body: some View {
+    let arts = list.songs.prefix(4).map(\.art)
+    Group {
+      if list.artwork == nil && arts.count == 4 {
+        Grid(horizontalSpacing: 0, verticalSpacing: 0) {
+          ForEach(0..<2, id: \.self) { r in
+            GridRow {
+              ForEach(0..<2, id: \.self) { c in
+                Cover(arts[2 * r + c], 0).frame(width: 20, height: 20)
+              }
+            }
+          }
+        }
+      } else {
+        Cover(list.artwork ?? arts.first ?? "", 7, seed: list.name)
+      }
+    }.frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 7))
+  }
+}
+struct FollowButton: View {
+  let shelf: Shelf
+  @Environment(Library.self) var lib
+  @State private var pending = [Song]()
+  @State private var busy = false
+  var body: some View {
+    Button(busy ? "检查中…" : "检查更新") {
+      busy = true
+      Task {
+        defer { busy = false }
+        do {
+          let result = try await Catalog.loadShelf(shelf)
+          pending = lib.missingFromSavedShelf(shelf, songs: result.songs)
+          if pending.isEmpty {
+            lib.notice = result.songs.count == result.total ? "歌单已是最新。" : "平台只返回部分歌曲，请稍后重试。"
+          }
+        } catch { lib.notice = error.localizedDescription }
+      }
+    }.buttonStyle(ListActionStyle()).disabled(busy || AppNetwork.shared.offline)
+      .alert(
+        "发现 \(pending.count) 首新歌",
+        isPresented: Binding(get: { !pending.isEmpty }, set: { if !$0 { pending = [] } }),
+        presenting: pending
+      ) { songs in
+        Button("追加到末尾") { lib.completeSavedShelf(shelf, songs: songs) }
+        Button("取消", role: .cancel) {}
+      } message: { songs in
+        Text(songs.prefix(6).map { $0.name + " · " + $0.artist }.joined(separator: "\n"))
+      }
+  }
+}

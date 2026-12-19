@@ -42,6 +42,8 @@ struct Preferences: View {
   @AppStorage("appearance") private var appearance = Appearance.system
   @AppStorage("showStatusPlayer") private var showStatusPlayer = true
   @AppStorage("mainCloseAction") private var closeAction = MainCloseAction.ask
+  @AppStorage("showArtists") var showArtists = true
+  @AppStorage("showRecords") var showRecords = true
   @AppStorage("pulseStyle") private var pulseStyle = PulseStyle.columns
   @AppStorage("showAlbums") private var albums = false
   @AppStorage("settingsTab") private var tab = SettingsTab.general
@@ -125,7 +127,13 @@ struct Preferences: View {
           Picker("沉浸播放样式", selection: $pulseStyle) {
             Text("光柱").tag(PulseStyle.columns)
             Text("琴弦").tag(PulseStyle.strings)
+            Text("极简").tag(PulseStyle.minimal)
           }.pickerStyle(.segmented).disabled(!player.showPulse)
+        }
+        Section("侧边栏与主页") {
+          HomeSettings()
+          Toggle("艺人", isOn: $showArtists)
+          Toggle("专辑", isOn: $showRecords)
         }
         Section("快捷控制") {
           Toggle("在菜单栏显示播放器", isOn: $showStatusPlayer)
@@ -140,6 +148,10 @@ struct Preferences: View {
           }
         }
         Section("搜索与浏览") {
+          Toggle(
+            "离线播放",
+            isOn: Binding(
+              get: { AppNetwork.shared.offline }, set: { AppNetwork.shared.offline = $0 }))
           Picker("搜索范围", selection: $library.provider) {
             ForEach(Provider.allCases) { Text($0.rawValue).tag($0) }
           }.pickerStyle(.menu)
@@ -173,6 +185,9 @@ struct Preferences: View {
             ForEach([LoopMode.off, .all, .one], id: \.self) { Text($0.label) }
           }
           Toggle("随机播放", isOn: $player.shuffle)
+          Toggle("提前获取下一首播放地址", isOn: $player.prepareOnline)
+          Text("在曲末提前约 7 秒将下一首的曲目信息发送给当前音源。仅限在线播放，可随时关闭。").font(.callout).foregroundStyle(
+            .secondary)
           Toggle("退出时记住播放队列和进度", isOn: $player.rememberQueue)
             .hoverHint("重新打开时保持暂停，点击播放后从上次的位置继续。直播电台从当前直播收听。")
         }

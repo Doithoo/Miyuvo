@@ -307,7 +307,9 @@ enum PlatformCatalog {
     }
   }
 
-  static func tracks(_ shelf: Shelf, fetch: (String, [String: String]) async throws -> Data)
+  static func tracks(
+    _ shelf: Shelf, preview: Bool = false, fetch: (String, [String: String]) async throws -> Data
+  )
     async throws -> (songs: [Song], total: Int)
   {
     var total = shelf.count
@@ -319,7 +321,11 @@ enum PlatformCatalog {
       try Task.checkCancellation()
       let target = try detail(shelf, page: page, offset: offset)
       do {
-        let root = try object(await fetch(target.url, target.params))
+        var params = target.params
+        if preview && shelf.chart {
+          for key in ["rn", "song_num", "pagesize"] where params[key] != nil { params[key] = "3" }
+        }
+        let root = try object(await fetch(target.url, params))
         let rows: [Fields]?
         let expected: Int?
         let parse: (Fields) -> Song?
@@ -345,7 +351,7 @@ enum PlatformCatalog {
         offset += rows.count
         let before = songs.count
         songs.append(contentsOf: rows.compactMap(parse).filter { seen.insert($0.id).inserted })
-        if songs.count == before || offset >= total { break }
+        if preview || songs.count == before || offset >= total { break }
       } catch is CancellationError { throw CancellationError() } catch {
         if songs.isEmpty { throw error }
         break

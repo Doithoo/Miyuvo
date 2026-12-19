@@ -18,7 +18,10 @@ struct LibraryArchive: Codable {
     guard archive.format == 1, Set(data.lists.map(\.id)).count == data.lists.count else {
       throw Problem("备份版本不受支持或歌单重复。")
     }
-    for group in [data.likes, data.recent, data.local, [data.last].compactMap { $0 }]
+    for group in [
+      data.moments?.map(\.song) ?? [], data.listens?.map(\.song) ?? [], data.likes, data.recent,
+      data.local, [data.last].compactMap { $0 },
+    ]
       + data.lists.map(\.songs)
     {
       for song in group {
@@ -62,6 +65,18 @@ struct LibraryArchive: Codable {
       var combined = result.playCounts ?? [:]
       combined.merge(counts, uniquingKeysWith: max)
       result.playCounts = combined
+    }
+    if let aliases = collection.aliases {
+      result.aliases = (result.aliases ?? [:]).merging(aliases, uniquingKeysWith: { a, _ in a })
+    }
+    if let moments = collection.moments {
+      var ids = Set(result.moments?.map(\.id) ?? [])
+      result.moments = (result.moments ?? []) + moments.filter { ids.insert($0.id).inserted }
+    }
+    if let listens = collection.listens {
+      var ids = Set(result.listens?.map(\.id) ?? [])
+      let events = (result.listens ?? []) + listens.filter { ids.insert($0.id).inserted }
+      result.listens = Array(events.sorted { $0.date < $1.date }.suffix(10000))
     }
     result.collect(collection.likes, into: nil)
     var ids = Set(result.local.map(\.id))

@@ -9,6 +9,7 @@ extension Downloads {
   }
 }
 struct DownloadSettings: View {
+  @State private var coverSize = "计算中…"
   @Bindable var store: Downloads
   var body: some View {
     Form {
@@ -45,6 +46,17 @@ struct DownloadSettings: View {
         Toggle("一并保存封面（JPG）", isOn: $store.options.artwork)
       }
       Section("储存空间") {
+        LabeledContent("封面缓存", value: coverSize).task {
+          coverSize = await Task.detached {
+            let files =
+              (try? FileManager.default.contentsOfDirectory(
+                at: LocalFiles.covers, includingPropertiesForKeys: [.fileSizeKey])) ?? []
+            return ByteCountFormatter.string(
+              fromByteCount: files.reduce(0) {
+                $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+              }, countStyle: .file)
+          }.value
+        }
         LabeledContent("已下载 \(store.records.count) 首", value: store.size)
         Text("仅保存可获取的歌词与封面。同名文件自动编号，更改目录不会移动已有文件。可在「已下载」中管理文件。").font(.callout).foregroundStyle(
           .secondary)
@@ -60,6 +72,12 @@ struct DownloadQueueView: View {
     if let issue = store.issue { Text(issue).foregroundStyle(.red) }
     if !store.jobs.isEmpty {
       VStack(spacing: 10) {
+        HStack {
+          Text("待完成 " + String(store.jobs.count) + " 首").font(.headline)
+          Spacer()
+          Button("全部暂停") { store.pauseAll() }
+          Button("继续全部") { store.resumeAll() }.disabled(AppNetwork.shared.offline)
+        }
         ForEach(Array(store.jobs.prefix(expanded ? store.jobs.count : 3))) { job in
           HStack(spacing: 12) {
             Cover(job.song.art, 7).frame(width: 42, height: 42)
@@ -71,14 +89,21 @@ struct DownloadQueueView: View {
                   Text(value, format: .percent).monospacedDigit()
                 }
               }
-              if let message = job.error {
+              if job.paused {
+                Text("已暂停 · 继续时重新下载本曲").font(.caption).foregroundStyle(.secondary)
+              } else if let message = job.error {
                 Text(message).foregroundStyle(.secondary).font(.caption).lineLimit(2).hoverHint(
                   message)
               } else {
                 ProgressView(value: job.progress).progressViewStyle(.linear).controlSize(.small)
               }
             }
-            if job.error != nil { Button("重试") { store.retry(job.id) } }
+            if job.paused || job.error != nil {
+              Button(job.paused ? "继续" : "重试") { store.retry(job.id) }.disabled(
+                AppNetwork.shared.offline)
+            } else {
+              Button("暂停") { store.pause(job.id) }
+            }
             Glyph("xmark", job.error == nil ? "取消下载" : "移除任务", 11) { store.cancel(job.id) }
           }
         }
@@ -128,6 +153,9 @@ struct DownloadActions: View {
         Button("查看下载任务") { lib.go(.downloads) }
         Button("取消下载任务") { store.cancel(song.id) }
       } else if let item = store.record(song.id), item.available {
+        if item.file.pathExtension.lowercased() == "m4a" {
+          Button("另存带歌曲标签的副本…") { TaggedAudio.save(item, library: lib) }
+        }
         Button("在 Finder 中显示下载") { NSWorkspace.shared.activateFileViewerSelecting([item.file]) }
         Button("移除下载…") { store.removing = item }
       } else {
@@ -138,6 +166,7 @@ struct DownloadActions: View {
           store.ask([song], group: group)
         }
         if let item = store.record(song.id) {
+          Button("重新定位文件…") { store.locate(item) }
           Button("移除失效记录") { try? store.remove(item, trash: false) }
         }
       }
@@ -163,7 +192,8 @@ struct DownloadConfirmation: ViewModifier {
       }
     } message: { _ in
       Text(
-        "仅下载有权保存的音乐。跳过 \(downloads.skipped) 项（已有、重复、本地文件或不支持下载）。自定义音源会收到曲目信息。\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
+        downloads.estimate
+          + "仅下载有权保存的音乐。跳过 \(downloads.skipped) 项（已有、重复、本地文件或不支持下载）。自定义音源会收到曲目信息。\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
       )
     }
     .alert(

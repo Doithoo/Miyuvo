@@ -163,12 +163,16 @@ struct SearchPanel: View {
     VStack(alignment: .leading, spacing: 10) {
       Text("搜索范围").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
         .padding(.leading, 3)
-      SearchScopes(selection: lib.provider) { scope in
-        lib.provider = scope
-      }
-      if lib.provider == .all {
-        Text("综合搜索会将关键词发送至五个在线平台。")
-          .font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 3)
+      if AppNetwork.shared.offline {
+        Text("离线播放 · 仅搜索我的音乐").foregroundStyle(.secondary)
+      } else {
+        SearchScopes(selection: lib.provider) { scope in
+          lib.provider = scope
+        }
+        if lib.provider == .all {
+          Text("综合搜索会将关键词发送至五个在线平台。")
+            .font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 3)
+        }
       }
       if !term.isEmpty {
         Divider()
@@ -224,6 +228,7 @@ struct SearchPanel: View {
   }
 
   private func actionTitle(_ term: String) -> String {
+    if AppNetwork.shared.offline { return "在我的音乐中搜索「" + term + "」" }
     if lib.provider == .all { return "综合搜索「\(term)」" }
     let name = lib.provider == .audius ? " Audius " : lib.provider.rawValue
     return "在\(name)搜索「\(term)」"

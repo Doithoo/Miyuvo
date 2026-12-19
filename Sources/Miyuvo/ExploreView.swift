@@ -18,7 +18,10 @@ struct ExploreView: View {
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
+  @AppStorage("homeSections") private var sections = HomePart.initial
   let page: Page
+  @State private var hovering: Shelf?
+  @State private var playRequest: Shelf?
   @State private var highlighted: TrackSelection?
   private var feed: Discovery { lib.discovery }
   private var home: Bool { page == .discover }
@@ -31,101 +34,111 @@ struct ExploreView: View {
       ScrollViewReader { scroll in
         ScrollView {
           VStack(alignment: .leading, spacing: 30) {
-            if page != .browse {
-              VStack(alignment: .leading, spacing: 13) {
-                browseHeader
-                HStack(spacing: 20) {
-                  ForEach(Shelf.highlights(feed.source)) { item in
-                    ChartPreview(shelf: item, songs: feed.previews[item.id])
-                  }
-                }
-              }
+            let parts = home ? HomePart.ordered(sections) : [.lists, .charts]
+            if home && parts.allSatisfy({ $0 == .listening || $0 == .personal })
+              && (!parts.contains(.listening) || player.current == nil || player.canSuggestQueue)
+              && (!parts.contains(.personal) || lib.collectionSongs.isEmpty)
+            {
+              ContentUnavailableView {
+                Label("从一首歌开始", systemImage: "music.note")
+              } description: {
+                Text(parts.contains(.listening) ? "播放一首歌后，就可以在这里继续收听。" : "播放或添加歌曲后，这里会出现为你精选的音乐。")
+              } actions: {
+                Button("浏览歌单") { lib.go(.browse) }
+                Button("添加本地音乐") { lib.chooseFiles() }
+              }.frame(maxWidth: .infinity, minHeight: geo.size.height * 0.7)
             }
-            if page != .charts {
-              VStack(alignment: .leading, spacing: 13) {
-                if home {
-                  heading("热门歌单", .browse)
-                } else {
-                  VStack(alignment: .leading, spacing: 9) {
-                    browseHeader
-                    topics(width: geo.size.width - 2 * inset)
-                  }.padding(.bottom, 4)
-                }
-                if let error = feed.browsingError {
-                  problem(error)
-                } else if feed.playlists.isEmpty {
-                  placeholder(columns)
-                } else {
-                  let items =
-                    home
-                    ? Array(feed.playlists.prefix(columns))
-                    : (feed.sortByPlays
-                      ? feed.playlists.sorted { $0.plays > $1.plays } : feed.playlists)
-                  grid(items, columns)
-                }
-                if !home, feed.playlistPage != nil || feed.page > 0 {
-                  pagination
-                }
-              }
-            }
-            if page == .charts {
-              VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                  Text("更多榜单").font(.title2.bold())
-                  Spacer()
-                  TextField("筛选榜单", text: $discovery.chartFilter).focused(filterFocus)
-                    .textFieldStyle(.roundedBorder).frame(
-                      width: 160)
-                }
-                if let error = feed.chartError {
-                  problem(error)
-                } else if feed.charts.isEmpty {
-                  placeholder(columns)
-                } else {
-                  let items = feed.charts.filter {
-                    feed.chartFilter.isEmpty
-                      || $0.title.localizedCaseInsensitiveContains(feed.chartFilter)
-                  }
-                  if items.isEmpty {
-                    ContentUnavailableView("没有符合条件的榜单", systemImage: "magnifyingglass")
+            ForEach(parts, id: \.self) { part in
+              if home && (part == .listening || part == .personal) { PersonalRow(part: part) }
+              if part == .charts && page != .browse {
+                VStack(alignment: .leading, spacing: 13) {
+                  if home
+                    && HomePart.ordered(sections).first(where: { $0 == .lists || $0 == .charts })
+                      == .lists
+                  {
+                    heading("热门榜单", .charts)
                   } else {
-                    grid(items, columns)
+                    browseHeader
                   }
-                }
-              }
-            }
-            if home {
-              if !lib.data.recent.isEmpty {
-                VStack(alignment: .leading, spacing: 12) {
-                  heading("最近播放", .recent)
-                  let recent = Array(lib.data.recent.prefix(columns))
-                  LazyVGrid(columns: gridItems(columns), alignment: .leading, spacing: 15) {
-                    ForEach(recent.indices, id: \.self) { i in
-                      let song = recent[i]
-                      let row = TrackSelection(id: song.id, position: i)
-                      CaptionedCover(art: song.art, title: song.name, subtitle: song.artist)
-                        .background(
-                          highlighted == row ? accent.opacity(0.12) : .clear,
-                          in: RoundedRectangle(cornerRadius: 14).inset(by: -5)
-                        )
-                        .trackGestures(selected: highlighted == row) {
-                          highlighted = row
-                        } play: {
-                          player.play(lib.data.recent, at: i)
-                        }.hoverHint("双击播放 " + song.name + " · " + song.artist)
+                  HStack(spacing: 20) {
+                    ForEach(Shelf.highlights(feed.source)) { item in
+                      ChartPreview(
+                        shelf: item, songs: feed.previews[item.id], request: $playRequest)
                     }
                   }
                 }
               }
-              VStack(alignment: .leading, spacing: 12) {
-                Text("按风格听").font(.system(size: 17, weight: .semibold))
-                LazyVGrid(columns: gridItems(columns), alignment: .leading, spacing: 18) {
-                  ForEach([Mix.sunset] + Mix.all) { mix in
-                    Button {
-                      lib.go(.mix(mix))
-                    } label: {
-                      CaptionedCover(art: mix.id, title: mix.name, subtitle: mix.label)
-                    }.buttonStyle(ArtworkButton()).hoverHint("查看 " + mix.name + " · " + mix.label)
+              if part == .lists && page != .charts {
+                VStack(alignment: .leading, spacing: 13) {
+                  if home {
+                    if HomePart.ordered(sections).first(where: { $0 == .lists || $0 == .charts })
+                      == .lists
+                    {
+                      browseHeader
+                    } else {
+                      heading("热门歌单", .browse)
+                    }
+                  } else {
+                    VStack(alignment: .leading, spacing: 9) {
+                      browseHeader
+                      topics(width: geo.size.width - 2 * inset)
+                    }.padding(.bottom, 4)
+                  }
+                  if let error = feed.browsingError, feed.playlists.isEmpty {
+                    problem(error)
+                  } else if feed.playlists.isEmpty {
+                    placeholder(columns)
+                  } else {
+                    let items =
+                      home
+                      ? Array(feed.playlists.prefix(columns))
+                      : (feed.sortByPlays
+                        ? feed.playlists.sorted { $0.plays > $1.plays } : feed.playlists)
+                    grid(items, columns)
+                    if let error = feed.browsingError { problem(error) }
+                  }
+                  if !home, feed.playlistPage != nil || feed.page > 0 {
+                    pagination
+                  }
+                }
+              }
+              if part == .charts && page == .charts {
+                VStack(alignment: .leading, spacing: 14) {
+                  HStack {
+                    Text("更多榜单").font(.title2.bold())
+                    Spacer()
+                    TextField("筛选榜单", text: $discovery.chartFilter).focused(filterFocus)
+                      .textFieldStyle(.roundedBorder).frame(
+                        width: 160)
+                  }
+                  if let error = feed.chartError {
+                    problem(error)
+                  } else if feed.charts.isEmpty {
+                    placeholder(columns)
+                  } else {
+                    let items = feed.charts.filter {
+                      feed.chartFilter.isEmpty
+                        || $0.title.localizedCaseInsensitiveContains(feed.chartFilter)
+                    }
+                    if items.isEmpty {
+                      ContentUnavailableView("没有符合条件的榜单", systemImage: "magnifyingglass")
+                    } else {
+                      grid(items, columns)
+                    }
+                  }
+                }
+              }
+              if home && part == .mood {
+                VStack(alignment: .leading, spacing: 12) {
+                  Text("按场景听 · Audius").font(.system(size: 17, weight: .semibold))
+                  LazyVGrid(columns: gridItems(columns), alignment: .leading, spacing: 18) {
+                    ForEach(Mix.scenes) { mix in
+                      Button {
+                        lib.go(.mix(mix))
+                      } label: {
+                        CaptionedCover(art: mix.id, title: mix.name, subtitle: mix.label)
+                      }.buttonStyle(ArtworkButton()).hoverHint("查看 " + mix.name + " · " + mix.label)
+                    }
                   }
                 }
               }
@@ -135,27 +148,40 @@ struct ExploreView: View {
         .onAppear {
           if let id = feed.lastCard[page] { scroll.scrollTo(id, anchor: .center) }
         }
-        .onChange(of: feed.query) { _, _ in
-          feed.lastCard[page] = nil
-          scroll.scrollTo("top", anchor: .top)
+        .onChange(of: feed.playlists.map(\.id)) { _, _ in
+          if let id = feed.lastCard[page] {
+            scroll.scrollTo(id, anchor: .center)
+            return
+          }
+          if !home { scroll.scrollTo("top", anchor: .top) }
         }
       }
     }
-    .task(id: feed.query) {
+    .task(id: playRequest) {
+      guard let card = playRequest else { return }
+      defer { if playRequest == card { playRequest = nil } }
+      do {
+        let result = try await Catalog.loadShelf(card)
+        guard !Task.isCancelled, feed.source == card.source, !AppNetwork.shared.offline else {
+          return
+        }
+        if result.songs.count == result.total { feed.updatePreview(card, songs: result.songs) }
+        player.play(result.songs)
+      } catch { if !Task.isCancelled { lib.notice = error.localizedDescription } }
+    }
+    .task(id: feed.query + sections) {
       if page == .browse {
         await feed.loadLists(home: false)
       } else {
-        async let previews: Void = feed.highlights()
-        if home { await feed.loadLists(home: true) } else { await feed.loadCharts() }
-        await previews
-        if home, !Task.isCancelled, player.canSuggestQueue, player.queue.isEmpty,
-          feed.source == .audius || lib.active != nil,
-          let songs = Shelf.highlights(feed.source).compactMap({ feed.previews[$0.id] }).first(
-            where: { !$0.isEmpty })
-        {
-          player.queue = songs
-          player.progress.duration = songs[0].duration
+        let parts = HomePart.ordered(sections)
+        let shouldLoad = !home || parts.contains(.charts)
+        async let previews: Void = shouldLoad ? feed.highlights() : ()
+        if home {
+          if parts.contains(.lists) { await feed.loadLists(home: true) }
+        } else {
+          await feed.loadCharts()
         }
+        await previews
       }
     }
   }
@@ -164,9 +190,13 @@ struct ExploreView: View {
     @Bindable var discovery = feed
     return HStack(spacing: 12) {
       if home {
-        heading("热门榜单", .charts)
+        if HomePart.ordered(sections).first(where: { $0 == .lists || $0 == .charts }) == .lists {
+          heading("热门歌单", .browse)
+        } else {
+          heading("热门榜单", .charts)
+        }
       } else {
-        Text(page.title).font(.system(size: 23, weight: .bold))
+        Text(page.title).font(Design.pageTitle)
       }
       Menu {
         Section("浏览平台") {
@@ -208,7 +238,7 @@ struct ExploreView: View {
           .hoverHint("歌单排序")
         Divider().frame(height: 13)
       }
-      Glyph("arrow.clockwise", "刷新内容", 13) { feed.clear() }.foregroundStyle(.secondary)
+      Glyph("arrow.clockwise", "刷新内容", 13) { feed.refresh() }.foregroundStyle(.secondary)
     }.frame(height: 32).id("top")
   }
 
@@ -277,14 +307,28 @@ struct ExploreView: View {
     LazyVGrid(columns: gridItems(count), alignment: .leading, spacing: 22) {
       ForEach(items) { item in
         Button {
-          if !home { feed.lastCard[page] = item.id }
+          feed.lastCard[page] = item.id
           lib.go(.shelf(item))
         } label: {
           CaptionedCover(
             art: item.art, title: item.title, subtitle: item.subtitle,
             plays: item.chart || item.plays == 0 ? nil : item.audience, playlist: !item.chart)
         }.buttonStyle(ArtworkButton()).hoverHint(
-          "查看 " + item.title + (item.subtitle.isEmpty ? "" : " · " + item.subtitle))
+          "查看 " + item.title + (item.subtitle.isEmpty ? "" : " · " + item.subtitle)
+        )
+        .overlay(alignment: .topLeading) {
+          if hovering == item || playRequest == item {
+            Button {
+              playRequest = playRequest == item ? nil : item
+            } label: {
+              Image(systemName: playRequest == item ? "stop.fill" : "play.fill").font(
+                .system(size: 14, weight: .medium)
+              ).foregroundStyle(.white).frame(width: 32, height: 32).background(
+                .black.opacity(0.48), in: Circle())
+            }.buttonStyle(.plain).padding(9).hoverHint(playRequest == item ? "取消加载" : "播放歌单")
+          }
+        }.onHover { over in if over { hovering = item } else if hovering == item { hovering = nil }
+        }
       }
     }
   }
@@ -299,7 +343,7 @@ struct ExploreView: View {
   func problem(_ error: String) -> some View {
     HStack {
       Text(error).foregroundStyle(.secondary)
-      Button("重试") { feed.clear() }
+      Button("重试") { feed.refresh() }
     }.padding(.vertical, 25)
   }
 }
@@ -328,6 +372,7 @@ private struct TopicButton: View {
 }
 
 struct CaptionedCover: View {
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let art: String
   let title: String
   let subtitle: String
@@ -336,7 +381,7 @@ struct CaptionedCover: View {
   @State private var hover = false
   var body: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Cover(art, 9).aspectRatio(1, contentMode: .fit)
+      Cover(art, Design.coverRadius, seed: title).aspectRatio(1, contentMode: .fit)
         .overlay {
           RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(
             .primary.opacity(0.07))
@@ -349,7 +394,9 @@ struct CaptionedCover: View {
           }
         }
         .shadow(color: .black.opacity(hover ? 0.18 : 0.06), radius: hover ? 5 : 1, y: 3)
-        .offset(y: hover ? -2 : 0).animation(.easeOut(duration: 0.16), value: hover)
+        .scaleEffect(hover && !reduceMotion ? 1.018 : 1).animation(
+          reduceMotion ? nil : Design.hover, value: hover
+        )
         .padding(.bottom, 4)
       Text(title).font(.system(size: 13, weight: .medium)).lineLimit(
         playlist ? 2 : 1, reservesSpace: playlist
@@ -368,6 +415,7 @@ struct ChartPreview: View {
   @Environment(Player.self) private var player
   let shelf: Shelf
   let songs: [Song]?
+  @Binding var request: Shelf?
   var body: some View {
     ZStack(alignment: .topTrailing) {
       Button {
@@ -403,9 +451,20 @@ struct ChartPreview: View {
           .contentShape(Rectangle())
       }.buttonStyle(ArtworkButton())
       Button {
-        if let songs, !songs.isEmpty { player.play(songs) } else { lib.go(.shelf(shelf)) }
+        if request == shelf {
+          request = nil
+        } else if let cached = lib.discovery.fullCharts[shelf.id] {
+          player.play(cached)
+        } else if songs?.isEmpty == false {
+          request = shelf
+        } else {
+          lib.go(.shelf(shelf))
+        }
       } label: {
-        Image(systemName: songs?.isEmpty == false ? "play.fill" : "chevron.right").font(
+        Image(
+          systemName: request == shelf
+            ? "stop.fill" : songs?.isEmpty == false ? "play.fill" : "chevron.right"
+        ).font(
           .system(size: 12, weight: .semibold)
         ).foregroundStyle(
           .white
@@ -413,7 +472,7 @@ struct ChartPreview: View {
         .frame(width: 30, height: 30).background(.white.opacity(0.22), in: Circle())
         .overlay(Circle().strokeBorder(.white.opacity(0.32)))
       }.buttonStyle(ArtworkButton()).controlHint(
-        (songs?.isEmpty == false ? "播放 " : "查看 ") + shelf.title
+        (request == shelf ? "取消加载 " : songs?.isEmpty == false ? "播放 " : "查看 ") + shelf.title
       ).padding(14)
     }
   }

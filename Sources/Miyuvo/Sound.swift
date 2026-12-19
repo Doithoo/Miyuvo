@@ -7,6 +7,7 @@ struct Sound: Codable, Equatable {
     case normal = "标准"
     case continuous = "无缝"
     case fade = "淡入淡出"
+    case overlap = "交叉渐变"
   }
   var equalize = false
   var bands = [Float](repeating: 0, count: 5)
@@ -62,9 +63,17 @@ struct Sound: Codable, Equatable {
     pitch.rate = Float(speed)
     pitch.bypass = speed == 1
   }
-  private let node = AVAudioPlayerNode()
+  private var node = AVAudioPlayerNode()
+  private var incoming = AVAudioPlayerNode()
+  private let mixer = AVAudioMixerNode()
+  private var overlap: Double = 0
   private let eq = AVAudioUnitEQ(numberOfBands: 5)
   private var file: AVAudioFile
+  var formatInfo: String {
+    let format = file.fileFormat
+    return
+      "\(file.url.pathExtension.uppercased()) · \(Int(format.sampleRate)) Hz · \(format.channelCount) 声道"
+  }
   private var queued: AVAudioFile?
   private var origin: Int64 = 0
   private var generation = 0
@@ -111,7 +120,11 @@ struct Sound: Codable, Equatable {
     setSpeed(speed)
     engine.attach(node)
     engine.attach(eq)
-    engine.connect(node, to: eq, format: file.processingFormat)
+    engine.attach(incoming)
+    engine.attach(mixer)
+    engine.connect(node, to: mixer, fromBus: 0, toBus: 0, format: file.processingFormat)
+    engine.connect(incoming, to: mixer, fromBus: 0, toBus: 1, format: file.processingFormat)
+    engine.connect(mixer, to: eq, format: file.processingFormat)
     engine.connect(eq, to: pitch, format: file.processingFormat)
     engine.connect(pitch, to: engine.mainMixerNode, format: file.processingFormat)
     guard engine.outputNode.outputFormat(forBus: 0).channelCount > 0 else {
@@ -158,6 +171,8 @@ struct Sound: Codable, Equatable {
   func start(at seconds: Double, playing: Bool) {
     generation += 1
     node.stop()
+    incoming.stop()
+    overlap = 0
     queued = nil
     let first = min(
       file.length - 1, Int64(max(0, min(duration, seconds)) * file.processingFormat.sampleRate))
@@ -166,22 +181,44 @@ struct Sound: Codable, Equatable {
     node.volume = volume * options.envelope(seconds, duration)
     if playing { resume() } else { clockTask?.cancel() }
   }
-  func append(_ next: AVAudioFile) -> Bool {
+  func append(_ next: AVAudioFile, crossfade: Bool = false) -> Bool {
     guard queued == nil, next.processingFormat == file.processingFormat else { return false }
     queued = next
-    schedule(next, from: 0)
+    let span = min(
+      duration / 2, Double(next.length) / next.processingFormat.sampleRate / 2, options.seconds,
+      duration - elapsed)
+    if crossfade && span > 0.2 {
+      overlap = span
+      incoming.volume = 0
+      schedule(next, from: 0, on: incoming)
+      incoming.play()
+    } else {
+      schedule(next, from: 0)
+    }
     return true
   }
-  private func schedule(_ segment: AVAudioFile, from first: Int64) {
+  private func schedule(
+    _ segment: AVAudioFile, from first: Int64, on target: AVAudioPlayerNode? = nil
+  ) {
     let token = generation
-    node.scheduleSegment(
+    (target ?? node).scheduleSegment(
       segment, startingFrame: first, frameCount: UInt32(segment.length - first), at: nil,
       completionCallbackType: .dataPlayedBack
     ) { [weak self] _ in
       Task { @MainActor in
         guard let self, self.generation == token else { return }
         if let next = self.queued {
-          self.origin += self.file.length
+          if self.overlap > 0 {
+            let finished = self.node
+            self.node = self.incoming
+            self.incoming = finished
+            finished.stop()
+            self.origin = 0
+            self.overlap = 0
+            self.node.volume = self.volume
+          } else {
+            self.origin += self.file.length
+          }
           self.file = next
           self.queued = nil
           self.analyze()
@@ -199,6 +236,7 @@ struct Sound: Codable, Equatable {
       return
     }
     node.play()
+    if overlap > 0 { incoming.play() }
     clockTask?.cancel()
     clockTask = Task { [weak self] in
       while !Task.isCancelled {
@@ -208,21 +246,30 @@ struct Sound: Codable, Equatable {
           return
         }
         let time = self.elapsed
-        self.node.volume = self.volume * self.options.envelope(time, self.duration)
+        if self.overlap > 0 {
+          let fraction = Float(min(1, max(0, (self.duration - time) / self.overlap)))
+          self.node.volume = self.volume * fraction
+          self.incoming.volume = self.volume * (1 - fraction)
+        } else {
+          self.node.volume = self.volume * self.options.envelope(time, self.duration)
+        }
         self.onTick?(time)
-        try? await Task.sleep(for: .milliseconds(self.options.transition == .fade ? 40 : 140))
+        try? await Task.sleep(
+          for: .milliseconds(self.overlap > 0 ? 20 : self.options.transition == .fade ? 40 : 140))
       }
     }
   }
   func pause() {
     clockTask?.cancel()
     node.pause()
+    if overlap > 0 { incoming.pause() }
   }
   func stop() {
     generation += 1
     clockTask?.cancel()
     scan?.cancel()
     node.stop()
+    incoming.stop()
     engine.stop()
     queued = nil
   }
@@ -256,14 +303,14 @@ struct SoundPane: View {
         Picker("曲目衔接", selection: $player.sound.transition) {
           ForEach(Sound.Transition.allCases, id: \.self) { Text($0.rawValue) }
         }.pickerStyle(.segmented)
-        if player.sound.transition == .fade {
+        if player.sound.transition == .fade || player.sound.transition == .overlap {
           Slider(value: $player.sound.seconds, in: 1...8, step: 1) {
-            Text("淡入和淡出各 \(Int(player.sound.seconds)) 秒")
+            Text("过渡时长 \(Int(player.sound.seconds)) 秒")
           }
         }
         Toggle("音量均衡", isOn: $player.sound.normalize)
       } footer: {
-        Text("适用于本地音频和已下载文件。无缝衔接需要下一首是采样率、声道一致的本地文件。")
+        Text("适用于本地音频和已下载文件。无缝与交叉渐变需要采样率和声道一致。同一艺人的同专辑曲目保留原始衔接。")
       }
       Section {
         Toggle("五段均衡器", isOn: $player.sound.equalize)
