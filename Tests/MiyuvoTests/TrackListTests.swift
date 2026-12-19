@@ -29,8 +29,8 @@ final class TrackListTests: XCTestCase {
     XCTAssertEqual(TrackPages(count: 100, requested: 2).visible, 50..<100)
     XCTAssertEqual(TrackPages(count: 200, requested: 3, enabled: false).visible, 0..<200)
     let long = TrackPages(count: 10_001, requested: 200)
-    XCTAssertEqual(long.groups.count, 11)
-    XCTAssertEqual(long.groups.flatMap { $0 }, Array(0...200))
+    XCTAssertEqual(long.total, 201)
+    XCTAssertEqual(long.index, 200)
     XCTAssertEqual(long.visible, 10_000..<10_001)
   }
 
