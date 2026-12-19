@@ -74,6 +74,30 @@ struct CollectionData: Codable {
   private(set) var page = Page.discover
   // Listening leaves the browsed page and its navigation stacks intact.
   var listening = false
+  private var queueFromListening = false
+  private var listeningOverQueue = false
+  var showingQueue: Bool { page == .queue && !listening }
+  var queueAction: String { showingQueue ? "收起播放队列" : "查看播放队列" }
+  func toggleQueue() {
+    if showingQueue {
+      if listeningOverQueue {
+        listeningOverQueue = false
+        listening = true
+        return
+      }
+      let restore = queueFromListening
+      back()
+      if page == .queue { go(.discover) }
+      listening = restore
+    } else if page == .queue {
+      listeningOverQueue = true
+      listening = false
+    } else {
+      let restore = listening
+      go(.queue)
+      queueFromListening = restore
+    }
+  }
   var canGoBack: Bool { listening || !past.isEmpty }
   let downloads: Downloads
   let discovery = Discovery()
@@ -104,6 +128,8 @@ struct CollectionData: Codable {
     return true
   }
   private func show(_ target: Page) {
+    queueFromListening = false
+    listeningOverQueue = false
     listening = false
     page = target
     if case .search(let term, let catalog) = target {
@@ -391,16 +417,13 @@ struct CollectionData: Codable {
       data.local = data.local.filter { !ids.contains($0.id) } + songs
     }
   }
-  func importLX() {
-    Task {
-      do {
-        let lists = try await Task.detached { try LX.lists() }.value
-        guard let first = lists.first else { throw Problem("没有找到可导入的 LX 歌单。") }
-        data.merge(lists)
-        showSources = false
-        go(.list(first.id))
-      } catch { notice = error.localizedDescription }
-    }
+  func importLX() async throws -> Int {
+    let lists = try await Task.detached { try LX.lists() }.value
+    guard let first = lists.first else { throw Problem("没有找到可导入的 LX 歌单。") }
+    data.merge(lists)
+    showSources = false
+    go(.list(first.id))
+    return lists.count
   }
   func changeScripts(_ new: [Script]) throws {
     try JSONEncoder().encode(new).write(to: scriptsFile, options: .atomic)
@@ -413,10 +436,9 @@ struct CollectionData: Codable {
     guard !ids.isEmpty, ids.count == incoming.count else { throw Problem("音源列表为空或标识重复。") }
     try changeScripts(scripts.filter { !ids.contains($0.id) } + incoming)
   }
-  func importSources(from url: URL? = nil) {
-    do {
-      let incoming = try url.map { try LX.sources(at: $0) } ?? LX.sources()
-      try mergeSources(incoming)
-    } catch { notice = "无法导入音源。" + error.localizedDescription }
+  func importSources(from url: URL? = nil) throws -> Int {
+    let incoming = try url.map { try LX.sources(at: $0) } ?? LX.sources()
+    try mergeSources(incoming)
+    return incoming.count
   }
 }

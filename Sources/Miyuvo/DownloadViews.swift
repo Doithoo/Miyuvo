@@ -16,7 +16,7 @@ struct DownloadSettings: View {
         HStack {
           Label(store.options.folder.path(percentEncoded: false), systemImage: "folder").lineLimit(
             1
-          ).truncationMode(.middle).help(store.options.folder.path)
+          ).truncationMode(.middle).hoverHint(store.options.folder.path)
           Spacer()
           Button("更改…") {
             let panel = NSOpenPanel()
@@ -72,7 +72,8 @@ struct DownloadQueueView: View {
                 }
               }
               if let message = job.error {
-                Text(message).foregroundStyle(.secondary).font(.caption).lineLimit(2).help(message)
+                Text(message).foregroundStyle(.secondary).font(.caption).lineLimit(2).hoverHint(
+                  message)
               } else {
                 ProgressView(value: job.progress).progressViewStyle(.linear).controlSize(.small)
               }

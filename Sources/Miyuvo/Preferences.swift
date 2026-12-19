@@ -155,23 +155,10 @@ struct Preferences: View {
           }
           Toggle("随机播放", isOn: $player.shuffle)
           Toggle("退出时记住播放队列和进度", isOn: $player.rememberQueue)
-            .help("重新打开时保持暂停，点击播放后从上次的位置继续。直播电台从当前直播收听。")
+            .hoverHint("重新打开时保持暂停，点击播放后从上次的位置继续。直播电台从当前直播收听。")
         }
         ContinuitySettings()
-        Section("LX Music") {
-          LinkImportButton()
-          Picker("自定义音源", selection: $library.activeID) {
-            Text("停用").tag("")
-            ForEach(library.scripts) { Text($0.name).tag($0.id) }
-          }
-          Picker("首选音质", selection: $library.quality) {
-            ForEach(["128k", "320k", "flac", "flac24bit"], id: \.self) { Text($0) }
-          }
-          Toggle("原平台失败时匹配其他曲库的同一版本", isOn: $library.matchCatalogs)
-          Toggle("优先使用 LX 本机音频和同步歌词", isOn: $library.useLXCache)
-          Text("仅使用选中的音源。匹配时会将歌名和艺人发给酷我或网易云。")
-            .font(.callout).foregroundStyle(.secondary)
-        }
+        SourceSettings()
       }
     case .sound: SoundPane()
     case .downloads: DownloadSettings(store: library.downloads)

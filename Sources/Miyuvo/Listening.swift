@@ -174,10 +174,10 @@ struct ListeningView: View {
         .padding(.bottom, compact ? 20 : 32)
       VStack(alignment: lyrics ? .leading : .center, spacing: 6) {
         Text(song.name).font(.system(size: compact ? 21 : 27, weight: .bold))
-          .lineLimit(1).minimumScaleFactor(0.8).help(song.name)
+          .lineLimit(1).minimumScaleFactor(0.8).hoverHint(song.name)
         if !info.isEmpty {
           Text(info).font(.system(size: compact ? 13 : 15)).foregroundStyle(.secondary)
-            .lineLimit(2).multilineTextAlignment(lyrics ? .leading : .center).help(info)
+            .lineLimit(2).multilineTextAlignment(lyrics ? .leading : .center).hoverHint(info)
         }
       }.padding(.trailing, lyrics ? 40 : 0).frame(
         maxWidth: .infinity, alignment: lyrics ? .leading : .center

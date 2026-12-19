@@ -113,14 +113,14 @@ struct Content: View {
       VStack(alignment: .leading, spacing: 0) {
         if let pageTitle {
           HStack {
-            Text(pageTitle).font(.system(size: 23, weight: .bold)).lineLimit(1).help(pageTitle)
+            Text(pageTitle).font(.system(size: 23, weight: .bold)).lineLimit(1).hoverHint(pageTitle)
             Spacer()
             if page == .downloads { Button("打开文件夹") { lib.downloads.openFolder() } }
             if let list = playlist {
               if !editing {
                 Button("下载…") { lib.downloads.ask(tracks, group: list.name) }.disabled(
                   tracks.isEmpty
-                ).help("下载当前列表或筛选结果")
+                ).hoverHint("下载当前列表或筛选结果")
               }
               if list.rule != nil { Button("编辑规则…") { lib.ruleDraft = list } }
               Button(editing ? "完成" : "选择") {
@@ -253,7 +253,7 @@ struct Content: View {
           Text(song.live ? "直播" : clock(song.duration)).monospacedDigit().foregroundStyle(
             .secondary)
         }.contentShape(Rectangle())
-      }.buttonStyle(.plain).help((checked ? "取消选择 " : "选择 ") + song.name)
+      }.buttonStyle(.plain).hoverHint((checked ? "取消选择 " : "选择 ") + song.name)
       if movable {
         Image(systemName: "line.3.horizontal").frame(width: 28, height: 38).foregroundStyle(
           .secondary
@@ -261,7 +261,7 @@ struct Content: View {
         .contentShape(Rectangle()).draggable(dragPrefix + song.id) {
           Text(song.name).padding(9).background(.regularMaterial, in: Capsule())
         }
-        .help("拖动排序，已选歌曲一起移动")
+        .hoverHint("拖动排序，已选歌曲一起移动")
       }
     }.lineLimit(1).padding(.horizontal, 7).frame(height: 56)
       .background(
@@ -320,7 +320,7 @@ struct Content: View {
                   lib.saveShelf(item, songs: fetched)
                 } label: {
                   Label(saved ? "查看收藏" : "收藏歌单", systemImage: saved ? "checkmark" : "plus")
-                }.controlSize(.large).help(saved ? "查看已收藏的歌单" : "将当前歌单保存到我的歌单")
+                }.controlSize(.large).hoverHint(saved ? "查看已收藏的歌单" : "将当前歌单保存到我的歌单")
                 Menu {
                   Button("加入队尾") { player.append(tracks) }
                   Button("下载…") { lib.downloads.ask(tracks, group: item.title) }
@@ -366,7 +366,7 @@ struct Content: View {
           } label: {
             Label("第 \(player.index + 1) / \(tracks.count) 首", systemImage: "scope")
               .monospacedDigit().foregroundStyle(.secondary)
-          }.buttonStyle(.plain).help("定位当前曲目")
+          }.buttonStyle(.plain).hoverHint("定位当前曲目")
         } else if !tracks.isEmpty {
           playAll(tracks)
         }
@@ -380,14 +380,14 @@ struct Content: View {
         if page == .downloads { filterField }
         if case .list = page {
           if !cached.isEmpty {
-            Toggle("已有缓存", isOn: $onlyCached).toggleStyle(.button).help(
+            Toggle("已有缓存", isOn: $onlyCached).toggleStyle(.button).hoverHint(
               "只看在 LX 找到本机音频的曲目，播放时会检查完整性")
           }
           filterField
         }
         if page == .queue && !tracks.isEmpty {
           Button("存为歌单…") { lib.beginPlaylist(tracks) }
-            .help("按列表顺序新建歌单，重复歌曲只保留第一次出现的位置")
+            .hoverHint("按列表顺序新建歌单，重复歌曲只保留第一次出现的位置")
         }
         if (page == .queue || page == .recent) && !tracks.isEmpty {
           Button(page == .queue ? "清空队列…" : "清空记录…") { confirmingClear = true }
@@ -531,7 +531,7 @@ struct SongRow: View {
               Text(String(format: "%02d", position + 1)).monospacedDigit().foregroundStyle(
                 .secondary)
             }
-          }.font(.system(size: 12)).frame(width: 24).help(rowAction + " " + song.name)
+          }.font(.system(size: 12)).frame(width: 24).hoverHint(rowAction + " " + song.name)
           Cover(song.art, 6).frame(width: 42, height: 42)
           VStack(alignment: .leading, spacing: 3) {
             Text(song.name).font(.system(size: 14, weight: .medium)).foregroundStyle(
@@ -546,15 +546,15 @@ struct SongRow: View {
           if let item = lib.downloads.record(song.id) {
             Image(
               systemName: item.available ? "arrow.down.circle.fill" : "exclamationmark.triangle"
-            ).font(.caption).foregroundStyle(.secondary).help(
+            ).font(.caption).foregroundStyle(.secondary).hoverHint(
               item.available ? "已下载，可离线播放" : "文件已移动，请重新下载")
           } else if lib.downloads.jobs.contains(where: { $0.id == song.id }) {
-            Image(systemName: "arrow.down.circle.dotted").foregroundStyle(.secondary).help(
+            Image(systemName: "arrow.down.circle.dotted").foregroundStyle(.secondary).hoverHint(
               "查看已下载中的任务")
           } else if cached {
             Image(systemName: "checkmark.circle").font(.system(size: 12)).foregroundStyle(
               .secondary
-            ).help("LX 本机缓存")
+            ).hoverHint("LX 本机缓存")
           }
           Text(song.album).foregroundStyle(.secondary).frame(width: 146, alignment: .leading)
         }.contentShape(Rectangle())

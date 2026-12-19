@@ -128,7 +128,7 @@ struct SyncSettings: View {
       Section("通过共享文件夹同步") {
         if let folder = sync.folder {
           LabeledContent("本机识别码", value: sync.code)
-          Text(folder.path).lineLimit(1).truncationMode(.middle).help(folder.path)
+          Text(folder.path).lineLimit(1).truncationMode(.middle).hoverHint(folder.path)
           Toggle("共享当前在线歌曲和进度", isOn: Binding(get: { sync.progress }, set: sync.setProgress))
           HStack {
             Button(sync.busy ? "正在同步…" : "立即同步") { sync.schedule() }.disabled(sync.busy)

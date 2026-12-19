@@ -822,6 +822,7 @@ struct Line: Identifiable, Equatable {
     return current?.live == true ? "停止直播" : "暂停"
   }
   var shuffleAction: String { shuffle ? "关闭随机播放" : "开启随机播放" }
+  var sleepActive: Bool { sleepEnd != nil || stopAfterTrack }
   var sleepHint: String {
     if stopAfterTrack { return "定时停止 · 播完这首停止" }
     guard let sleepEnd else { return "定时停止播放" }

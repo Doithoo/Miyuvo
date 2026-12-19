@@ -7,8 +7,10 @@ struct BottomBar: View {
   var body: some View {
     HStack(spacing: 12) {
       transport.frame(width: 158)
-      nowPlaying.frame(maxWidth: .infinity)
-      PlaybackTools(immersive: false).frame(width: 158, alignment: .trailing)
+      HStack(spacing: 5) {
+        nowPlaying.frame(maxWidth: .infinity)
+        PlaybackTools(immersive: false).fixedSize(horizontal: true, vertical: false)
+      }
     }.padding(.horizontal, 14).frame(height: Layout.playerHeight)
       .miyuvoGlass(Layout.playerHeight / 2)
   }
@@ -60,7 +62,7 @@ struct BottomBar: View {
               Text("·").foregroundStyle(.secondary)
               Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
             }.lineLimit(1).frame(maxWidth: .infinity).contentShape(Rectangle())
-          }.buttonStyle(.plain).help(
+          }.buttonStyle(.plain).hoverHint(
             ["展开正在播放与歌词", song.name, song.artist, player.route].filter { !$0.isEmpty }.joined(
               separator: " · "))
           if song.live {
@@ -112,12 +114,11 @@ struct PlaybackTools: View {
           Button("\(minutes) 分钟后停止") { player.setSleep(minutes: minutes) }
         }
       } label: {
-        Image(systemName: player.sleepEnd == nil && !player.stopAfterTrack ? "moon" : "moon.fill")
+        Image(systemName: player.sleepActive ? "moon.fill" : "moon")
           .font(.system(size: 14))
-          .foregroundStyle(
-            player.sleepEnd == nil && !player.stopAfterTrack
-              ? Color(nsColor: .secondaryLabelColor) : Color.miyuvo)
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 26)
+          .frame(width: 28, height: 28).contentShape(Rectangle())
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28)
+        .tint(player.sleepActive ? .miyuvo : Color(nsColor: .secondaryLabelColor))
         .controlHint(player.sleepHint)
       if immersive {
         let desktop = player.panels.lyricsVisible
@@ -130,8 +131,8 @@ struct PlaybackTools: View {
         Glyph("quote.bubble", "展开正在播放与歌词", 16) { lib.listening = true }.disabled(
           player.current == nil)
       }
-      Glyph("list.bullet", "查看播放队列", 17, shortcut: "⌘4") { lib.go(.queue) }
-        .foregroundStyle(lib.page == .queue ? Color.miyuvo : Color(nsColor: .labelColor))
+      Glyph("list.bullet", lib.queueAction, 17, shortcut: "⌘4") { lib.toggleQueue() }
+        .foregroundStyle(lib.showingQueue ? Color.miyuvo : Color(nsColor: .labelColor))
       Divider().frame(height: 16).padding(.horizontal, 2)
       Glyph(volumeIcon, "调节音量（\(Int((player.volume * 100).rounded()))%）", 16) {
         showVolume.toggle()
@@ -222,55 +223,17 @@ struct TimelineBar: View {
 }
 
 struct SourcePanel: View {
-  @Environment(Library.self) var lib
-  @Environment(\.dismiss) var close
+  @Environment(\.dismiss) private var close
   var body: some View {
-    @Bindable var lib = lib
-    return VStack(alignment: .leading, spacing: 15) {
-      Text("音源与导入").font(.title2.bold())
-      Text("Audius 提供在线点播，SomaFM 提供直播电台。两者均可直接收听。").foregroundStyle(.secondary)
-      Divider()
-      Text("LX Music").font(.headline)
-      Text("从这台 Mac 读取歌单和自定义源，保留 LX 中的原始数据。歌单只包含曲目信息，未缓存的曲目可能需要兼容音源。")
+    VStack(alignment: .leading, spacing: 0) {
+      Text("音源与导入").font(.title2.bold()).padding(.horizontal, 20).padding(.top, 20)
+      Text("Audius 提供在线点播，SomaFM 提供直播电台。").foregroundStyle(.secondary).padding(.horizontal, 20)
+        .padding(.top, 6)
+      Form { SourceSettings() }.formStyle(.grouped).toggleStyle(.switch)
       HStack {
-        Button("导入 LX 歌单") { lib.importLX() }
-        Button("读取 LX 音源") { lib.importSources() }
-        LinkImportButton()
-        Button("选择脚本…") {
-          let panel = NSOpenPanel()
-          panel.allowedContentTypes = [.javaScript, .json]
-          if panel.runModal() == .OK, let url = panel.url { lib.importSources(from: url) }
-        }
-      }
-      Divider()
-      Toggle("优先使用 LX 本机音频和同步歌词", isOn: $lib.useLXCache)
-      Text("只读匹配已有缓存。未命中时尝试 LX 保存的酷我、网易云地址或所选音源。").font(.caption).foregroundStyle(.secondary)
-      Text("只启用你信任且有权使用的音源。播放时，脚本可通过网络向第三方发送曲目信息。支持部分 LX 接口。").foregroundStyle(.secondary)
-      Picker("自定义音源", selection: $lib.activeID) {
-        Text("停用").tag("")
-        ForEach(lib.scripts) { s in Text(s.name).tag(s.id) }
-      }
-      HStack {
-        Picker("首选音质", selection: $lib.quality) {
-          ForEach(["128k", "320k", "flac", "flac24bit"], id: \.self) { Text($0) }
-        }
-        if let active = lib.active {
-          Button("移除音源") {
-            do { try lib.changeScripts(lib.scripts.filter { $0.id != active.id }) } catch {
-              lib.notice = error.localizedDescription
-            }
-          }
-        }
-      }
-      if let notice = lib.notice { Text(notice).foregroundStyle(.red).font(.caption) }
-      HStack {
-        Text("已导入 \(lib.scripts.count) 个音源").foregroundStyle(.secondary)
         Spacer()
-        Button("完成") {
-          lib.notice = nil
-          close()
-        }.keyboardShortcut(.defaultAction)
-      }
-    }.padding(26).frame(width: 490).fixedSize(horizontal: false, vertical: true)
+        Button("完成") { close() }.keyboardShortcut(.defaultAction)
+      }.padding(.horizontal, 20).padding(.bottom, 16)
+    }.frame(width: 532, height: 524)
   }
 }

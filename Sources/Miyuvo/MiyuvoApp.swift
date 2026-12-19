@@ -44,7 +44,7 @@ import SwiftUI
         lib.discovery.select(env["MIYUVO_CATALOG"] == "audius" ? .audius : .wy)
         if env["MIYUVO_PAGE"]?.hasPrefix("set-") == true { lib.go(.local) }
         switch env["MIYUVO_PAGE"] {
-        case "recent", "queue", "listening", "playlist", "instrumental":
+        case "recent", "queue", "listening", "playlist", "instrumental", "sources", "timed":
           if env["MIYUVO_FIXTURE"] == "1" {
             lib.data.recent = [
               ("雾里", "南屿", "白昼漫游", "mist", 216),
@@ -160,7 +160,7 @@ import SwiftUI
         Button("歌单广场") { library.go(.browse) }.keyboardShortcut("2")
         Button("排行榜") { library.go(.charts) }.keyboardShortcut("3")
         Button("已下载") { library.go(.downloads) }.keyboardShortcut("5")
-        Button("播放队列") { library.go(.queue) }.keyboardShortcut("4")
+        Button(library.queueAction) { library.toggleQueue() }.keyboardShortcut("4")
       }
       CommandMenu("播放") {
         Button(player.panels.miniVisible ? "关闭迷你播放器" : "迷你播放器") { player.panels.toggleMini(player) }
@@ -201,7 +201,7 @@ extension Color {
 extension View {
   func controlHint(_ action: String, shortcut: String? = nil) -> some View {
     accessibilityLabel(Text(verbatim: action))
-      .help(Text(verbatim: shortcut.map { action + "  " + $0 } ?? action))
+      .hoverHint(shortcut.map { action + "  " + $0 } ?? action)
   }
 }
 
@@ -399,7 +399,7 @@ struct Sidebar: View {
           in: RoundedRectangle(cornerRadius: 8, style: .continuous)
         )
         .contentShape(Rectangle())
-    }.buttonStyle(.plain).help(title ?? page.title)
+    }.buttonStyle(.plain).hoverHint(title ?? page.title)
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -471,7 +471,7 @@ struct Sidebar: View {
                 .lineLimit(1)
             }
           }.contentShape(Rectangle())
-        }.buttonStyle(.plain).help("音源与导入  ⇧⌘,")
+        }.buttonStyle(.plain).hoverHint("音源与导入  ⇧⌘,")
         Spacer(minLength: 0)
         SettingsLink {
           Image(systemName: "gearshape").font(.system(size: 15)).frame(width: 30, height: 30)
@@ -690,6 +690,13 @@ struct Shell: View {
         {
           player.panels.toggleMini(player)
         }
+        if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil {
+          switch ProcessInfo.processInfo.environment["MIYUVO_PAGE"] {
+          case "sources": lib.showSources = true
+          case "timed": player.setSleep(minutes: 15)
+          default: break
+          }
+        }
         capturePreview()
       #endif
     }
@@ -733,7 +740,7 @@ struct Shell: View {
               .frame(width: 70, height: 28)
               .background(selected ? Color.primary.opacity(0.09) : Color.clear, in: Capsule())
               .contentShape(Capsule())
-          }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).help(
+          }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : []).hoverHint(
             (selected ? "当前平台为" : "切换到") + source.rawValue)
         }
       }.padding(3).miyuvoGlass(18).padding(.trailing, 4)
@@ -744,7 +751,7 @@ struct Shell: View {
         Label("导入音乐", systemImage: "plus")
           .labelStyle(.titleAndIcon).font(.system(size: 12, weight: .medium))
           .padding(.horizontal, 13).frame(height: 34).contentShape(Capsule())
-      }.buttonStyle(.plain).miyuvoGlass(18).help("导入本地音乐  ⌘O").padding(.trailing, 4)
+      }.buttonStyle(.plain).miyuvoGlass(18).hoverHint("导入本地音乐  ⌘O").padding(.trailing, 4)
     }
   }
   private func searchBar(_ width: CGFloat) -> some View {
@@ -844,7 +851,7 @@ private struct ToolbarSearch: View {
         }
       } label: {
         Text(lib.provider.rawValue).font(.system(size: 12, weight: .medium))
-      }.menuStyle(.borderlessButton).fixedSize().help("切换搜索曲库")
+      }.menuStyle(.borderlessButton).fixedSize().hoverHint("切换搜索曲库")
     }.padding(.horizontal, 13).frame(width: width, height: 34)
       .onChange(of: lib.page) { _, _ in
         if let field = lib.searchField, field.currentEditor() != nil {

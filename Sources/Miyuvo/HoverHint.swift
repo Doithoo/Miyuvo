@@ -1,0 +1,163 @@
+import SwiftUI
+
+// A single owner prevents an old exit event or delayed task from hiding a newer hint.
+struct HintTiming {
+  private(set) var owner: UUID?
+  private(set) var visible = false
+  private var lastShown: TimeInterval?
+  mutating func enter(_ id: UUID, at now: TimeInterval) -> Int {
+    let warm = visible || lastShown.map { now - $0 < 0.35 } == true
+    owner = id
+    visible = false
+    return warm ? 40 : 260
+  }
+  mutating func reveal(_ id: UUID) -> Bool {
+    guard owner == id else { return false }
+    visible = true
+    return true
+  }
+  mutating func leave(_ id: UUID, at now: TimeInterval) -> Bool {
+    guard owner == id else { return false }
+    if visible { lastShown = now }
+    visible = false
+    owner = nil
+    return true
+  }
+}
+
+@MainActor private final class HintPresenter: NSObject {
+  static let shared = HintPresenter()
+  private var timing = HintTiming()
+  private var pending: Task<Void, Never>?
+  private var monitor: Any?
+  private var panel: NSPanel?
+  private var now: TimeInterval { ProcessInfo.processInfo.systemUptime }
+  private override init() {
+    super.init()
+    for event in [
+      NSApplication.didResignActiveNotification, NSWindow.didResignKeyNotification,
+      NSMenu.didBeginTrackingNotification,
+    ] {
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(dismissForNotification(_:)), name: event, object: nil)
+    }
+  }
+  @objc private func dismissForNotification(_ notification: Notification) { cancel() }
+  private func cancel() {
+    if let id = timing.owner { leave(id) }
+  }
+  func leave(_ id: UUID) {
+    guard timing.leave(id, at: now) else { return }
+    pending?.cancel()
+    pending = nil
+    panel?.orderOut(nil)
+    if let monitor {
+      NSEvent.removeMonitor(monitor)
+      self.monitor = nil
+    }
+  }
+  func update(_ id: UUID, _ text: String, dark: Bool) {
+    guard timing.owner == id else { return }
+    if timing.visible { display(text, dark: dark) } else { enter(id, text, dark: dark) }
+  }
+  func enter(_ id: UUID, _ text: String, dark: Bool) {
+    cancel()
+    guard !text.isEmpty, NSEvent.pressedMouseButtons == 0 else { return }
+    let delay = timing.enter(id, at: now)
+    monitor = NSEvent.addLocalMonitorForEvents(matching: [
+      .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown,
+    ]) { [weak self] event in
+      self?.cancel()
+      return event
+    }
+    pending = Task {
+      do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+      guard timing.reveal(id) else { return }
+      display(text, dark: dark)
+      do { try await Task.sleep(for: .seconds(6)) } catch { return }
+      leave(id)
+    }
+  }
+  private func display(_ text: String, dark: Bool) {
+    let point = NSEvent.mouseLocation
+    guard
+      let bounds = NSScreen.screens.first(where: { $0.frame.contains(point) })?.visibleFrame
+        .insetBy(dx: 6, dy: 6)
+    else {
+      cancel()
+      return
+    }
+    let window =
+      panel
+      ?? NSPanel(
+        contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered,
+        defer: false)
+    if panel == nil {
+      panel = window
+      window.level = .popUpMenu
+      window.isOpaque = false
+      window.backgroundColor = .clear
+      window.hasShadow = true
+      window.ignoresMouseEvents = true
+      window.isReleasedWhenClosed = false
+      window.animationBehavior = .none
+      window.collectionBehavior = [
+        .transient, .moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle,
+      ]
+    }
+    let label = NSTextField(wrappingLabelWithString: String(text.prefix(240)))
+    label.font = .systemFont(ofSize: 12)
+    label.textColor = .labelColor
+    label.lineBreakMode = .byCharWrapping
+    label.maximumNumberOfLines = 4
+    let width = min(
+      330,
+      ceil(
+        (label.stringValue as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12)])
+          .width) + 6)
+    let height = min(
+      64,
+      ceil(
+        label.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: 500)).height ?? 16)
+    )
+    let size = NSSize(width: width + 12, height: height + 8)
+    let box = NSView(frame: NSRect(origin: .zero, size: size))
+    let appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    box.appearance = appearance
+    box.wantsLayer = true
+    box.layer?.cornerRadius = 6
+    box.layer?.backgroundColor = NSColor(white: dark ? 0.21 : 0.985, alpha: 0.99).cgColor
+    box.layer?.borderColor = NSColor(white: dark ? 1 : 0, alpha: 0.14).cgColor
+    box.layer?.borderWidth = 1
+    label.frame = NSRect(x: 6, y: 4, width: width, height: height)
+    box.addSubview(label)
+    window.contentView = box
+    let x = min(max(point.x - 8, bounds.minX), bounds.maxX - size.width)
+    let below = point.y - 19 - size.height
+    let y = below < bounds.minY ? point.y + 17 : below
+    window.setFrame(NSRect(origin: NSPoint(x: x, y: y), size: size), display: true)
+    window.orderFrontRegardless()
+  }
+}
+private struct HoverHint: ViewModifier {
+  @Environment(\.colorScheme) private var scheme
+  @State private var id = UUID()
+  let text: String
+  func body(content: Self.Content) -> some View {
+    content.accessibilityHint(Text(verbatim: text))
+      .onHover { inside in
+        if inside {
+          HintPresenter.shared.enter(id, text, dark: scheme == .dark)
+        } else {
+          HintPresenter.shared.leave(id)
+        }
+      }
+      .onChange(of: text) { _, value in
+        HintPresenter.shared.update(id, value, dark: scheme == .dark)
+      }
+      .onDisappear { HintPresenter.shared.leave(id) }
+  }
+}
+extension View {
+  func hoverHint(_ text: String) -> some View { modifier(HoverHint(text: text)) }
+}

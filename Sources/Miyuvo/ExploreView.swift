@@ -118,7 +118,8 @@ struct ExploreView: View {
                         player.play(lib.data.recent, at: i)
                       } label: {
                         CaptionedCover(art: song.art, title: song.name, subtitle: song.artist)
-                      }.buttonStyle(ArtworkButton()).help("播放 " + song.name + " · " + song.artist)
+                      }.buttonStyle(ArtworkButton()).hoverHint(
+                        "播放 " + song.name + " · " + song.artist)
                     }
                   }
                 }
@@ -131,7 +132,7 @@ struct ExploreView: View {
                       lib.go(.mix(mix))
                     } label: {
                       CaptionedCover(art: mix.id, title: mix.name, subtitle: mix.label)
-                    }.buttonStyle(ArtworkButton()).help("查看 " + mix.name + " · " + mix.label)
+                    }.buttonStyle(ArtworkButton()).hoverHint("查看 " + mix.name + " · " + mix.label)
                   }
                 }
               }
@@ -230,7 +231,7 @@ struct ExploreView: View {
           CaptionedCover(
             art: item.art, title: item.title, subtitle: item.subtitle,
             plays: item.chart || item.plays == 0 ? nil : item.audience, playlist: !item.chart)
-        }.buttonStyle(ArtworkButton()).help(
+        }.buttonStyle(ArtworkButton()).hoverHint(
           "查看 " + item.title + (item.subtitle.isEmpty ? "" : " · " + item.subtitle))
       }
     }

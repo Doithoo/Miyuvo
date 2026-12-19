@@ -1,18 +1,83 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
-struct LinkImportButton: View {
-  @State private var showing = false
-  @State private var imported = false
-  var body: some View {
-    Button(imported ? "已导入" : "从链接导入…") {
-      imported = false
-      showing = true
+struct SourceSettings: View {
+  @Environment(Library.self) private var lib
+  @State private var link = false
+  @State private var importing = false
+  @State private var status = ""
+  @State private var error = false
+  @State private var removing: Script?
+  private func report(_ message: String, failed: Bool = false) {
+    status = message
+    error = failed
+  }
+  private func read(_ file: URL? = nil) {
+    do { report("已读取 \(try lib.importSources(from:file)) 个音源。") } catch {
+      report("无法导入音源。" + error.localizedDescription, failed: true)
     }
-    .sheet(isPresented: $showing) { SourceLinkSheet(imported: $imported) }
-    .task(id: imported) {
-      guard imported else { return }
-      try? await Task.sleep(for: .seconds(3))
-      if !Task.isCancelled { imported = false }
+  }
+  var body: some View {
+    @Bindable var lib = lib
+    Section("LX Music") {
+      HStack(spacing: 8) {
+        Button("导入 LX 歌单") {
+          importing = true
+          Task {
+            defer { importing = false }
+            do { report("已导入 \(try await lib.importLX()) 个歌单。") } catch {
+              report(error.localizedDescription, failed: true)
+            }
+          }
+        }.disabled(importing)
+        Button("读取 LX 音源") { read() }
+        Button("从链接导入…") { link = true }
+          .sheet(isPresented: $link) {
+            SourceLinkSheet { count in report("已导入 \(count) 个音源。请选择要启用的音源。") }
+          }
+        Button("选择脚本…") {
+          let panel = NSOpenPanel()
+          panel.allowedContentTypes = [.javaScript, .json]
+          if panel.runModal() == .OK, let url = panel.url { read(url) }
+        }
+      }.buttonStyle(.bordered).fixedSize(horizontal: true, vertical: false)
+      if !status.isEmpty {
+        Text(status).font(.callout).foregroundStyle(error ? Color.red : Color.secondary)
+          .textSelection(.enabled)
+      }
+      Picker("自定义音源", selection: $lib.activeID) {
+        Text("停用").tag("")
+        ForEach(lib.scripts) { Text($0.name).tag($0.id) }
+      }
+      HStack {
+        Text("已导入 \(lib.scripts.count) 个音源").foregroundStyle(.secondary)
+        Spacer()
+        if let active = lib.active {
+          Button("移除音源…") { removing = active }
+            .alert(
+              "移除当前音源？",
+              isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
+              presenting: removing
+            ) { source in
+              Button("取消", role: .cancel) {}
+              Button("移除", role: .destructive) {
+                do {
+                  try lib.changeScripts(lib.scripts.filter { $0.id != source.id })
+                  report("已移除「\(source.name)」。")
+                } catch { report(error.localizedDescription, failed: true) }
+              }
+            } message: { source in
+              Text("将从 Miyuvo 移除「\(source.name)」。LX 中的原始文件会保留。")
+            }
+        }
+      }
+      Picker("首选音质", selection: $lib.quality) {
+        ForEach(["128k", "320k", "flac", "flac24bit"], id: \.self) { Text($0) }
+      }
+      Toggle("原平台失败时匹配其他曲库的同一版本", isOn: $lib.matchCatalogs)
+      Toggle("优先使用 LX 本机音频和同步歌词", isOn: $lib.useLXCache)
+      Text("仅读取这台 Mac 的 LX 数据。请只启用可信且有权使用的音源。播放时脚本可向第三方发送曲目信息，跨库匹配会将歌名和艺人发送到酷我或网易云。").font(.callout)
+        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
   }
 }
@@ -20,7 +85,7 @@ struct LinkImportButton: View {
 private struct SourceLinkSheet: View {
   @Environment(Library.self) private var library
   @Environment(\.dismiss) private var dismiss
-  @Binding var imported: Bool
+  let imported: (Int) -> Void
   @State private var link = ""
   @State private var preview: SourceDownload?
   @State private var problem: String?
@@ -97,7 +162,7 @@ private struct SourceLinkSheet: View {
           if let preview {
             do {
               try library.mergeSources(preview.scripts)
-              imported = true
+              imported(preview.scripts.count)
               dismiss()
             } catch { problem = "保存失败，请检查资料库是否可写。" }
           } else {
