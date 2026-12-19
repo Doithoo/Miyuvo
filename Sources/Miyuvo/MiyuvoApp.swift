@@ -168,6 +168,11 @@ import SwiftUI
       }
       CommandGroup(replacing: .newItem) {
         Button("导入音乐…") { library.chooseFiles() }.keyboardShortcut("o")
+        Menu("导出当前歌词") {
+          ForEach(LyricExport.Format.allCases, id: \.self) { format in
+            Button(format.title + "…") { player.exportLyrics(format) }
+          }
+        }.disabled(player.current == nil || !player.hasLyrics)
         Button("新建歌单…") {
           library.beginPlaylist()
         }.keyboardShortcut("n")

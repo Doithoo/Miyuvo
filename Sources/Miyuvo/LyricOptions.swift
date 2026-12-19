@@ -60,15 +60,17 @@ extension LyricOptions {
   }
 }
 
-private struct LyricTimingButtonStyle: ButtonStyle {
+private struct LyricButtonStyle: ButtonStyle {
+  var width: CGFloat = 88
   var reset = false
 
   func makeBody(configuration: Configuration) -> some View {
-    LabelView(configuration: configuration, reset: reset)
+    LabelView(configuration: configuration, width: width, reset: reset)
   }
 
   private struct LabelView: View {
     let configuration: ButtonStyleConfiguration
+    let width: CGFloat
     let reset: Bool
     @Environment(\.isEnabled) private var enabled
     @State private var hover = false
@@ -87,7 +89,7 @@ private struct LyricTimingButtonStyle: ButtonStyle {
         .foregroundStyle(
           enabled ? (reset ? Color.accentColor : Color.primary) : Color.primary.opacity(0.35)
         )
-        .frame(width: reset ? 46 : 88, height: 28)
+        .frame(width: width, height: 28)
         .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
@@ -118,10 +120,10 @@ struct LyricTiming: View {
         }
       }.disabled(player.delay >= LyricOptions.offsetLimit)
       Button("重置") { player.delay = 0 }
-        .buttonStyle(LyricTimingButtonStyle(reset: true))
+        .buttonStyle(LyricButtonStyle(width: 46, reset: true))
         .disabled(player.delay == 0)
     }
-    .buttonStyle(LyricTimingButtonStyle())
+    .buttonStyle(LyricButtonStyle())
     .disabled(player.current == nil)
   }
 }
@@ -175,6 +177,18 @@ struct LyricControls: View {
         }
         LyricTiming()
       }
+      Divider()
+      HStack(spacing: 8) {
+        Text("导出歌词")
+        Spacer()
+        ForEach(LyricExport.Format.allCases, id: \.self) { format in
+          Button(format == .lrc ? "同步 LRC" : "文本 TXT") {
+            presented = false
+            player.exportLyrics(format)
+          }
+          .controlHint("导出" + format.title)
+        }
+      }.buttonStyle(LyricButtonStyle(width: 74))
     }
     .frame(width: 238, alignment: .leading)
     .padding(16)
