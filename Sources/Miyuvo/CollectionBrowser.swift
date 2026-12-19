@@ -80,7 +80,7 @@ struct CollectionBrowser: View {
   }
   var body: some View {
     let groups = Dictionary(grouping: lib.collectionSongs) {
-      GroupKey(artist: $0.artist, album: albums ? $0.album : "")
+      GroupKey(artist: albums ? $0.albumOwner : $0.artist, album: albums ? $0.album : "")
     }
     let keys = groups.keys.filter {
       !$0.title.isEmpty

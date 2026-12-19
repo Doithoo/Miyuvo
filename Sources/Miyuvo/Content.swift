@@ -19,6 +19,8 @@ struct Content: View {
   }
   let filterFocus: FocusState<Bool>.Binding
   @State private var onlineScope = LocalScope.song
+  @State private var workFilter = WorkFilter.library
+  @State private var onlineWorks = [Song]()
   @State private var entity:SearchEntity?
   @State private var entities = [SearchEntity]()
   @AppStorage("preferredPlatform") private var preferredPlatform = ""
@@ -83,10 +85,13 @@ struct Content: View {
     switch page {
     case .selection: return fetched
     case .works(let artist, let album):
-      let rows = lib.collectionSongs.filter {
-        $0.artist == artist && (album.isEmpty || $0.album == album)
+      if workFilter == .online && !AppNetwork.shared.offline { return onlineWorks }
+      let rows = lib.collectionSongs.filter { song in
+        if !album.isEmpty { return song.albumOwner == artist && song.album == album }
+        if workFilter == .related { return song.artist != artist && song.artist.components(separatedBy:CharacterSet(charactersIn:"、,&，/")).contains { $0.trimmingCharacters(in:.whitespaces) == artist } }
+        return song.artist == artist && (workFilter != .favorites || lib.liked(song))
       }
-      return album.isEmpty ? rows.sorted { lib.data.plays($0) > lib.data.plays($1) } : rows
+      return album.isEmpty ? rows.sorted { lib.data.plays($0) > lib.data.plays($1) } : Song.albumOrder(rows)
     case .duplicates: return lib.repeated
     case .missing:
       return lib.data.local.filter {
@@ -258,12 +263,14 @@ struct Content: View {
           }
         }
         if case .works(let artist, let album) = page {
+          WorksHeader(artist:artist,album:album,tracks:original,filter:$workFilter,online:$onlineWorks)
+            .onChange(of:workFilter) { trackPage = 0; highlighted = nil; selected = []; order = TrackOrder() }
           if album.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
               HStack {
                 ForEach(Set(original.map(\.album)).filter { !$0.isEmpty }.sorted(), id: \.self) {
                   title in
-                  Button(title) { lib.go(.works(artist, title)) }.buttonStyle(ListActionStyle())
+                  Button(title) { lib.go(.works(original.first { $0.album == title }?.albumOwner ?? artist, title)) }.buttonStyle(ListActionStyle())
                 }
               }
             }.padding(.bottom, 12)
@@ -282,6 +289,7 @@ struct Content: View {
             Button("加入队尾") { player.append(batch) }
             Button("下载") { lib.downloads.ask(batch) }
             Button("新建歌单") { lib.beginPlaylist(batch) }
+            AvailabilityAction(songs:batch)
             Spacer()
             Button("取消") {
               selected = []
@@ -309,6 +317,10 @@ struct Content: View {
               if let list = playlist, editing {
                 editable(tracks[i], i, list)
               } else {
+                if case .works(_,let album) = page,!album.isEmpty,order.field == .original,
+                   let disc = tracks[i].discNumber, i == pages.visible.lowerBound || tracks[i-1].discNumber != disc {
+                  Text("DISC " + String(disc)).font(.caption.bold()).foregroundStyle(.secondary).padding(.vertical,8)
+                }
                 SongRow(
                   song: tracks[i], position: i,
                   columns: layout, variants: hits.sources[tracks[i].id] ?? [],
@@ -541,9 +553,9 @@ struct Content: View {
             width: 42, height: 42)
           VStack(alignment: .leading, spacing: 3) {
             Text(song.name).font(.system(size: 14, weight: .medium))
-            Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
+            WorkLink(song:song,album:false).font(Design.detail).foregroundStyle(.secondary)
           }.frame(maxWidth: .infinity, alignment: .leading)
-          Text(song.album).foregroundStyle(.secondary).frame(width: 146, alignment: .leading)
+          WorkLink(song:song,album:true).foregroundStyle(.secondary).frame(width: 146, alignment: .leading)
           Text(song.live ? "直播" : clock(song.duration)).monospacedDigit().foregroundStyle(
             .secondary)
         }.contentShape(Rectangle())
@@ -1075,7 +1087,7 @@ struct SongRow: View {
             "查看已下载中的任务")
         }
         if let columns, columns.artist {
-          Text(song.artist).foregroundStyle(.secondary).frame(
+          WorkLink(song:song,album:false).foregroundStyle(.secondary).frame(
             width: columns.artistWidth, alignment: .leading)
         }
         if columns?.album != false {
@@ -1137,8 +1149,8 @@ struct SongRow: View {
         lib.aliasSong = song
       }
       if !song.artist.isEmpty { Button("资料库中的艺人") { lib.go(.works(song.artist, "")) } }
-      if !song.album.isEmpty { Button("资料库中的专辑") { lib.go(.works(song.artist, song.album)) } }
-      let lists = lib.data.lists.filter { $0.songs.contains(where: { $0.id == song.id }) }
+      if !song.album.isEmpty { Button("资料库中的专辑") { lib.go(.works(song.albumOwner, song.album)) } }
+      let lists = lib.data.lists.filter { lib.data.tracks(in:$0,downloads:lib.downloads.saved).contains(where: { $0.id == song.id }) }
       if !lists.isEmpty {
         Menu("已收录于") { ForEach(lists) { list in Button(list.name) { lib.go(.list(list.id)) } } }
       }

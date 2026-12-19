@@ -219,7 +219,7 @@ extension Catalog {
         !row.str("name").isEmpty, !row.str("id").isEmpty
       else { return nil }
       let art = album.str("picUrl")
-      return LX.song(
+      var song = LX.song(
         source: "wy", name: row.str("name"),
         artist: artists.map { $0.str("name") }.joined(separator: "、"),
         duration: (Double(row.str("duration")) ?? Double(row.str("dt")) ?? 0) / 1000,
@@ -227,6 +227,13 @@ extension Catalog {
           "songId": row["id"] ?? row.str("id"), "albumId": album.str("id"),
           "albumName": album.str("name"), "picUrl": art.isEmpty ? "" : coverURL(art, size: 300),
         ])
+      song.trackNumber = Int(row.str("no")).flatMap { $0 > 0 ? $0 : nil }
+      song.discNumber = Int(row.str("disc").filter(\.isNumber))
+      song.albumArtist = (album["artist"] as? Fields)?.str("name")
+      if let ms = Double(album.str("publishTime")) ?? Double(row.str("publishTime")), (0...1e13).contains(ms), ms > 0 {
+        song.releaseYear = Calendar.current.component(.year,from:Date(timeIntervalSince1970:ms/1000))
+      }
+      return song
     }
   }
 

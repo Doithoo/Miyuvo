@@ -167,7 +167,7 @@ enum Catalog {
         id: "au:" + id, name: row.str("title"), artist: user.str("name"), album: row.str("genre"),
         art: art.isEmpty ? fallback : coverURL(art), duration: Double(row.str("duration")) ?? 0,
         url: URL(string: "https://api.audius.co/v1/tracks/\(id)/stream?app_name=Miyuvo"),
-        source: "audius")
+        source: "audius",releaseYear:Int(row.str("release_date").prefix(4)),genre:row.str("genre"))
     }
   }
 
@@ -264,6 +264,23 @@ enum LocalFiles {
             default: break
             }
           }
+        }
+        for item in (try? await asset.load(.metadata)) ?? [] {
+          guard let key = item.identifier?.rawValue.lowercased() else { continue }
+          let tag = String(key.split(separator:"/").last ?? "")
+          guard ["trkn","trck","disk","tpos","aart","tpe2","tcon","©gen","©day","tyer","tdrc","albumartist","genre","date","tracknumber","discnumber"].contains(tag) else { continue }
+          let text = (try? await item.load(.stringValue)) ?? ""
+          var number = Int(text.prefix(while: { $0.isNumber }))
+          if ["trkn","disk"].contains(tag),let bytes = try? await item.load(.dataValue),bytes.count >= 4 {
+            number = Int(bytes[2])*256+Int(bytes[3])
+          }
+          if let value = number, value > 0, value < 10000 {
+            if ["trkn","trck","tracknumber"].contains(tag) { song.trackNumber = value }
+            if ["disk","tpos","discnumber"].contains(tag) { song.discNumber = value }
+          }
+          if ["aart","tpe2","albumartist"].contains(tag),!text.isEmpty { song.albumArtist = text }
+          if ["tcon","©gen","genre"].contains(tag),!text.isEmpty { song.genre = text }
+          if ["tyer","tdrc","©day","date"].contains(tag) { song.releaseYear = Int(text.prefix(4)) }
         }
         songs.append(song)
       }

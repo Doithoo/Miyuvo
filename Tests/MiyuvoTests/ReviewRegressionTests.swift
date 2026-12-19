@@ -110,6 +110,16 @@ import XCTest
     XCTAssertEqual(lines.map(\.text),["你好","月亮"])
     XCTAssertEqual(lines.flatMap(\.cues).map(\.time),[1.2,1.3,2.4,2.7])
   }
+  func testCompilationOrder() async {
+    var a = track("a"), b = track("b"), c = track("c")
+    a.artist = "A"; b.artist = "B"; c.artist = "C"
+    a.albumArtist = "Various"; b.albumArtist = "Various"; c.albumArtist = "Various"
+    a.trackNumber = 1; b.trackNumber = 2; c.trackNumber = 1; c.discNumber = 2
+    XCTAssertEqual(Song.albumOrder([c,b,a]),[a,b,c])
+    XCTAssertTrue(a.precedes(b))
+    XCTAssertTrue(b.precedes(c))
+    XCTAssertFalse(b.precedes(a))
+  }
   func testQueueTargets() async {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
