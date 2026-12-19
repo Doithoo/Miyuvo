@@ -16,7 +16,7 @@ icons="$PWD/.build/Miyuvo.iconset"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons"
 cp "$bin/Miyuvo" "$app/Contents/MacOS/"
 strip -x "$app/Contents/MacOS/Miyuvo"
-cp Resources/*.jpg LICENSE "$app/Contents/Resources/"
+cp Resources/*.jpg Resources/release.pub LICENSE "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/Info.plist"
 render_icon() {
   local size="$1" target="$2"

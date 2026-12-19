@@ -1,7 +1,7 @@
 import MiyuvoNetwork
 import SwiftUI
 
-enum SettingsTab: String { case general, playback, sound, network }
+enum SettingsTab: String { case general, playback, sound, network, updates }
 
 enum Appearance: String, CaseIterable {
   case system = "跟随系统"
@@ -91,6 +91,8 @@ struct Preferences: View {
 
       SoundPane().tabItem { Label("音效", systemImage: "slider.horizontal.3") }.tag(SettingsTab.sound)
       NetworkPane().tabItem { Label("网络", systemImage: "network") }.tag(SettingsTab.network)
+      UpdatePane().tabItem { Label("更新", systemImage: "arrow.down.circle") }.tag(
+        SettingsTab.updates)
     }
     .formStyle(.grouped).toggleStyle(.switch).tint(.miyuvo)
     .frame(width: 550, height: 470)

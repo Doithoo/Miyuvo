@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 
 @main enum Entry {
@@ -16,6 +17,7 @@ import SwiftUI
   @NSApplicationDelegateAdaptor(Lifecycle.self) private var lifecycle
   @AppStorage("appearance") private var appearance = Appearance.system
   @AppStorage("showStatusPlayer") private var showStatusPlayer = true
+  @State private var updates = Updates()
   @State private var library: Library
   @State private var player: Player
   init() {
@@ -101,11 +103,17 @@ import SwiftUI
               : (ProcessInfo.processInfo.environment["MIYUVO_THEME"] == "light" ? .light : .dark))
         #endif
         .frame(minWidth: 890, minHeight: 558)
-        .onAppear { lifecycle.player = player }
+        .onAppear {
+          lifecycle.player = player
+          updates.schedule()
+        }
     }
     .windowToolbarStyle(.unified(showsTitle: false))
     .defaultSize(width: 1180, height: 815)
     .commands {
+      CommandGroup(after: .appInfo) {
+        UpdateMenuItem(available: updates.pending != nil)
+      }
       CommandGroup(replacing: .newItem) {
         Button("导入音乐…") { library.chooseFiles() }.keyboardShortcut("o")
         Button("新建歌单…") {
@@ -151,7 +159,7 @@ import SwiftUI
       CompactPlayer(floating: false).environment(player)
     }.menuBarExtraStyle(.window)
     Settings {
-      Preferences().environment(library).environment(player)
+      Preferences().environment(library).environment(player).environment(updates)
     }
   }
 }
@@ -188,6 +196,7 @@ struct Cover: View {
   private static let cache: NSCache<NSString, NSImage> = {
     let cache = NSCache<NSString, NSImage>()
     cache.countLimit = 48
+    cache.totalCostLimit = 32 * 1024 * 1024
     return cache
   }()
   @State private var remote: (key: String, image: NSImage)?
@@ -195,34 +204,52 @@ struct Cover: View {
     self.key = key
     self.radius = radius
   }
-  static func image(_ name: String) -> NSImage? {
-    if let cached = cache.object(forKey: name as NSString) { return cached }
-    let file =
-      name.hasPrefix("/")
-      ? URL(fileURLWithPath: name)
-      : Bundle.main.url(forResource: name, withExtension: "jpg")
-        ?? URL(fileURLWithPath: "Resources/\(name).jpg")
-    guard let image = NSImage(contentsOf: file) else { return nil }
-    cache.setObject(image, forKey: name as NSString)
-    return image
+  @MainActor private static var pending = [String: Task<NSImage?, Never>]()
+  nonisolated static func thumbnail(_ source: CGImageSource) -> CGImage? {
+    let options: [CFString: Any] = [
+      kCGImageSourceCreateThumbnailFromImageAlways: true,
+      kCGImageSourceThumbnailMaxPixelSize: 640,
+      kCGImageSourceCreateThumbnailWithTransform: true,
+      kCGImageSourceShouldCacheImmediately: true,
+    ]
+    return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
   @MainActor static func load(_ key: String) async -> NSImage? {
-    if !key.hasPrefix("https://") { return image(key) }
+    guard !key.isEmpty else { return nil }
     if let cached = cache.object(forKey: key as NSString) { return cached }
-    guard let url = URL(string: key),
-      let (data, _) = try? await AppNetwork.shared.session.data(from: url),
-      !Task.isCancelled, data.count <= 10_000_000, let image = NSImage(data: data)
-    else { return nil }
-    cache.setObject(image, forKey: key as NSString)
-    return image
+    let session = AppNetwork.shared.session
+    let token = String(ObjectIdentifier(session).hashValue) + ":" + key
+    if let task = pending[token] { return await task.value }
+    let job = Task { @MainActor () -> NSImage? in
+      let photo = await Task.detached(priority: .utility) { () -> CGImage? in
+        if key.hasPrefix("https://") {
+          guard let url = URL(string: key),
+            let (bytes, response) = try? await session.data(from: url), bytes.count <= 10_000_000,
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let source = CGImageSourceCreateWithData(bytes as CFData, nil)
+          else { return nil }
+          return thumbnail(source)
+        }
+        let file =
+          key.hasPrefix("/")
+          ? URL(fileURLWithPath: key)
+          : (Bundle.main.url(forResource: key, withExtension: "jpg")
+            ?? URL(fileURLWithPath: "Resources/" + key + ".jpg"))
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
+        return thumbnail(source)
+      }.value
+      guard let photo else { return nil }
+      let image = NSImage(cgImage: photo, size: .zero)
+      cache.setObject(image, forKey: key as NSString, cost: photo.bytesPerRow * photo.height)
+      return image
+    }
+    pending[token] = job
+    defer { pending[token] = nil }
+    return await job.value
   }
   var body: some View {
     GeometryReader { geo in
-      let net = key.hasPrefix("https://")
-      let cover =
-        net
-        ? (remote?.key == key ? remote?.image : Self.cache.object(forKey: key as NSString))
-        : Self.image(key)
+      let cover = remote?.key == key ? remote?.image : Self.cache.object(forKey: key as NSString)
       ZStack {
         if let cover {
           Image(nsImage: cover).resizable().scaledToFill()
@@ -239,7 +266,7 @@ struct Cover: View {
           String(AppNetwork.shared.route.port),
         ]) {
           remote = nil
-          if net {
+          if !key.isEmpty {
             let result = await Self.load(key)
             if !Task.isCancelled, let result { remote = (key, result) }
           }

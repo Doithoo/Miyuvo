@@ -231,6 +231,10 @@ struct Line: Identifiable, Equatable {
     }
     queue.append(contentsOf: songs)
   }
+  func prepareForUpgrade() {
+    saveQueue()
+    library.flush()
+  }
   private func saveQueue() {
     guard rememberQueue, !canSuggestQueue else { return }
     library.saveSession(
