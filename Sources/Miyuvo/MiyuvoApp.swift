@@ -76,6 +76,7 @@ import SwiftUI
               lib.data.recent[i].meta = "{}"
             }
             lib.data.last = lib.data.recent[2]
+            lib.data.playCounts = ["mist": 12, "jazz": 3, "pool": 28, "moon": 1, "sunset": 5]
           }
           if env["MIYUVO_PAGE"] == "playlist" || env["MIYUVO_PAGE"] == "tracks" {
             let list = Playlist(name: "白昼漫游", songs: lib.data.recent)
@@ -549,7 +550,7 @@ struct Shell: View {
           ExploreView(page: lib.page, filterFocus: $filtering)
         } else {
           Content(
-            page: lib.page, inset: Layout.inset(width - Layout.sidebar), filterFocus: $filtering)
+            page: lib.page, paneWidth: width - Layout.sidebar, filterFocus: $filtering)
         }
       }.id(lib.page)
         .contentMargins(.bottom, Layout.indicatorBottom, for: .scrollIndicators)

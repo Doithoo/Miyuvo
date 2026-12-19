@@ -84,6 +84,7 @@ struct PlaybackSession: Codable {
   let elapsed: Double
   let order: PlaybackOrder
   let shuffle: Bool
+  var countedPlay: Bool? = nil
 
   var valid: Bool {
     (songs.isEmpty ? index == 0 : songs.indices.contains(index)) && order.valid(for: songs.count)

@@ -186,5 +186,16 @@ final class SessionTests: XCTestCase {
     resumed.toggle()
     resumed.seek(-20)
     XCTAssertEqual(resumed.progress.elapsed, 0)
+    XCTAssertEqual(resumed.library.data.plays(songs[0]), 1)
+    resumed.prepareForUpgrade()
+    let continued = Player(Library(root: dir), system: false)
+    defer { continued.shutdown() }
+    continued.toggle()
+    try await Task.sleep(for: .milliseconds(620))
+    XCTAssertGreaterThan(continued.progress.elapsed, 0)
+    XCTAssertEqual(continued.library.data.plays(songs[0]), 1)
+    continued.play(songs)
+    try await Task.sleep(for: .milliseconds(620))
+    XCTAssertEqual(continued.library.data.plays(songs[0]), 2)
   }
 }

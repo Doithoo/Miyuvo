@@ -80,13 +80,11 @@ struct HintTiming {
   }
   private func display(_ text: String, dark: Bool) {
     let point = NSEvent.mouseLocation
-    guard
-      let bounds = NSScreen.screens.first(where: { $0.frame.contains(point) })?.visibleFrame
-        .insetBy(dx: 6, dy: 6)
-    else {
+    guard let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) else {
       cancel()
       return
     }
+    let bounds = screen.visibleFrame.insetBy(dx: 6, dy: 6)
     let window =
       panel
       ?? NSPanel(
@@ -97,7 +95,7 @@ struct HintTiming {
       window.level = .popUpMenu
       window.isOpaque = false
       window.backgroundColor = .clear
-      window.hasShadow = true
+      window.hasShadow = false
       window.ignoresMouseEvents = true
       window.isReleasedWhenClosed = false
       window.animationBehavior = .none
@@ -107,7 +105,7 @@ struct HintTiming {
     }
     let label = NSTextField(wrappingLabelWithString: String(text.prefix(240)))
     label.font = .systemFont(ofSize: 12)
-    label.textColor = .labelColor
+    label.textColor = NSColor(white: dark ? 0.87 : 0.20, alpha: 1)
     label.lineBreakMode = .byCharWrapping
     label.maximumNumberOfLines = 4
     let width = min(
@@ -126,9 +124,9 @@ struct HintTiming {
     box.appearance = appearance
     box.wantsLayer = true
     box.layer?.cornerRadius = 6
-    box.layer?.backgroundColor = NSColor(white: dark ? 0.21 : 0.985, alpha: 0.99).cgColor
-    box.layer?.borderColor = NSColor(white: dark ? 1 : 0, alpha: 0.14).cgColor
-    box.layer?.borderWidth = 1
+    box.layer?.backgroundColor = NSColor(white: dark ? 0.18 : 0.925, alpha: 0.96).cgColor
+    box.layer?.borderColor = NSColor(white: dark ? 1 : 0, alpha: 0.18).cgColor
+    box.layer?.borderWidth = 1 / screen.backingScaleFactor
     label.frame = NSRect(x: 6, y: 4, width: width, height: height)
     box.addSubview(label)
     window.contentView = box

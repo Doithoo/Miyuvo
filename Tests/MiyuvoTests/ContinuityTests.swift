@@ -27,6 +27,7 @@ final class ContinuityTests: XCTestCase {
     try await Task.sleep(for: .milliseconds(150))
     XCTAssertEqual(player.index, 1)
     XCTAssertFalse(player.playing)
+    XCTAssertNil(player.library.data.playCounts)
     player.playing = true
     player.interruptOutput()
     XCTAssertFalse(player.playing)

@@ -81,6 +81,7 @@ final class InteractionTests: XCTestCase {
     XCTAssertNotEqual(first, duplicate)
     XCTAssertEqual(duplicate.matchingID(in: [rows[0], rows[0]]), rows[0].id)
     XCTAssertNil(duplicate.matchingID(in: rows))
+    XCTAssertEqual(duplicate.matchingID(in: rows, allowReordering: true), rows[0].id)
     XCTAssertNil(duplicate.matchingID(in: [rows[0]]))
   }
 

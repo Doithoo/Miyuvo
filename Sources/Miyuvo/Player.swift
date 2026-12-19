@@ -216,6 +216,7 @@ struct Line: Identifiable, Equatable {
   @ObservationIgnored private var periodic: Any?
   @ObservationIgnored private var alternatives = [URL]()
   @ObservationIgnored private var recorded = false
+  @ObservationIgnored private var countedPlay = false
   @ObservationIgnored private var prepared = false
   @ObservationIgnored private var coverTask: Task<Void, Never>?
   @ObservationIgnored private var artwork: MPMediaItemArtwork?
@@ -250,6 +251,7 @@ struct Line: Identifiable, Equatable {
       if let song = current {
         progress.duration = song.duration
         progress.elapsed = PlaybackSession.position(session.elapsed, for: song)
+        countedPlay = session.countedPlay == true
       }
     } else if let last = library.data.last {
       canSuggestQueue = false
@@ -322,7 +324,8 @@ struct Line: Identifiable, Equatable {
     library.saveSession(
       PlaybackSession(
         songs: queue, index: index,
-        elapsed: accepted ? 0 : progress.elapsed, order: order, shuffle: shuffle))
+        elapsed: accepted ? 0 : progress.elapsed, order: order, shuffle: shuffle,
+        countedPlay: countedPlay && !accepted))
   }
   func shutdown() {
     outputs.stop()
@@ -394,6 +397,7 @@ struct Line: Identifiable, Equatable {
     if position < index {
       index -= 1
     } else if position == index {
+      countedPlay = false
       stopAfterTrack = false
       index = min(index, queue.count - 1)
       order.consume(index)
@@ -410,6 +414,7 @@ struct Line: Identifiable, Equatable {
   }
 
   func clearQueue() {
+    countedPlay = false
     canSuggestQueue = false
     stopAfterTrack = false
     reset()
@@ -470,7 +475,10 @@ struct Line: Identifiable, Equatable {
     canSuggestQueue = false
     automaticStart = automatic
     if !automatic { failures = 0 }
-    if !resuming { stopAfterTrack = false }
+    if !resuming {
+      stopAfterTrack = false
+      countedPlay = false
+    }
     reset()
     index = position
     if let downloaded = library.downloads.record(queue[position].id), downloaded.available,
@@ -692,6 +700,7 @@ struct Line: Identifiable, Equatable {
     upcoming = nil
     index = position
     joinedTracks += 1
+    countedPlay = false
     lyrics = []
     route = ""
     progress.duration = audio.duration
@@ -792,7 +801,10 @@ struct Line: Identifiable, Equatable {
     recorded = true
     failures = 0
     fallback = nil
-    if !accepted { library.record(song) }
+    if !accepted {
+      library.record(song, newPlay: !countedPlay)
+      countedPlay = !song.live
+    }
     syncSystem()
     if system {
       coverTask = Task {
@@ -869,6 +881,7 @@ struct Line: Identifiable, Equatable {
     if automatic && stopAfterTrack {
       stopAfterTrack = false
       reset()
+      countedPlay = false
       progress.elapsed = 0
       syncSystem()
       return
@@ -881,6 +894,7 @@ struct Line: Identifiable, Equatable {
       start(position, automatic: automatic)
     } else {
       reset()
+      countedPlay = false
       progress.elapsed = 0
       syncSystem()
     }

@@ -58,6 +58,11 @@ struct LibraryArchive: Codable {
         result.lists.append(list)
       }
     }
+    if let counts = collection.playCounts, !counts.isEmpty {
+      var combined = result.playCounts ?? [:]
+      combined.merge(counts, uniquingKeysWith: max)
+      result.playCounts = combined
+    }
     result.collect(collection.likes, into: nil)
     var ids = Set(result.local.map(\.id))
     result.local += collection.local.filter { ids.insert($0.id).inserted }
@@ -82,7 +87,7 @@ struct LibraryTools: View {
   var body: some View {
     Form {
       Section("歌单") {
-        Toggle("记住歌单位置和筛选词", isOn: $rememberScroll)
+        Toggle("记住歌单位置、排序和筛选条件", isOn: $rememberScroll)
         Toggle("新添加的歌曲放在歌单顶部", isOn: $addToStart)
       }
       Section("备份与恢复") {
@@ -111,8 +116,9 @@ struct LibraryTools: View {
             } catch { status = error.localizedDescription }
           }
         }
-        Text("备份包含歌单、喜欢、最近播放和本地文件路径。音频、下载索引和音源脚本留在原处。右键侧栏歌单可单独导出。").font(.callout).foregroundStyle(
-          .secondary)
+        Text("备份包含歌单、喜欢、最近播放、播放次数和本地文件路径。音频、下载索引和音源脚本留在原处。右键侧栏歌单可单独导出。").font(.callout)
+          .foregroundStyle(
+            .secondary)
         if !status.isEmpty { Text(status).textSelection(.enabled) }
       }
     }
@@ -127,7 +133,7 @@ struct LibraryTools: View {
           archive.playlistOnly == true)
     } message: { archive in
       Text(
-        "\(archive.created.formatted())\n\(archive.summary)。\n\(archive.preview(library.data))\n合并为普通歌单补充新曲目，保留本机名称、版本、规则和历史。替换会覆盖资料库。操作前自动创建快照。"
+        "\(archive.created.formatted())\n\(archive.summary)。\n\(archive.preview(library.data))\n合并为普通歌单补充新曲目，保留本机名称、版本、规则和历史，播放次数取较大值。替换会覆盖资料库。操作前自动创建快照。"
       )
     }
   }
@@ -142,5 +148,6 @@ struct LibraryTools: View {
 struct ListPosition {
   var id: String?
   var filter: String
-  var cached: Bool
+  var scope: TrackFilter
+  var order: TrackOrder
 }

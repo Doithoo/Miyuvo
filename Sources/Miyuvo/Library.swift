@@ -32,6 +32,15 @@ struct CollectionData: Codable {
   var recent = [Song]()
   var lists = [Playlist]()
   var last: Song? = nil
+  // Optional so libraries created before play tracking decode without migration.
+  var playCounts: [String: Int]?
+  func plays(_ song: Song) -> Int { max(0, playCounts?[song.id] ?? 0) }
+  mutating func countPlay(_ song: Song) {
+    guard !song.live else { return }
+    let count = plays(song)
+    if playCounts == nil { playCounts = [:] }
+    if count < Int.max { playCounts?[song.id] = count + 1 }
+  }
 
   mutating func merge(_ playlists: [Playlist]) {
     for list in playlists {
@@ -370,12 +379,13 @@ struct CollectionData: Codable {
     }
   }
   func liked(_ song: Song) -> Bool { data.likes.contains { $0.id == song.id } }
-  func record(_ song: Song) {
+  func record(_ song: Song, newPlay: Bool = true) {
     var copy = data
     copy.recent.removeAll { $0.id == song.id }
     copy.recent.insert(song, at: 0)
     copy.recent = Array(copy.recent.prefix(100))
     copy.last = song
+    if newPlay { copy.countPlay(song) }
     data = copy
   }
   func create(_ name: String) {

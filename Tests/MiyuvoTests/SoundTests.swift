@@ -49,6 +49,7 @@ final class SoundTests: XCTestCase {
     player.toggle()
     try await Task.sleep(for: .milliseconds(500))
     XCTAssertGreaterThan(player.progress.elapsed, position)
+    XCTAssertEqual(player.library.data.plays(song), 1)
   }
   func testGainAndFade() throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
@@ -88,6 +89,7 @@ final class SoundTests: XCTestCase {
     try await Task.sleep(for: .milliseconds(300))
     XCTAssertEqual(player.lyrics.first?.text, "Hello")
     XCTAssertEqual(player.library.data.recent.map(\.id), ["c", "a"])
+    XCTAssertEqual(player.library.data.playCounts, ["a": 1, "c": 1])
     player.stopAtTrackEnd()
     try await Task.sleep(for: .seconds(1.85))
     XCTAssertFalse(player.playing)
