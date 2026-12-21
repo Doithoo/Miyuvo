@@ -189,7 +189,7 @@ struct LyricControls: View {
 
   var body: some View {
     Glyph("quote.bubble", "歌词设置") { presented.wrappedValue.toggle() }
-      .foregroundStyle(presented.wrappedValue ? accent : Color.primary)
+      .foregroundStyle(presented.wrappedValue ? accent : Design.listeningToolColor)
       .popover(isPresented: presented, arrowEdge: .bottom) { options }
       .onDisappear { presented.wrappedValue = false }
   }

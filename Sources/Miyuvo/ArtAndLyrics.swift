@@ -1,6 +1,7 @@
 import SwiftUI
 
 enum Design {
+  static let listeningToolColor = Color(nsColor: .labelColor)
   static let pageTitle = Font.system(size: 23, weight: .bold)
   static let coverRadius: CGFloat = 9
   static let sectionTitle = Font.system(size: 17, weight: .semibold)

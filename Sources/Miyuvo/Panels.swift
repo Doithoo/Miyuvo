@@ -208,7 +208,7 @@ struct PlaybackTools: View {
         .font(.system(size: 15, weight: .medium))
         .frame(width: 29, height: 29).contentShape(Rectangle())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 29, height: 29)
-      .contentShape(Rectangle()).tint(Color.primary)
+      .contentShape(Rectangle()).tint(Design.listeningToolColor)
       .modifier(ControlHover()).controlHint(hint)
   }
 
@@ -270,14 +270,16 @@ struct PlaybackTools: View {
   private var volume: some View {
     @Bindable var player = player
     let presented = immersive ? library.presentation(.volume) : $barVolume
-    return Glyph(volumeIcon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16) {
+    let icon = volumeIcon(filled: !immersive)
+    let tint = presented.wrappedValue ? accent : Design.listeningToolColor
+    return Glyph(icon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16) {
       presented.wrappedValue.toggle()
     }
-    .foregroundStyle(secondary)
+    .foregroundStyle(immersive ? tint : secondary)
     .background(VolumeWheel(player: player))
     .popover(isPresented: presented, arrowEdge: immersive ? .bottom : .top) {
       HStack(spacing: 9) {
-        Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
+        Glyph(volumeIcon(filled: true), player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
         Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
         Text(player.volumePercent).monospacedDigit().font(.caption).frame(
           width: 35)
@@ -286,10 +288,11 @@ struct PlaybackTools: View {
     .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { mute() } }
     .onChange(of: library.listening) { barVolume = false }
   }
-  private var volumeIcon: String {
-    if player.volume == 0 { return "speaker.slash.fill" }
-    return player.volume < 0.35
-      ? "speaker.wave.1.fill" : player.volume < 0.75 ? "speaker.wave.2.fill" : "speaker.wave.3.fill"
+  private func volumeIcon(filled: Bool) -> String {
+    let suffix = filled ? ".fill" : ""
+    if player.volume == 0 { return "speaker.slash" + suffix }
+    let waves = player.volume < 0.35 ? 1 : player.volume < 0.75 ? 2 : 3
+    return "speaker.wave.\(waves)" + suffix
   }
   private func mute() {
     if player.volume == 0 {

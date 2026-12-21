@@ -59,7 +59,7 @@ struct PulseControls: View {
     @Bindable var player = player
     let status = player.showPulse ? player.pulseStyle.title : "律动已关闭"
     Glyph("waveform", "沉浸播放样式 · " + status) { presented.wrappedValue.toggle() }
-      .foregroundStyle(presented.wrappedValue ? accent : Color.primary)
+      .foregroundStyle(presented.wrappedValue ? accent : Design.listeningToolColor)
       .popover(isPresented: presented, arrowEdge: .bottom) {
         VStack(alignment: .leading, spacing: 10) {
           HStack {
