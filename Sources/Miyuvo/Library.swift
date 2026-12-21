@@ -104,17 +104,27 @@ struct CollectionData: Codable {
 @Observable @MainActor final class Library {
   private(set) var page = Page.discover
   // Listening leaves the browsed page and its navigation stacks intact.
-  var listening = false { didSet { wakeControls() } }
+  var listening = false {
+    didSet {
+      if !listening { showPulseOptions = false }
+      wakeControls()
+    }
+  }
+  var showPulseOptions = false { didSet { wakeControls() } }
+  func cancelListening() {
+    if showPulseOptions { showPulseOptions = false } else { listening = false }
+  }
+
   var controlsIdle = false
   @ObservationIgnored private var restTask: Task<Void, Never>?
   @ObservationIgnored private var lastInput = Date.distantPast
   func wakeControls() {
     lastInput = Date()
     controlsIdle = false
-    guard listening, restTask == nil else { return }
+    guard listening, !showPulseOptions, restTask == nil else { return }
     restTask = Task { [weak self] in
       defer { self?.restTask = nil }
-      while let self, self.listening {
+      while let self, self.listening, !self.showPulseOptions {
         let delay = 5 + self.lastInput.timeIntervalSinceNow
         if delay <= 0 {
           self.controlsIdle = true

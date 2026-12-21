@@ -56,6 +56,29 @@ final class InteractionTests: XCTestCase {
     XCTAssertTrue(timing.leave(first, at: 1.3))
     XCTAssertFalse(timing.reveal(first))
   }
+  @MainActor func testPulseOptionsDismissBeforeListeningAndResetOnNavigation() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let lib = Library(root: root)
+    lib.listening = true
+    lib.controlsIdle = true
+    lib.showPulseOptions = true
+    XCTAssertFalse(lib.controlsIdle)
+    lib.cancelListening()
+    XCTAssertTrue(lib.listening)
+    XCTAssertFalse(lib.showPulseOptions)
+    lib.cancelListening()
+    XCTAssertFalse(lib.listening)
+
+    lib.listening = true
+    lib.showPulseOptions = true
+    lib.go(.likes)
+    XCTAssertFalse(lib.showPulseOptions)
+    lib.listening = true
+    XCTAssertFalse(lib.showPulseOptions)
+    lib.listening = false
+  }
+
   @MainActor func testQueueToggle() async {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

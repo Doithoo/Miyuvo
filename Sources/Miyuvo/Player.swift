@@ -139,6 +139,9 @@ struct Line: Identifiable, Equatable {
     let time = av.currentTime().seconds
     return local == nil && av.currentItem != nil && time.isFinite ? time : progress.elapsed
   }
+  var pulseStyle = PulseStyle.columns {
+    didSet { if system { UserDefaults.standard.set(pulseStyle.rawValue, forKey: "pulseStyle") } }
+  }
   var showPulse = true {
     didSet {
       pulse.reset(enabled: showPulse && visualsVisible)
@@ -306,6 +309,9 @@ struct Line: Identifiable, Equatable {
     self.library = library
     self.system = system
     if system {
+      pulseStyle =
+        UserDefaults.standard.string(forKey: "pulseStyle").flatMap(PulseStyle.init(rawValue:))
+        ?? .columns
       showPulse = UserDefaults.standard.object(forKey: "showPulse") as? Bool ?? true
       sound = Sound.load()
       prepareOnline = UserDefaults.standard.bool(forKey: "prepareOnline")

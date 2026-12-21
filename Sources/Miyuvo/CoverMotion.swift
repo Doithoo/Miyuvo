@@ -69,15 +69,11 @@ struct PlayingCover: View {
   }
 }
 
-enum PulseStyle: String {
-  case columns, strings, minimal
-}
-
 struct CoverMotion: View {
   @Environment(\.colorScheme) private var scheme
   let palette: CoverPalette
   let side: CGFloat
-  @AppStorage("pulseStyle") private var style = PulseStyle.columns
+  var style: PulseStyle = .columns
   var lyricSpan: CGFloat?
   var body: some View {
     let dark = scheme == .dark

@@ -9,7 +9,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case .general:
       return (
         "通用", "gearshape",
-        "外观 主题 音乐 律动 光柱 琴弦 波形 动效 搜索范围 曲库 浏览平台 主页 歌单广场 排行榜 网易云 酷我 酷狗 QQ音乐 综合搜索 Audius 我的音乐 搜索历史 搜索记录 菜单栏 聚焦 清空 关闭 主窗口 后台 退出"
+        "外观 主题 音乐 律动 沉浸播放样式 光柱 琴弦 极简 波形 动效 搜索范围 曲库 浏览平台 主页 歌单广场 排行榜 网易云 酷我 酷狗 QQ音乐 综合搜索 Audius 我的音乐 搜索历史 搜索记录 菜单栏 聚焦 清空 关闭 主窗口 后台 退出"
       )
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
     case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 左对齐 居中 右对齐 时间 锁定 校准 菜单栏")
@@ -44,7 +44,6 @@ struct Preferences: View {
   @AppStorage("mainCloseAction") private var closeAction = MainCloseAction.ask
   @AppStorage("showArtists") var showArtists = true
   @AppStorage("showRecords") var showRecords = true
-  @AppStorage("pulseStyle") private var pulseStyle = PulseStyle.columns
   @AppStorage("showAlbums") private var albums = false
   @AppStorage("settingsTab") private var tab = SettingsTab.general
 
@@ -115,11 +114,7 @@ struct Preferences: View {
             Text("专辑封面").tag(true)
           }
           Toggle("播放时显示音乐律动", isOn: $player.showPulse)
-          Picker("沉浸播放样式", selection: $pulseStyle) {
-            Text("光柱").tag(PulseStyle.columns)
-            Text("琴弦").tag(PulseStyle.strings)
-            Text("极简").tag(PulseStyle.minimal)
-          }.pickerStyle(.segmented).disabled(!player.showPulse)
+          PulseStylePicker()
         }
         Section("侧边栏与主页") {
           HomeSettings()

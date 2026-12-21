@@ -468,8 +468,8 @@ enum Layout {
   // Balance the two flexible spaces around search using the unified toolbar's outer margins.
   static let toolbarOrigin: CGFloat = 92
   static let toolbarTrailing: CGFloat = 4
-  static let listeningTitleWidth: CGFloat = 150
-  static func toolsWidth(listening: Bool) -> CGFloat { listening ? 230 : 150 }
+  static let listeningTitleWidth: CGFloat = 90
+  static func toolsWidth(listening: Bool) -> CGFloat { listening ? 260 : 150 }
   static func navigationWidth(listening: Bool) -> CGFloat {
     sidebar + toolsWidth(listening: listening) + toolbarTrailing - toolbarOrigin
   }

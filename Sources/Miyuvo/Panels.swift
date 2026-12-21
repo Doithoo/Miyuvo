@@ -169,6 +169,7 @@ struct PlaybackTools: View {
         .tint(player.sleepActive ? accent : Color(nsColor: .secondaryLabelColor))
         .modifier(ControlHover()).controlHint(player.sleepHint)
       if immersive {
+        PulseControls()
         if player.hasLyrics { LyricControls().id(player.current?.id) }
         let desktop = player.panels.lyricsVisible
         Glyph(

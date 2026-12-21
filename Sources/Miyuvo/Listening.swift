@@ -176,7 +176,7 @@ struct ListeningView: View {
             startRadius: 0, endRadius: 620)
         }.ignoresSafeArea(edges: .top)
       }.background {
-        Button("收起正在播放") { lib.listening = false }.keyboardShortcut(.cancelAction).frame(
+        Button("收起正在播放") { lib.cancelListening() }.keyboardShortcut(.cancelAction).frame(
           width: 0, height: 0
         ).opacity(0)
       }.task(id: player.current?.art) {

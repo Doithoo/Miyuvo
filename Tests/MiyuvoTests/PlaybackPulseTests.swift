@@ -134,6 +134,39 @@ final class PlaybackPulseTests: XCTestCase {
     XCTAssertGreaterThan(player.pulse.levels().max(), 0.1)
   }
 
+  @MainActor func testStyleChangesKeepAudioAndSelectionAcrossPulseToggle() async throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let player = Player(Library(root: dir), system: false)
+    defer { player.shutdown() }
+    let url = dir.appending(path: "styles.wav")
+    try tone(url)
+    let song = Song(
+      id: "styles", name: "styles", artist: "", album: "", art: "", duration: 5, url: url,
+      source: "local")
+    player.play([song])
+    for _ in 0..<40 where player.preciseTime <= 0.1 {
+      try await Task.sleep(for: .milliseconds(50))
+    }
+    let meter = player.pulse
+    XCTAssertEqual(player.pulseStyle, .columns)
+    for style in [PulseStyle.strings, .minimal, .columns] {
+      let before = player.preciseTime
+      player.pulseStyle = style
+      try await Task.sleep(for: .milliseconds(150))
+      XCTAssertTrue(player.playing)
+      XCTAssertTrue(player.pulse === meter)
+      XCTAssertGreaterThan(player.preciseTime, before)
+      XCTAssertEqual(player.current?.id, song.id)
+      XCTAssertTrue(player.showPulse)
+    }
+    player.pulseStyle = .strings
+    player.showPulse = false
+    player.showPulse = true
+    XCTAssertEqual(player.pulseStyle, .strings)
+    XCTAssertTrue(player.playing)
+  }
+
   @MainActor func testPlayerItemMeterPreservesPlayback() async throws {
     let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".wav")
     defer { try? FileManager.default.removeItem(at: url) }
