@@ -198,20 +198,21 @@ struct ListeningView: View {
       )
       .padding(.bottom, compact ? 20 : 32)
       HStack(spacing: 8) {
-        VStack(alignment: lyrics ? .leading : .center, spacing: 6) {
+        VStack(alignment: .leading, spacing: 6) {
           Text(song.name).font(.system(size: compact ? 21 : 27, weight: .bold))
-            .lineLimit(1).minimumScaleFactor(0.8).hoverHint(song.name)
+            .lineLimit(compact ? 2 : 1).minimumScaleFactor(0.8).hoverHint(song.name)
           if !info.isEmpty {
             Text(info).font(.system(size: compact ? 13 : 15)).foregroundStyle(.secondary)
-              .lineLimit(2).multilineTextAlignment(lyrics ? .leading : .center).hoverHint(info)
+              .lineLimit(compact ? 1 : 2).hoverHint(info)
           }
-        }.frame(maxWidth: .infinity, alignment: lyrics ? .leading : .center)
-        if lyrics {
-          HStack(spacing: 4) {
-            download(song)
-            favorite(song)
-          }.fixedSize()
-        }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: 4) {
+          if song.supportsDownload { TrackDownloadButton(song: song, size: 17) }
+          TrackLikeButton(library: lib, song: song, size: 17)
+          PlaybackQueueButton()
+        }.fixedSize()
+          .opacity(idle && player.playing ? 0.045 : 1)
+          .animation(reduce ? nil : .easeOut(duration: 0.3), value: idle)
       }
       .padding(.bottom, compact ? 14 : 21)
       if song.live {
@@ -231,20 +232,11 @@ struct ListeningView: View {
         }
         .foregroundStyle(player.loop == .off ? Color.secondary : accent)
       }.frame(maxWidth: .infinity)
-        .overlay(alignment: .leading) { if !lyrics { download(song) } }
-        .overlay(alignment: .trailing) { if !lyrics { favorite(song) } }
         .opacity(idle && player.playing ? 0.045 : 1).animation(
           reduce ? nil : .easeOut(duration: 0.3), value: idle
         )
         .padding(.top, compact ? 12 : 20)
     }.frame(width: layout.controls)
-  }
-  @ViewBuilder private func download(_ song: Song) -> some View {
-    if song.supportsDownload { TrackDownloadButton(song: song, size: 17) }
-  }
-
-  private func favorite(_ song: Song) -> some View {
-    TrackLikeButton(library: lib, song: song, size: 17)
   }
 }
 struct CoverPalette {

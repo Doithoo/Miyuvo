@@ -133,88 +133,154 @@ private struct PlaybackDetailsMenu: ViewModifier {
   }
 }
 
+struct PlaybackQueueButton: View {
+  @Environment(\.activeAccent) private var accent
+  @Environment(Library.self) private var lib
+
+  var body: some View {
+    Glyph("list.bullet", lib.queueAction, 17, shortcut: "⌘4") { lib.toggleQueue() }
+      .foregroundStyle(lib.showingQueue ? accent : Color(nsColor: .secondaryLabelColor))
+  }
+}
+
 struct PlaybackTools: View {
   @Environment(\.activeAccent) private var accent
-  @Environment(Library.self) var lib
-  @Environment(Player.self) var player
+  @Environment(Player.self) private var player
   let immersive: Bool
   @State private var previousVolume = 0.65
-  @State private var showVolume = false
+  @Environment(Library.self) private var library
+  @State private var barVolume = false
+  private var secondary: Color { Color(nsColor: .secondaryLabelColor) }
+
   var body: some View {
-    @Bindable var player = player
-    return HStack(spacing: immersive ? 3 : 5) {
-      Menu {
-        if player.stopAfterTrack {
-          Text("播完这首后停止")
-          Button("取消定时") { player.setSleep(minutes: nil) }
-          Divider()
-        } else if let end = player.sleepEnd {
-          Text("将于 " + end.formatted(date: .omitted, time: .shortened) + " 停止")
-          Button("取消定时") { player.setSleep(minutes: nil) }
-          Divider()
-        }
-        if player.current?.live == false && !player.stopAfterTrack {
-          Button("播完这首停止") { player.stopAtTrackEnd() }
-          Divider()
-        }
-        ForEach([15, 30, 45, 60, 90], id: \.self) { minutes in
-          Button("\(minutes) 分钟后停止") { player.setSleep(minutes: minutes) }
-        }
-      } label: {
-        Image(systemName: player.sleepActive ? "moon.fill" : "moon")
-          .font(.system(size: 14))
-          .frame(width: 28, height: 28).contentShape(Rectangle())
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28)
-        .contentShape(Rectangle())
-        .tint(player.sleepActive ? accent : Color(nsColor: .secondaryLabelColor))
-        .modifier(ControlHover()).controlHint(player.sleepHint)
+    HStack(spacing: 5) {
       if immersive {
         PulseControls()
         if player.hasLyrics { LyricControls().id(player.current?.id) }
-        let desktop = player.panels.lyricsVisible
-        Glyph(
-          desktop ? "captions.bubble.fill" : "captions.bubble", desktop ? "隐藏桌面歌词" : "显示桌面歌词", 16,
-          shortcut: "⇧⌘L"
-        ) { player.panels.toggleLyrics(player) }
-        .foregroundStyle(desktop ? accent : Color.primary)
+        volume
+        if let rate = player.listeningSpeedIndicator {
+          Text(rate).font(.system(size: 11, weight: .medium)).monospacedDigit()
+            .foregroundStyle(.secondary).accessibilityHidden(true)
+        }
+        if player.sleepActive {
+          Image(systemName: "moon.fill").font(.system(size: 10))
+            .foregroundStyle(.secondary).accessibilityHidden(true)
+        }
+        more
+      } else {
+        sleepMenu
+        PlaybackQueueButton()
+        Divider().frame(height: 16).padding(.horizontal, 2)
+        if player.current?.live != true { speedMenu }
+        volume
       }
-      Glyph("list.bullet", lib.queueAction, 17, shortcut: "⌘4") { lib.toggleQueue() }
-        .foregroundStyle(lib.showingQueue ? accent : Color(nsColor: .secondaryLabelColor))
-      Divider().frame(height: 16).padding(.horizontal, 2)
+    }
+  }
+
+  private var more: some View {
+    let desktop = player.panels.lyricsVisible
+    return Menu {
       if player.current?.live != true {
         Menu {
-          Picker("播放速度", selection: $player.speed) {
-            ForEach(Player.speeds, id: \.self) { speed in
-              Text(String(format: "%g×", speed)).tag(speed)
-            }
-          }.pickerStyle(.inline).labelsHidden()
+          speedChoices
         } label: {
-          Text(String(format: "%g×", player.speed))
-            .font(.system(size: 12, weight: .medium)).monospacedDigit()
-            .foregroundStyle(player.speed == 1 ? Color(nsColor: .secondaryLabelColor) : accent)
-            .frame(width: 38, height: 28).contentShape(Rectangle())
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(
-          width: 38, height: 28
-        )
-        .contentShape(Rectangle())
-        .tint(player.speed == 1 ? Color(nsColor: .secondaryLabelColor) : accent)
-        .modifier(ControlHover()).controlHint("播放速度 · " + String(format: "%g×", player.speed))
+          Label("播放速度 · " + player.speedLabel, systemImage: "speedometer")
+        }
       }
-      Glyph(volumeIcon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16) {
-        showVolume.toggle()
+      Menu {
+        sleepChoices
+      } label: {
+        Label(player.sleepHint, systemImage: player.sleepActive ? "moon.fill" : "moon")
       }
-      .foregroundStyle(Color(nsColor: .secondaryLabelColor))
-      .background(VolumeWheel(player: player))
-      .popover(isPresented: $showVolume, arrowEdge: immersive ? .bottom : .top) {
-        HStack(spacing: 9) {
-          Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
-          Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
-          Text(player.volumePercent).monospacedDigit().font(.caption).frame(
-            width: 35)
-        }.padding(12).background(VolumeWheel(player: player, showsHint: false))
+      Divider()
+      Button {
+        player.panels.toggleLyrics(player)
+      } label: {
+        Label(
+          desktop ? "隐藏桌面歌词" : "显示桌面歌词",
+          systemImage: desktop ? "captions.bubble.fill" : "captions.bubble")
       }
-      .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { mute() } }
+    } label: {
+      Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
+        .frame(width: 29, height: 29).contentShape(Rectangle())
+    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 29, height: 29)
+      .contentShape(Rectangle()).tint(Color.primary)
+      .modifier(ControlHover()).controlHint(player.listeningOptionsHint)
+  }
+
+  @ViewBuilder private var sleepChoices: some View {
+    if player.stopAfterTrack {
+      Text("播完这首后停止")
+      Button("取消定时") { player.setSleep(minutes: nil) }
+      Divider()
+    } else if let end = player.sleepEnd {
+      Text("将于 " + end.formatted(date: .omitted, time: .shortened) + " 停止")
+      Button("取消定时") { player.setSleep(minutes: nil) }
+      Divider()
     }
+    if player.current?.live == false && !player.stopAfterTrack {
+      Button("播完这首停止") { player.stopAtTrackEnd() }
+      Divider()
+    }
+    ForEach([15, 30, 45, 60, 90], id: \.self) { minutes in
+      Button("\(minutes) 分钟后停止") { player.setSleep(minutes: minutes) }
+    }
+  }
+
+  private var sleepMenu: some View {
+    Menu {
+      sleepChoices
+    } label: {
+      Image(systemName: player.sleepActive ? "moon.fill" : "moon")
+        .font(.system(size: 14))
+        .frame(width: 28, height: 28).contentShape(Rectangle())
+    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28)
+      .contentShape(Rectangle())
+      .tint(player.sleepActive ? accent : secondary)
+      .modifier(ControlHover()).controlHint(player.sleepHint)
+  }
+
+  private var speedChoices: some View {
+    @Bindable var player = player
+    return Picker("播放速度", selection: $player.speed) {
+      ForEach(Player.speeds, id: \.self) { speed in
+        Text(String(format: "%g×", speed)).tag(speed)
+      }
+    }.pickerStyle(.inline).labelsHidden()
+  }
+
+  private var speedMenu: some View {
+    Menu {
+      speedChoices
+    } label: {
+      Text(player.speedLabel)
+        .font(.system(size: 12, weight: .medium)).monospacedDigit()
+        .foregroundStyle(player.speed == 1 ? secondary : accent)
+        .frame(width: 38, height: 28).contentShape(Rectangle())
+    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 38, height: 28)
+      .contentShape(Rectangle())
+      .tint(player.speed == 1 ? secondary : accent)
+      .modifier(ControlHover()).controlHint("播放速度 · " + player.speedLabel)
+  }
+
+  private var volume: some View {
+    @Bindable var player = player
+    let presented = immersive ? library.presentation(.volume) : $barVolume
+    return Glyph(volumeIcon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16) {
+      presented.wrappedValue.toggle()
+    }
+    .foregroundStyle(secondary)
+    .background(VolumeWheel(player: player))
+    .popover(isPresented: presented, arrowEdge: immersive ? .bottom : .top) {
+      HStack(spacing: 9) {
+        Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
+        Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
+        Text(player.volumePercent).monospacedDigit().font(.caption).frame(
+          width: 35)
+      }.padding(12).background(VolumeWheel(player: player, showsHint: false))
+    }
+    .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { mute() } }
+    .onChange(of: library.listening) { barVolume = false }
   }
   private var volumeIcon: String {
     if player.volume == 0 { return "speaker.slash.fill" }

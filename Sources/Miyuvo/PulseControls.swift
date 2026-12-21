@@ -55,12 +55,12 @@ struct PulseControls: View {
   }
 
   var body: some View {
-    @Bindable var library = library
+    let presented = library.presentation(.pulse)
     @Bindable var player = player
     let status = player.showPulse ? player.pulseStyle.title : "律动已关闭"
-    Glyph("waveform", "沉浸播放样式 · " + status) { library.showPulseOptions.toggle() }
-      .foregroundStyle(library.showPulseOptions ? accent : Color.primary)
-      .popover(isPresented: $library.showPulseOptions, arrowEdge: .bottom) {
+    Glyph("waveform", "沉浸播放样式 · " + status) { presented.wrappedValue.toggle() }
+      .foregroundStyle(presented.wrappedValue ? accent : Color.primary)
+      .popover(isPresented: presented, arrowEdge: .bottom) {
         VStack(alignment: .leading, spacing: 10) {
           HStack {
             Text("音乐律动").font(.headline)

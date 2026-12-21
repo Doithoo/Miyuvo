@@ -106,13 +106,28 @@ struct CollectionData: Codable {
   // Listening leaves the browsed page and its navigation stacks intact.
   var listening = false {
     didSet {
-      if !listening { showPulseOptions = false }
+      if !listening { listeningPanel = nil }
       wakeControls()
     }
   }
-  var showPulseOptions = false { didSet { wakeControls() } }
+  enum ListeningPanel { case pulse, lyrics, volume, information }
+  private(set) var listeningPanel: ListeningPanel? { didSet { wakeControls() } }
+
+  func presentation(_ panel: ListeningPanel) -> Binding<Bool> {
+    Binding(
+      get: { self.listeningPanel == panel },
+      set: { visible in
+        if visible && self.listening {
+          self.listeningPanel = panel
+        } else if self.listeningPanel == panel {
+          // A late dismissal must leave a newly opened panel alone.
+          self.listeningPanel = nil
+        }
+      })
+  }
+
   func cancelListening() {
-    if showPulseOptions { showPulseOptions = false } else { listening = false }
+    if listeningPanel != nil { listeningPanel = nil } else { listening = false }
   }
 
   var controlsIdle = false
@@ -121,10 +136,10 @@ struct CollectionData: Codable {
   func wakeControls() {
     lastInput = Date()
     controlsIdle = false
-    guard listening, !showPulseOptions, restTask == nil else { return }
+    guard listening, listeningPanel == nil, restTask == nil else { return }
     restTask = Task { [weak self] in
       defer { self?.restTask = nil }
-      while let self, self.listening, !self.showPulseOptions {
+      while let self, self.listening, self.listeningPanel == nil {
         let delay = 5 + self.lastInput.timeIntervalSinceNow
         if delay <= 0 {
           self.controlsIdle = true

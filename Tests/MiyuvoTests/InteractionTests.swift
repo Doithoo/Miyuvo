@@ -56,27 +56,59 @@ final class InteractionTests: XCTestCase {
     XCTAssertTrue(timing.leave(first, at: 1.3))
     XCTAssertFalse(timing.reveal(first))
   }
-  @MainActor func testPulseOptionsDismissBeforeListeningAndResetOnNavigation() {
+  @MainActor func testListeningPanelsDismissBeforeListeningAndResetOnNavigation() {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }
     let lib = Library(root: root)
+    for panel in [Library.ListeningPanel.pulse, .lyrics, .volume, .information] {
+      lib.listening = true
+      lib.controlsIdle = true
+      let presented = lib.presentation(panel)
+      presented.wrappedValue = true
+      XCTAssertFalse(lib.controlsIdle)
+      XCTAssertTrue(presented.wrappedValue)
+      lib.cancelListening()
+      XCTAssertTrue(lib.listening)
+      XCTAssertFalse(presented.wrappedValue)
+      lib.cancelListening()
+      XCTAssertFalse(lib.listening)
+    }
     lib.listening = true
-    lib.controlsIdle = true
-    lib.showPulseOptions = true
-    XCTAssertFalse(lib.controlsIdle)
-    lib.cancelListening()
-    XCTAssertTrue(lib.listening)
-    XCTAssertFalse(lib.showPulseOptions)
-    lib.cancelListening()
-    XCTAssertFalse(lib.listening)
-
-    lib.listening = true
-    lib.showPulseOptions = true
+    lib.presentation(.lyrics).wrappedValue = true
+    lib.presentation(.volume).wrappedValue = true
+    lib.presentation(.lyrics).wrappedValue = false
+    XCTAssertEqual(lib.listeningPanel, .volume)
     lib.go(.likes)
-    XCTAssertFalse(lib.showPulseOptions)
-    lib.listening = true
-    XCTAssertFalse(lib.showPulseOptions)
-    lib.listening = false
+    XCTAssertNil(lib.listeningPanel)
+    lib.presentation(.pulse).wrappedValue = true
+    XCTAssertNil(lib.listeningPanel)
+  }
+
+  @MainActor func testListeningMenuReflectsEffectiveRateAndSleepState() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let player = Player(Library(root: root), system: false)
+    defer { player.shutdown() }
+    player.queue = [
+      LX.song(source: "wy", name: "test", artist: "a", duration: 130, meta: ["songId": 11])
+    ]
+    XCTAssertNil(player.listeningSpeedIndicator)
+    XCTAssertEqual(player.listeningOptionsHint, "更多播放选项")
+    player.speed = 1.25
+    player.stopAtTrackEnd()
+    XCTAssertEqual(player.listeningSpeedIndicator, "1.25×")
+    XCTAssertTrue(player.listeningOptionsHint.contains("播完这首停止"))
+    player.setSleep(minutes: 15)
+    XCTAssertTrue(player.listeningOptionsHint.contains(player.sleepHint))
+    player.queue = [Catalog.stations[0]]
+    XCTAssertNil(player.listeningSpeedIndicator)
+    XCTAssertFalse(player.listeningOptionsHint.contains("1.25×"))
+    player.setSleep(minutes: nil)
+    XCTAssertEqual(player.listeningOptionsHint, "更多播放选项")
+    player.queue[0].source = "local"
+    XCTAssertEqual(player.listeningSpeedIndicator, "1.25×")
+    player.speed = 1
+    XCTAssertNil(player.listeningSpeedIndicator)
   }
 
   @MainActor func testQueueToggle() async {

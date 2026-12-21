@@ -1204,6 +1204,14 @@ struct Line: Identifiable, Equatable {
   var playIcon: String { playbackControl.icon }
   var playAction: String { playbackControl.label }
   var shuffleAction: String { shuffle ? "关闭随机播放" : "开启随机播放" }
+  var speedLabel: String { String(format: "%g×", speed) }
+  var listeningSpeedIndicator: String? { playbackRate == 1 ? nil : speedLabel }
+  var listeningOptionsHint: String {
+    var parts = ["更多播放选项"]
+    if let rate = listeningSpeedIndicator { parts.append(rate) }
+    if sleepActive { parts.append(sleepHint) }
+    return parts.joined(separator: " · ")
+  }
   var sleepActive: Bool { sleepEnd != nil || stopAfterTrack }
   var sleepHint: String {
     if stopAfterTrack { return "定时停止 · 播完这首停止" }

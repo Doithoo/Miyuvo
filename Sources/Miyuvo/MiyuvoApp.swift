@@ -468,8 +468,8 @@ enum Layout {
   // Balance the two flexible spaces around search using the unified toolbar's outer margins.
   static let toolbarOrigin: CGFloat = 92
   static let toolbarTrailing: CGFloat = 4
-  static let listeningTitleWidth: CGFloat = 90
-  static func toolsWidth(listening: Bool) -> CGFloat { listening ? 260 : 150 }
+  static let listeningTitleWidth: CGFloat = 150
+  static func toolsWidth(listening: Bool) -> CGFloat { listening ? 210 : 150 }
   static func navigationWidth(listening: Bool) -> CGFloat {
     sidebar + toolsWidth(listening: listening) + toolbarTrailing - toolbarOrigin
   }
@@ -690,7 +690,6 @@ struct Shell: View {
   @Environment(Player.self) var player
   @State private var name = ""
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  @State private var showInfo = false
   @State private var over = false
   private var layout: some View {
     HStack(spacing: 0) {
@@ -1031,7 +1030,8 @@ struct Shell: View {
   private var toolbarTools: some View {
     Group {
       if lib.listening {
-        PlaybackTools(immersive: true).padding(.horizontal, 8).frame(height: 34).miyuvoGlass(18)
+        PlaybackTools(immersive: true).padding(.horizontal, 7).frame(height: 34)
+          .miyuvoGlass(17, backingOpacity: 0.06)
           .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
         tools
@@ -1077,11 +1077,11 @@ struct Shell: View {
       if lib.listening {
         let status = player.waiting ? "正在加载" : player.playing ? "正在播放" : "已暂停"
         Button {
-          showInfo.toggle()
+          lib.presentation(.information).wrappedValue.toggle()
         } label: {
           Text(status).font(.headline)
         }.buttonStyle(.plain)
-          .popover(isPresented: $showInfo) {
+          .popover(isPresented: lib.presentation(.information)) {
             PlaybackInformation()
           }
           .hoverHint(player.route.isEmpty ? status : player.route)

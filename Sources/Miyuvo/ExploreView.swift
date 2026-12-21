@@ -1,11 +1,11 @@
 import SwiftUI
 
 extension View {
-  @ViewBuilder func miyuvoGlass(_ radius: CGFloat) -> some View {
+  @ViewBuilder func miyuvoGlass(_ radius: CGFloat, backingOpacity: Double = 0.18) -> some View {
     let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
     if #available(macOS 26.0, *) {
       self.foregroundStyle(Color(nsColor: .labelColor), Color(nsColor: .secondaryLabelColor))
-        .background(Color(nsColor: .windowBackgroundColor).opacity(0.18), in: shape)
+        .background(Color(nsColor: .windowBackgroundColor).opacity(backingOpacity), in: shape)
         .glassEffect(.regular, in: shape)
     } else {
       self.background(.regularMaterial, in: shape)

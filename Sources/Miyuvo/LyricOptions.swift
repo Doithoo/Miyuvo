@@ -183,13 +183,15 @@ private struct LyricAlignmentPicker: View {
 
 struct LyricControls: View {
   @Environment(Player.self) private var player
-  @State private var presented = false
+  @Environment(Library.self) private var library
+  private var presented: Binding<Bool> { library.presentation(.lyrics) }
   @Environment(\.activeAccent) private var accent
 
   var body: some View {
-    Glyph("slider.horizontal.3", "歌词设置") { presented.toggle() }
-      .foregroundStyle(presented ? accent : Color.primary)
-      .popover(isPresented: $presented, arrowEdge: .bottom) { options }
+    Glyph("slider.horizontal.3", "歌词设置") { presented.wrappedValue.toggle() }
+      .foregroundStyle(presented.wrappedValue ? accent : Color.primary)
+      .popover(isPresented: presented, arrowEdge: .bottom) { options }
+      .onDisappear { presented.wrappedValue = false }
   }
 
   private var options: some View {
@@ -223,7 +225,7 @@ struct LyricControls: View {
         Spacer()
         ForEach(LyricExport.Format.allCases, id: \.self) { format in
           Button(format == .lrc ? "同步 LRC" : "文本 TXT") {
-            presented = false
+            presented.wrappedValue = false
             player.exportLyrics(format)
           }
           .controlHint("导出" + format.title)
