@@ -17,7 +17,6 @@ struct Content: View {
       ? TrackColumns(
         width: paneWidth - 2 * inset, album: showAlbum, plays: showPlays, cover: showCovers) : nil
   }
-  let filterFocus: FocusState<Bool>.Binding
   @State private var onlineScope = LocalScope.song
   @State private var workFilter = WorkFilter.library
   @State private var onlineWorks = [Song]()
@@ -937,27 +936,7 @@ struct Content: View {
       .fixedSize(horizontal: true, vertical: true).hoverHint("切换音源 · " + name)
   }
   var filterField: some View {
-    HStack(spacing: 6) {
-      Image(systemName: "magnifyingglass").font(.system(size: 12)).foregroundStyle(.secondary)
-      TextField("在歌曲中查找", text: restarting($filter)).textFieldStyle(.plain)
-        .focused(filterFocus)
-      if !filter.isEmpty {
-        Button {
-          turnPage(0)
-          filter = ""
-        } label: {
-          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-        }.buttonStyle(.plain).controlHint("清除查找内容")
-      }
-    }.padding(.horizontal, 11).frame(width: paneWidth < 800 ? 148 : 200)
-      .frame(height: 30).background(.primary.opacity(0.055), in: Capsule())
-      .overlay {
-        Capsule().strokeBorder(
-          filterFocus.wrappedValue && !filter.isEmpty ? accent.opacity(0.4) : Color.clear,
-          lineWidth: 1.5
-        )
-        .allowsHitTesting(false)
-      }
+    SearchBox(role: .tracks, text: restarting($filter), width: paneWidth < 800 ? 148 : 200)
   }
   var isMetadataSearch: Bool {
     if case .search(_, let p) = page {

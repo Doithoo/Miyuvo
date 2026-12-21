@@ -92,7 +92,7 @@ struct CollectionBrowser: View {
           Text(albums ? "专辑" : "艺人").font(Design.pageTitle)
           Text(String(keys.count)).foregroundStyle(.secondary)
           Spacer()
-          TextField("在资料库中查找", text: $query).textFieldStyle(.roundedBorder).frame(width: 180)
+          SearchBox(role: .collection, text: $query, width: 180)
         }
         if keys.isEmpty {
           ContentUnavailableView(

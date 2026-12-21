@@ -68,17 +68,7 @@ struct Preferences: View {
     #endif
     HStack(spacing: 0) {
       VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 6) {
-          Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-          TextField("搜索设置", text: $keyword).textFieldStyle(.plain)
-          if !keyword.isEmpty {
-            Button {
-              keyword = ""
-            } label: {
-              Image(systemName: "xmark.circle.fill")
-            }.buttonStyle(.plain).controlHint("清除筛选")
-          }
-        }.padding(8).background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+        SearchBox(role: .settings, text: $keyword, width: 150)
         ScrollView {
           VStack(spacing: 3) {
             ForEach(choices) { value in
@@ -102,6 +92,7 @@ struct Preferences: View {
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       } else {
         ContentUnavailableView("未找到相关设置", systemImage: "magnifyingglass")
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
       }
     }.formStyle(.grouped).toggleStyle(.switch)
       .frame(width: 726, height: 586).preferredColorScheme(appearance.scheme)

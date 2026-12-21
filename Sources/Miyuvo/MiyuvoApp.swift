@@ -245,7 +245,15 @@ import SwiftUI
           ",", modifiers: [.command, .shift])
       }
       CommandMenu("前往") {
-        Button("搜索…") { library.focusSearch() }.keyboardShortcut("f")
+        Button("搜索…") {
+          if let field = library.searchFocus.settings, let window = field.window, window.isKeyWindow
+          {
+            window.makeFirstResponder(field)
+            field.selectText(nil)
+          } else {
+            library.focusSearch()
+          }
+        }.keyboardShortcut("f")
         Divider()
         Button("返回") { library.back() }.keyboardShortcut("[").disabled(!library.canGoBack)
         Button("前进") { library.forward() }.keyboardShortcut("]").disabled(library.future.isEmpty)
@@ -677,8 +685,6 @@ struct Shell: View {
   @State private var name = ""
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var showInfo = false
-  @State private var editingSearch = false
-  @FocusState private var filtering: Bool
   @State private var over = false
   private var layout: some View {
     HStack(spacing: 0) {
@@ -709,15 +715,13 @@ struct Shell: View {
           CollectionBrowser(
             albums: albums, width: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
         } else if exploring {
-          ExploreView(page: lib.page, filterFocus: $filtering)
+          ExploreView(page: lib.page)
         } else if lib.page == .likes || lib.page == .recent {
           FrequentPages(
-            page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0),
-            focus: $filtering)
+            page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
         } else {
           Content(
-            page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0),
-            filterFocus: $filtering)
+            page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
         }
       }.id(lib.page == .recent ? Page.likes : lib.page)
         .contentMargins(.bottom, Layout.indicatorBottom, for: .scrollIndicators)
@@ -730,8 +734,8 @@ struct Shell: View {
           .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
         }
         .overlay(alignment: .top) {
-          if editingSearch && !lib.listening {
-            SearchPanel(editing: $editingSearch)
+          if lib.searchFocus.showingPanel && !lib.listening {
+            SearchPanel()
               .frame(
                 width: width < Layout.compactThreshold ? Layout.compactSearch : Layout.regularSearch
               )
@@ -812,7 +816,7 @@ struct Shell: View {
         }
       }
       .background {
-        if !editingSearch && !filtering && !lib.showCreate && !lib.showSources && !lib.listening {
+        if lib.searchFocus.active == nil && !lib.showCreate && !lib.showSources && !lib.listening {
           Button("") { player.toggle() }.keyboardShortcut(.space, modifiers: []).frame(
             width: 0, height: 0
           ).opacity(0)
@@ -822,11 +826,9 @@ struct Shell: View {
       .sheet(isPresented: $lib.showSources) { SourcePanel() }
       .sheet(item: $lib.ruleDraft) { RuleEditor(list: $0) }
       .onChange(of: player.current?.id) { _, id in if id == nil { lib.listening = false } }
+      .onChange(of: lib.page) { lib.searchFocus.dismiss() }
       .onChange(of: lib.listening) { _, shown in
-        if shown {
-          filtering = false
-          editingSearch = false
-        }
+        if shown { lib.searchFocus.dismiss() }
       }
       .alert(
         "搜索别名",
@@ -1080,7 +1082,8 @@ struct Shell: View {
           .frame(width: Layout.listeningTitleWidth, height: 34)
           .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
-        ToolbarSearch(width: width, editing: $editingSearch).environment(lib)
+        @Bindable var library = lib
+        SearchBox(role: .toolbar, text: $library.query, width: width).environment(lib)
           .onAppear { if lib.focusWhenReady { DispatchQueue.main.async { lib.focusSearch() } } }
       }
     }

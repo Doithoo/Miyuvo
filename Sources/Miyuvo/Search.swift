@@ -1,52 +1,146 @@
 import SwiftUI
 
-struct ToolbarSearch: View {
-  @Environment(\.activeAccent) private var accent
-  @Environment(Library.self) var lib
-  let width: CGFloat
-  @Binding var editing: Bool
-  var body: some View {
-    HStack(spacing: 8) {
-      Image(systemName: "magnifyingglass").font(.system(size: 13, weight: .medium)).foregroundStyle(
-        .secondary)
-      SearchInput(library: lib, editing: $editing).frame(maxWidth: .infinity).frame(height: 17)
-      if !lib.query.isEmpty {
-        Button {
-          lib.query = ""
-          lib.focusSearch()
-        } label: {
-          Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-        }
-        .buttonStyle(.plain).controlHint("清除搜索")
-      }
-    }.padding(.horizontal, 13).frame(width: width, height: 34)
-      .contentShape(Capsule())
-      .onTapGesture { if !editing { lib.focusSearch() } }
-      .onChange(of: lib.page) { _, _ in
-        if let field = lib.searchField, field.currentEditor() != nil {
-          field.window?.makeFirstResponder(nil)
-        }
-        editing = false
-      }
-      .onDisappear { editing = false }
-      .miyuvoGlass(18)
-      .overlay {
-        Capsule().strokeBorder(
-          editing ? accent.opacity(0.6) : Color.primary.opacity(0.065),
-          lineWidth: editing ? 2.5 : 1)
-      }
+enum SearchRole {
+  case toolbar, tracks, settings, collection, charts
+
+  var prompt: String {
+    switch self {
+    case .toolbar: "搜索歌曲或艺人"
+    case .tracks: "在歌曲中查找"
+    case .settings: "搜索设置"
+    case .collection: "在资料库中查找"
+    case .charts: "筛选榜单"
+    }
   }
 }
 
-// Keep the field editor in the title bar reachable from the app menu.
+// Track the actual editor. A previous field can finish editing after
+// another one has taken focus, especially when switching between cached lists.
+@MainActor @Observable final class SearchFocus {
+  @ObservationIgnored weak var toolbar: NSTextField?
+  @ObservationIgnored weak var settings: NSTextField?
+  @ObservationIgnored weak var panel: NSView?
+  private(set) var active: SearchTarget?
+
+  var showingPanel: Bool {
+    guard let field = active?.field else { return false }
+    return field === toolbar
+  }
+
+  func begin(_ target: SearchTarget) { active = target }
+  func end(_ target: SearchTarget) {
+    if active === target { active = nil }
+  }
+  func dismiss() {
+    guard let target = active else { return }
+    if let field = target.field, field.currentEditor() != nil {
+      field.window?.makeFirstResponder(nil)
+    }
+    end(target)
+  }
+}
+
+@MainActor final class SearchTarget {
+  weak var field: NSTextField?
+  func focus() {
+    guard let field, field.currentEditor() == nil else { return }
+    field.window?.makeFirstResponder(field)
+  }
+}
+
+struct SearchBox: View {
+  @Environment(Library.self) private var lib
+  @Environment(\.appearsActive) private var activeWindow
+  @Environment(\.colorSchemeContrast) private var contrast
+  @Environment(\.isEnabled) private var enabled
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var target = SearchTarget()
+  @State private var hover = false
+  let role: SearchRole
+  @Binding var text: String
+  let width: CGFloat
+  private var toolbar: Bool { role == .toolbar }
+  private var radius: CGFloat { role == .settings ? 9 : toolbar ? 17 : 15 }
+  private var shape: RoundedRectangle {
+    RoundedRectangle(cornerRadius: radius, style: role == .settings ? .continuous : .circular)
+  }
+  private var focus: SearchFocus { lib.searchFocus }
+
+  var body: some View {
+    let editing = focus.active === target
+    let focused = editing && activeWindow
+    let hot = hover && activeWindow && enabled
+    let strong = contrast == .increased
+    HStack(spacing: toolbar ? 8 : 6) {
+      Image(systemName: "magnifyingglass")
+        .font(.system(size: toolbar ? 13 : 12, weight: .medium))
+        .foregroundStyle(focused ? Color.accentColor : Color.secondary)
+        .accessibilityHidden(true)
+      SearchInput(library: lib, target: target, role: role, text: $text)
+        .frame(maxWidth: .infinity).frame(height: 17)
+      if !text.isEmpty {
+        Button {
+          text = ""
+          target.focus()
+        } label: {
+          Image(systemName: "xmark.circle.fill").font(.system(size: 13))
+            .foregroundStyle(.secondary).frame(width: 20, height: 24).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).controlHint(toolbar ? "清除搜索" : "清除筛选")
+      }
+    }
+    .padding(.leading, toolbar ? 13 : 10)
+    .padding(.trailing, text.isEmpty ? 10 : 6)
+    .frame(width: width, height: toolbar ? 34 : role == .settings ? 32 : 30)
+    .background {
+      if toolbar {
+        Color.clear.miyuvoGlass(radius)
+      } else {
+        shape.fill(.primary.opacity(focused ? 0.035 : hot ? 0.085 : 0.055))
+      }
+    }
+    .overlay {
+      shape.strokeBorder(
+        focused
+          ? Color.accentColor.opacity(strong ? 1 : 0.72)
+          : Color.primary.opacity(strong ? 0.34 : hot ? 0.18 : toolbar ? 0.07 : 0),
+        lineWidth: focused ? (strong ? 2.5 : 1.75) : 1
+      ).allowsHitTesting(false)
+    }
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: focused)
+    .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hot)
+    .contentShape(Rectangle())
+    .onHover { hover = $0 }
+    .onTapGesture { target.focus() }
+    .background {
+      if editing {
+        OutsideSearchClick(focus: focus, target: target, toolbar: toolbar)
+          .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) {
+            event in
+            if let window = event.object as? NSWindow, window === target.field?.window,
+              focus.active === target
+            {
+              focus.dismiss()
+            }
+          }
+      }
+    }
+    .onDisappear {
+      if focus.active === target { focus.dismiss() }
+    }
+  }
+}
+
 private final class SearchField: NSTextField {
   var onFocus: (() -> Void)?
-  // AppKit sends textDidBeginEditing only after the user modifies the text.
+  // Don't take automatic initial focus when a window is first presented.
+  override var canBecomeKeyView: Bool { window?.isVisible == true && super.canBecomeKeyView }
+
   override func becomeFirstResponder() -> Bool {
     let focused = super.becomeFirstResponder()
     if focused {
       DispatchQueue.main.async { [weak self] in
-        guard let self, currentEditor() != nil else { return }
+        guard let self, currentEditor() != nil, window?.isKeyWindow == true else { return }
         onFocus?()
       }
     }
@@ -56,16 +150,17 @@ private final class SearchField: NSTextField {
 
 private struct SearchInput: NSViewRepresentable {
   let library: Library
-  @Binding var editing: Bool
+  let target: SearchTarget
+  let role: SearchRole
+  @Binding var text: String
+  private var focus: SearchFocus { library.searchFocus }
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
   func makeNSView(context: Context) -> NSTextField {
     let field = SearchField()
-    field.onFocus = { [weak coordinator = context.coordinator] in
-      coordinator?.input.editing = true
-    }
-    field.placeholderString = "搜索歌曲或艺人"
-    field.setAccessibilityLabel("搜索歌曲或艺人")
+    field.onFocus = { [weak coordinator = context.coordinator] in coordinator?.begin() }
+    field.placeholderString = role.prompt
+    field.setAccessibilityLabel(role.prompt)
     field.isBezeled = false
     field.cell?.sendsActionOnEndEditing = false
     field.drawsBackground = false
@@ -78,41 +173,57 @@ private struct SearchInput: NSViewRepresentable {
     field.delegate = context.coordinator
     field.target = context.coordinator
     field.action = #selector(Coordinator.submit(_:))
-    library.searchField = field
+    target.field = field
+    if role == .toolbar { focus.toolbar = field }
+    if role == .settings { focus.settings = field }
     return field
   }
+
   func updateNSView(_ field: NSTextField, context: Context) {
     context.coordinator.input = self
-    if field.stringValue != library.query
-      && (field.currentEditor() as? NSTextView)?.hasMarkedText() != true
+    if field.isEnabled != context.environment.isEnabled {
+      field.isEnabled = context.environment.isEnabled
+    }
+    if field.stringValue != text && (field.currentEditor() as? NSTextView)?.hasMarkedText() != true
     {
-      field.stringValue = library.query
+      field.stringValue = text
     }
   }
 
   @MainActor final class Coordinator: NSObject, NSTextFieldDelegate {
     var input: SearchInput
     init(_ input: SearchInput) { self.input = input }
-    func controlTextDidBeginEditing(_ notification: Notification) { input.editing = true }
-    func controlTextDidEndEditing(_ notification: Notification) { input.editing = false }
+    func begin() { input.focus.begin(input.target) }
+    func controlTextDidBeginEditing(_ notification: Notification) { begin() }
+    func controlTextDidEndEditing(_ notification: Notification) { input.focus.end(input.target) }
     func controlTextDidChange(_ notification: Notification) {
-      guard let field = notification.object as? NSTextField else { return }
-      input.library.query = field.stringValue
+      guard let field = notification.object as? NSTextField,
+        (field.currentEditor() as? NSTextView)?.hasMarkedText() != true
+      else { return }
+      input.text = field.stringValue
     }
     @objc func submit(_ field: NSTextField) {
       guard (field.currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
-      input.library.query = field.stringValue
-      input.editing = false
+      input.text = field.stringValue
       field.window?.makeFirstResponder(nil)
-      input.library.search()
+      input.focus.end(input.target)
+      if input.role == .toolbar { input.library.search() }
     }
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool
     {
-      guard !textView.hasMarkedText(), selector == #selector(NSResponder.cancelOperation(_:)) else {
-        return false
+      guard !textView.hasMarkedText() else { return false }
+      // Handle Return before the field editor reselects the submitted query.
+      if selector == #selector(NSResponder.insertNewline(_:)), let field = control as? NSTextField {
+        submit(field)
+        return true
       }
-      control.window?.makeFirstResponder(nil)
-      input.editing = false
+      guard selector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+      if input.role != .toolbar && !input.text.isEmpty {
+        input.text = ""
+      } else {
+        control.window?.makeFirstResponder(nil)
+        input.focus.end(input.target)
+      }
       return true
     }
   }
@@ -156,7 +267,6 @@ struct SearchScopes: View {
 
 struct SearchPanel: View {
   @Environment(Library.self) private var lib
-  @Binding var editing: Bool
   @State private var edited = false
   var body: some View {
     let term = lib.searchTerm
@@ -184,15 +294,12 @@ struct SearchPanel: View {
     .onChange(of: lib.query) { _, _ in edited = true }
     .padding(12)
     .background(
-      Color(nsColor: .textBackgroundColor).opacity(0.52), in: RoundedRectangle(cornerRadius: 16)
+      Color(nsColor: .textBackgroundColor).opacity(0.97), in: RoundedRectangle(cornerRadius: 16)
     )
     .miyuvoGlass(16)
+    .contentShape(RoundedRectangle(cornerRadius: 16))
     .shadow(color: .black.opacity(0.14), radius: 14, y: 6)
-    .background(OutsideSearchClick(field: lib.searchField, dismiss: dismiss))
-    .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) {
-      event in
-      if let window = event.object as? NSWindow, window === lib.searchField?.window { dismiss() }
-    }
+    .background(PanelBounds(focus: lib.searchFocus))
   }
 
   // Refocusing the previous results should show the whole list until typing starts.
@@ -238,7 +345,7 @@ struct SearchPanel: View {
   }
 
   private func submit(_ term: String) {
-    dismiss()
+    lib.searchFocus.dismiss()
     lib.query = term
     lib.search()
   }
@@ -250,12 +357,6 @@ struct SearchPanel: View {
     return "在\(name)搜索「\(term)」"
   }
 
-  private func dismiss() {
-    editing = false
-    if let field = lib.searchField, field.currentEditor() != nil {
-      field.window?.makeFirstResponder(nil)
-    }
-  }
 }
 
 private struct SearchSuggestion: View {
@@ -290,30 +391,41 @@ private struct SearchSuggestion: View {
   }
 }
 
-// Let clicks through to the original controls, including the sidebar and player.
-private struct OutsideSearchClick: NSViewRepresentable {
-  weak var field: NSTextField?
-  let dismiss: () -> Void
-
-  final class Coordinator {
-    var monitor: Any?
+private struct PanelBounds: NSViewRepresentable {
+  let focus: SearchFocus
+  func makeNSView(context: Context) -> NSView {
+    let view = NSView()
+    focus.panel = view
+    return view
   }
+  func updateNSView(_ view: NSView, context: Context) {}
+}
+
+// Monitor only the current search box. Never consume the click meant for another control.
+private struct OutsideSearchClick: NSViewRepresentable {
+  let focus: SearchFocus
+  let target: SearchTarget
+  let toolbar: Bool
+  final class Coordinator { var monitor: Any? }
   func makeCoordinator() -> Coordinator { Coordinator() }
   func makeNSView(context: Context) -> NSView {
-    let panel = NSView()
+    let bounds = NSView()
     context.coordinator.monitor = NSEvent.addLocalMonitorForEvents(
       matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
-    ) { [weak panel, weak field] event in
-      guard let panel, let window = panel.window, event.window === window else { return event }
+    ) { [weak bounds] event in
+      guard let bounds, let window = bounds.window, event.window === window, focus.active === target
+      else { return event }
       let point = event.locationInWindow
-      if panel.convert(panel.bounds, to: nil).contains(point) { return event }
-      if let field, field.convert(field.bounds, to: nil).insetBy(dx: -38, dy: -9).contains(point) {
+      if bounds.convert(bounds.bounds, to: nil).contains(point) { return event }
+      if toolbar, let panel = focus.panel, panel.window === window,
+        panel.convert(panel.bounds, to: nil).contains(point)
+      {
         return event
       }
-      dismiss()
+      focus.dismiss()
       return event
     }
-    return panel
+    return bounds
   }
   func updateNSView(_ view: NSView, context: Context) {}
   static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {

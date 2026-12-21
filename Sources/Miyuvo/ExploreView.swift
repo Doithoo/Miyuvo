@@ -27,7 +27,6 @@ struct ExploreView: View {
   @State private var highlighted: TrackSelection?
   private var feed: Discovery { lib.discovery }
   private var home: Bool { page == .discover }
-  let filterFocus: FocusState<Bool>.Binding
   var body: some View {
     @Bindable var discovery = feed
     GeometryReader { geo in
@@ -121,9 +120,7 @@ struct ExploreView: View {
                   HStack {
                     Text("更多榜单").font(.title2.bold())
                     Spacer()
-                    TextField("筛选榜单", text: $discovery.chartFilter).focused(filterFocus)
-                      .textFieldStyle(.roundedBorder).frame(
-                        width: 160)
+                    SearchBox(role: .charts, text: $discovery.chartFilter, width: 160)
                   }
                   if let error = feed.chartError {
                     problem(error)

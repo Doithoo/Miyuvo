@@ -4,6 +4,42 @@ import XCTest
 @testable import Miyuvo
 
 final class InteractionTests: XCTestCase {
+  @MainActor func testSearchFocusHandoffIgnoresLateBlur() {
+    let focus = SearchFocus()
+    let global = SearchTarget()
+    let local = SearchTarget()
+    let toolbar = NSTextField()
+    let filter = NSTextField()
+    global.field = toolbar
+    local.field = filter
+    focus.toolbar = toolbar
+    XCTAssertNil(focus.active)
+    focus.begin(global)
+    XCTAssertTrue(focus.showingPanel)
+    focus.begin(local)
+    focus.end(global)
+    XCTAssertTrue(focus.active === local)
+    XCTAssertFalse(focus.showingPanel)
+    focus.dismiss()
+    XCTAssertNil(focus.active)
+  }
+
+  @MainActor func testClearingSearchFocusPreservesQuery() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let library = Library(root: root)
+    let target = SearchTarget()
+    let field = NSTextField()
+    library.searchFocus.toolbar = field
+    target.field = field
+    library.query = "月光"
+    library.searchFocus.begin(target)
+    library.searchFocus.dismiss()
+    XCTAssertFalse(library.searchFocus.showingPanel)
+    XCTAssertEqual(library.query, "月光")
+    XCTAssertTrue(library.history.isEmpty)
+  }
+
   func testFastHintHandoff() {
     var timing = HintTiming()
     let first = UUID()

@@ -227,7 +227,7 @@ struct CollectionData: Codable {
     data.lists[index].songs.append(contentsOf: missing)
     go(.list(shelf.id))
   }
-  @ObservationIgnored weak var searchField: NSTextField?
+  let searchFocus = SearchFocus()
   @ObservationIgnored var focusWhenReady = false
   func focusSearch() {
     if listening {
@@ -235,8 +235,11 @@ struct CollectionData: Codable {
       listening = false
       return
     }
+    guard let field = searchFocus.toolbar, let window = field.window else {
+      focusWhenReady = true
+      return
+    }
     focusWhenReady = false
-    guard let field = searchField, let window = field.window else { return }
     window.makeKeyAndOrderFront(nil)
     window.makeFirstResponder(field)
     field.selectText(nil)
