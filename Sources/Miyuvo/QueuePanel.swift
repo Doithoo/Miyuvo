@@ -140,7 +140,10 @@ struct QueuePanel: View {
     HStack(spacing: 10) {
       Cover(song.art, 6, seed: song.coverSeed).frame(width: 38, height: 38)
       VStack(alignment: .leading, spacing: 3) {
-        Text(song.name).fontWeight(.medium)
+        HStack(spacing: 6) {
+          Text(song.name).fontWeight(.medium)
+          TrackDownloadBadge(store: lib.downloads, song: song)
+        }
         Text(song.artist).font(.callout).foregroundStyle(.secondary)
       }.frame(maxWidth: .infinity, alignment: .leading)
       Text(song.live ? "直播" : clock(song.duration)).font(.caption).monospacedDigit()

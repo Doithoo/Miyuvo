@@ -42,3 +42,28 @@ struct SidebarRowLabel: View {
     .contentShape(Rectangle())
   }
 }
+
+struct TrackLikeButton: View {
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.colorSchemeContrast) private var contrast
+  let library: Library
+  let song: Song
+  let size: CGFloat
+
+  private var rose: Color {
+    if contrast == .increased {
+      return scheme == .dark
+        ? Color(red: 1, green: 0.61, blue: 0.7) : Color(red: 0.73, green: 0.1, blue: 0.27)
+    }
+    return scheme == .dark
+      ? Color(red: 1, green: 0.42, blue: 0.54) : Color(red: 0.88, green: 0.23, blue: 0.36)
+  }
+
+  var body: some View {
+    let liked = library.liked(song)
+    Glyph(liked ? "heart.fill" : "heart", liked ? "取消喜欢" : "喜欢", size) {
+      library.like(song)
+    }
+    .foregroundStyle(liked ? rose : Color(nsColor: .secondaryLabelColor))
+  }
+}

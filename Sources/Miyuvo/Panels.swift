@@ -81,10 +81,7 @@ struct BottomBar: View {
             TimelineBar(compact: true)
           }
         }
-        Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 14) {
-          lib.like(song)
-        }
-        .foregroundStyle(lib.liked(song) ? Color.primary : Color(nsColor: .secondaryLabelColor))
+        TrackLikeButton(library: lib, song: song, size: 14)
       }
     } else {
       Image(systemName: "waveform").font(.system(size: 22, weight: .semibold)).foregroundStyle(

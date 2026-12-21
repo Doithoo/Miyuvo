@@ -112,7 +112,10 @@ struct CompactPlayer: View {
       HStack(spacing: 12) {
         PlayingCover(art: song?.art ?? "", side: 56, seed: song?.coverSeed ?? "")
         VStack(alignment: .leading, spacing: 5) {
-          Text(song?.name ?? "Miyuvo").font(.headline).lineLimit(1)
+          HStack(spacing: 6) {
+            Text(song?.name ?? "Miyuvo").font(.headline).lineLimit(1)
+            if let song { TrackDownloadBadge(store: player.library.downloads, song: song) }
+          }
           Text(player.failure ?? song?.artist ?? "尚未播放").foregroundStyle(.secondary).lineLimit(1)
         }.frame(maxWidth: .infinity, alignment: .leading)
         if floating {
@@ -139,13 +142,7 @@ struct CompactPlayer: View {
         }.disabled(song == nil)
         Spacer(minLength: 0)
         if let song {
-          Glyph(
-            player.library.liked(song) ? "heart.fill" : "heart",
-            player.library.liked(song) ? "取消喜欢" : "喜欢"
-          ) {
-            player.library.like(song)
-          }
-          .foregroundStyle(player.library.liked(song) ? Color.primary : Color.secondary)
+          TrackLikeButton(library: player.library, song: song, size: 15)
         } else {
           Color.clear.frame(width: 29, height: 29)
         }

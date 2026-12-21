@@ -132,28 +132,136 @@ struct DownloadQueueView: View {
   }
 }
 
-struct TrackDownloadButton: View {
+enum TrackDownloadState: Equatable {
+  case idle, pending, paused, failed, missing
+  case saved(URL)
+
+  init(job: Downloads.Job?, record: OfflineTrack?) {
+    if let job {
+      self = job.paused ? .paused : job.error == nil ? .pending : .failed
+    } else if let record {
+      self = record.available ? .saved(record.file) : .missing
+    } else {
+      self = .idle
+    }
+  }
+
+  var status: String {
+    switch self {
+    case .idle: "未下载"
+    case .pending: "下载中"
+    case .paused: "下载已暂停"
+    case .failed: "下载失败"
+    case .missing: "下载文件不可用"
+    case .saved: "已下载，可离线播放"
+    }
+  }
+
+  var actionLabel: String {
+    switch self {
+    case .idle: "下载当前歌曲"
+    case .pending, .paused, .failed: status + "，查看任务"
+    case .missing: status + "，重新下载当前歌曲"
+    case .saved: "已下载，在 Finder 中显示"
+    }
+  }
+}
+
+extension Downloads {
+  func displayState(for id: String) -> TrackDownloadState {
+    TrackDownloadState(job: jobs.first { $0.id == id }, record: record(id))
+  }
+}
+
+private struct TrackDownloadIcon: View {
   @Environment(\.activeAccent) private var accent
+  @Environment(\.colorScheme) private var scheme
+  @Environment(\.colorSchemeContrast) private var contrast
+  let state: TrackDownloadState
+  let size: CGFloat
+
+  private var teal: Color {
+    if contrast == .increased {
+      return scheme == .dark
+        ? Color(red: 0.5, green: 0.95, blue: 0.82) : Color(red: 0, green: 0.36, blue: 0.32)
+    }
+    return scheme == .dark
+      ? Color(red: 0.34, green: 0.81, blue: 0.72) : Color(red: 0.06, green: 0.5, blue: 0.43)
+  }
+
+  var body: some View {
+    switch state {
+    case .saved, .paused, .pending:
+      // Keep download states distinct from playback and row selection at list size.
+      let color = state == .paused ? Color.secondary : state == .pending ? accent : teal
+      Path { path in
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+          CGPoint(x: size * x / 16, y: size * y / 16)
+        }
+        if state == .paused {
+          for x: CGFloat in [6, 10] {
+            path.move(to: point(x, 2.5))
+            path.addLine(to: point(x, 8.5))
+          }
+        } else if state == .pending {
+          path.move(to: point(8, 1))
+          path.addLine(to: point(8, 9))
+          path.move(to: point(4.5, 5.5))
+          path.addLine(to: point(8, 9))
+          path.addLine(to: point(11.5, 5.5))
+        } else {
+          path.move(to: point(4, 6))
+          path.addLine(to: point(7, 9))
+          path.addLine(to: point(12.5, 2.5))
+        }
+        path.move(to: point(1, 9))
+        path.addLine(to: point(1, 11.5))
+        path.addQuadCurve(to: point(3.5, 14), control: point(1, 14))
+        path.addLine(to: point(12.5, 14))
+        path.addQuadCurve(to: point(15, 11.5), control: point(15, 14))
+        path.addLine(to: point(15, 9))
+      }
+      .stroke(color, style: StrokeStyle(lineWidth: size * 0.115, lineCap: .round, lineJoin: .round))
+      .frame(width: size, height: size)
+    case .idle:
+      Image(systemName: "arrow.down").foregroundStyle(Color(nsColor: .secondaryLabelColor))
+    case .failed, .missing:
+      Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange)
+    }
+  }
+}
+
+struct TrackDownloadBadge: View {
+  let store: Downloads
+  let song: Song
+
+  var body: some View {
+    let state = store.displayState(for: song.id)
+    if state != .idle {
+      TrackDownloadIcon(state: state, size: 13)
+        .font(.system(size: 12, weight: .medium)).fixedSize()
+        .accessibilityLabel(Text(state.status)).hoverHint(state.status)
+    }
+  }
+}
+
+struct TrackDownloadButton: View {
   @Environment(Library.self) var lib
   let song: Song
   var size: CGFloat = 14
+
   var body: some View {
     let store = lib.downloads
-    if let job = store.jobs.first(where: { $0.id == song.id }) {
-      Glyph(
-        job.error == nil ? "arrow.down.to.line" : "exclamationmark.triangle",
-        job.error == nil ? "查看下载任务" : "下载失败，查看任务", size
-      ) {
+    let state = store.displayState(for: song.id)
+    Glyph(icon: TrackDownloadIcon(state: state, size: size), state.actionLabel, size) {
+      switch state {
+      case .pending, .paused, .failed:
         lib.go(.downloads)
-      }.foregroundStyle(job.error == nil ? accent : Color.orange)
-    } else if let saved = store.record(song.id), saved.available {
-      Glyph("checkmark", "已下载，在 Finder 中显示", size) {
-        NSWorkspace.shared.activateFileViewerSelecting([saved.file])
-      }.foregroundStyle(.secondary)
-    } else {
-      Glyph("arrow.down", store.record(song.id) == nil ? "下载当前歌曲" : "重新下载当前歌曲", size) {
+      case .saved(let file):
+        NSWorkspace.shared.activateFileViewerSelecting([file])
+      case .idle, .missing:
         store.ask([song])
-      }.foregroundStyle(Color(nsColor: .secondaryLabelColor))
+      }
     }
   }
 }

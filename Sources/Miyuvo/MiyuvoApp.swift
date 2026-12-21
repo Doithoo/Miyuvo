@@ -307,16 +307,22 @@ extension View {
   }
 }
 
-struct Glyph: View {
+struct Glyph<Icon: View>: View {
   @Environment(\.isEnabled) private var enabled
   let shortcut: String?
-  var icon: String
+  let icon: Icon
   var label: String
   var size: CGFloat = 15
   var action: () -> Void
   @State private var hover = false
   init(
     _ icon: String, _ label: String, _ size: CGFloat = 15, shortcut: String? = nil,
+    action: @escaping () -> Void
+  ) where Icon == Image {
+    self.init(icon: Image(systemName: icon), label, size, shortcut: shortcut, action: action)
+  }
+  init(
+    icon: Icon, _ label: String, _ size: CGFloat, shortcut: String? = nil,
     action: @escaping () -> Void
   ) {
     self.shortcut = shortcut
@@ -327,7 +333,7 @@ struct Glyph: View {
   }
   var body: some View {
     Button(action: action) {
-      Image(systemName: icon).font(.system(size: size, weight: .medium))
+      icon.font(.system(size: size, weight: .medium))
         .frame(width: size + 14, height: size + 14)
         .background(
           .primary.opacity(enabled && hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7)
@@ -555,7 +561,7 @@ struct Sidebar: View {
           row(.likes, "heart")
           if showArtists { row(.directories(false), "music.mic") }
           if showRecords { row(.directories(true), "square.stack") }
-          row(.downloads, "arrow.down.circle")
+          row(.downloads, "tray.and.arrow.down")
           row(.local, "music.note").contextMenu { Button("导入音乐…") { lib.chooseFiles() } }
           HStack {
             section("我的歌单")

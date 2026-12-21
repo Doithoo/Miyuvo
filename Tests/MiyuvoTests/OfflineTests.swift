@@ -66,6 +66,35 @@ final class OfflineTests: XCTestCase {
     XCTAssertEqual(imported.first?.album, song.album)
     XCTAssertEqual(try Data(contentsOf: source), original)
   }
+  @MainActor func testDownloadIndicatorUsesFileAvailability() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let store = Library(root: root).downloads
+    let song = LX.song(source: "wy", name: "Test", artist: "A", duration: 2, meta: ["songId": 123])
+    let file = root.appending(path: "audio.wav")
+    XCTAssertEqual(store.displayState(for: song.id), .idle)
+    try writeAudio(file)
+    try store.persist([OfflineTrack(song: song, file: file, bytes: 200)])
+    XCTAssertEqual(store.displayState(for: song.id), .saved(file))
+    XCTAssertTrue(store.displayState(for: song.id).actionLabel.contains("Finder"))
+    try FileManager.default.removeItem(at: file)
+    XCTAssertEqual(store.displayState(for: song.id), .missing)
+    XCTAssertTrue(store.displayState(for: song.id).actionLabel.contains("重新下载"))
+  }
+
+  @MainActor func testDownloadIndicatorPrioritizesRetryOverStaleRecord() {
+    let song = LX.song(source: "wy", name: "Test", artist: "A", duration: 2, meta: ["songId": 123])
+    let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let old = OfflineTrack(song: song, file: file, bytes: 200)
+    var job = Downloads.Job(song: song, group: nil)
+    XCTAssertEqual(TrackDownloadState(job: job, record: old), .pending)
+    job.error = "传输失败"
+    XCTAssertEqual(TrackDownloadState(job: job, record: old), .failed)
+    job.paused = true
+    XCTAssertEqual(TrackDownloadState(job: job, record: old), .paused)
+    XCTAssertEqual(TrackDownloadState(job: nil, record: old), .missing)
+  }
+
   @MainActor func testOfflineIdentity() async throws {
     let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
     defer { try? FileManager.default.removeItem(at: root) }

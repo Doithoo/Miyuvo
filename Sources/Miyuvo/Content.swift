@@ -73,7 +73,7 @@ struct Content: View {
     switch page {
     case .downloads
     where lib.downloads.records.isEmpty && lib.downloads.jobs.isEmpty && lib.downloads.issue == nil:
-      return ("arrow.down.circle", "还没有已下载的音乐", "在歌曲菜单中选择「下载到本机」，离线时也能收听。")
+      return ("tray.and.arrow.down", "还没有已下载的音乐", "在歌曲菜单中选择「下载到本机」，离线时也能收听。")
     case .local where lib.data.local.isEmpty:
       return ("music.note.house", "还没有本地音乐", "将音频文件或文件夹拖到这里，或按 ⌘O 导入。")
     case .likes where lib.data.likes.isEmpty:
@@ -624,7 +624,10 @@ struct Content: View {
           Cover(song.art, 6, seed: song.coverSeed).frame(
             width: 42, height: 42)
           VStack(alignment: .leading, spacing: 3) {
-            Text(song.name).font(.system(size: 14, weight: .medium))
+            HStack(spacing: 6) {
+              Text(song.name).font(.system(size: 14, weight: .medium))
+              TrackDownloadBadge(store: lib.downloads, song: song)
+            }
             WorkLink(song: song, album: false).font(Design.detail).foregroundStyle(.secondary)
           }.frame(maxWidth: .infinity, alignment: .leading)
           WorkLink(song: song, album: true).foregroundStyle(.secondary).frame(
@@ -1146,6 +1149,7 @@ struct SongRow: View {
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 6) {
             Text(song.name).font(.system(size: 14, weight: active ? .semibold : .medium))
+            TrackDownloadBadge(store: lib.downloads, song: song)
             if variants.count > 1 {
               Menu {
                 ForEach(variants) { option in
@@ -1179,15 +1183,6 @@ struct SongRow: View {
             .foregroundStyle(.secondary).padding(.horizontal, 7).padding(.vertical, 3)
             .background(.primary.opacity(0.05), in: Capsule())
         }
-        if let item = lib.downloads.record(song.id) {
-          Image(
-            systemName: item.available ? "arrow.down" : "exclamationmark.triangle"
-          ).font(.caption).foregroundStyle(.secondary).hoverHint(
-            item.available ? "已下载，可离线播放" : "文件已移动，请重新下载")
-        } else if lib.downloads.jobs.contains(where: { $0.id == song.id }) {
-          Image(systemName: "arrow.down.to.line").foregroundStyle(.secondary).hoverHint(
-            "查看已下载中的任务")
-        }
         if let columns, columns.artist {
           WorkLink(song: song, album: false).foregroundStyle(.secondary).frame(
             width: columns.artistWidth, alignment: .leading)
@@ -1204,10 +1199,7 @@ struct SongRow: View {
         }
       }.frame(height: columns?.rowHeight ?? 56)
         .trackGestures(selected: selected, select: select, play: play)
-      Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 14) {
-        lib.like(song)
-      }
-      .foregroundStyle(lib.liked(song) ? Color.primary : Color.secondary)
+      TrackLikeButton(library: lib, song: song, size: 14)
       Text(song.live ? "直播" : clock(song.duration)).monospacedDigit().font(.system(size: 12))
         .foregroundStyle(.secondary).frame(
           width: TrackColumns.timeWidth, height: columns?.rowHeight ?? 56, alignment: .trailing

@@ -244,10 +244,7 @@ struct ListeningView: View {
   }
 
   private func favorite(_ song: Song) -> some View {
-    Glyph(lib.liked(song) ? "heart.fill" : "heart", lib.liked(song) ? "取消喜欢" : "喜欢", 17) {
-      lib.like(song)
-    }
-    .foregroundStyle(lib.liked(song) ? Color.primary : Color.secondary)
+    TrackLikeButton(library: lib, song: song, size: 17)
   }
 }
 struct CoverPalette {

@@ -14,7 +14,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
     case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 左对齐 居中 右对齐 时间 锁定 校准 菜单栏")
     case .sound: return ("音效", "slider.horizontal.3", "输出 倍速 均衡 淡入淡出 无缝")
-    case .downloads: return ("下载", "arrow.down.circle", "离线 目录 歌词 封面 储存 文件 空间")
+    case .downloads: return ("下载", "tray.and.arrow.down", "离线 目录 歌词 封面 储存 文件 空间")
     case .library: return ("资料库", "books.vertical", "备份 恢复 导入 导出 位置 歌单")
     case .keys: return ("快捷键", "keyboard", "全局 快捷键 按键 录制")
     case .sync: return ("设备同步", "arrow.triangle.2.circlepath.icloud", "配对 共享 iCloud 续听")
