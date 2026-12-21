@@ -58,18 +58,20 @@ struct PulseControls: View {
     let presented = library.presentation(.pulse)
     @Bindable var player = player
     let status = player.showPulse ? player.pulseStyle.title : "律动已关闭"
-    Glyph("waveform", "沉浸播放样式 · " + status) { presented.wrappedValue.toggle() }
-      .foregroundStyle(presented.wrappedValue ? accent : Design.listeningToolColor)
-      .popover(isPresented: presented, arrowEdge: .bottom) {
-        VStack(alignment: .leading, spacing: 10) {
-          HStack {
-            Text("音乐律动").font(.headline)
-            Spacer()
-            Toggle("播放时显示音乐律动", isOn: $player.showPulse).labelsHidden().toggleStyle(.switch)
-          }
-          PulseStylePicker().labelsHidden().tint(Color.accentColor)
-          Text(hint).font(.callout).foregroundStyle(Color.primary.opacity(0.76))
-        }.frame(width: 216, alignment: .leading).padding(16)
-      }
+    Glyph("waveform", "沉浸播放样式 · " + status, Design.listeningToolSize) {
+      presented.wrappedValue.toggle()
+    }
+    .foregroundStyle(presented.wrappedValue ? accent : Design.listeningToolColor)
+    .popover(isPresented: presented, arrowEdge: .bottom) {
+      VStack(alignment: .leading, spacing: 10) {
+        HStack {
+          Text("音乐律动").font(.headline)
+          Spacer()
+          Toggle("播放时显示音乐律动", isOn: $player.showPulse).labelsHidden().toggleStyle(.switch)
+        }
+        PulseStylePicker().labelsHidden().tint(Color.accentColor)
+        Text(hint).font(.callout).foregroundStyle(Color.primary.opacity(0.76))
+      }.frame(width: 216, alignment: .leading).padding(16)
+    }
   }
 }

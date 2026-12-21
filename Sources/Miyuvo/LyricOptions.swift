@@ -188,10 +188,12 @@ struct LyricControls: View {
   @Environment(\.activeAccent) private var accent
 
   var body: some View {
-    Glyph("quote.bubble", "歌词设置", weight: .regular) { presented.wrappedValue.toggle() }
-      .foregroundStyle(presented.wrappedValue ? accent : Design.listeningToolColor)
-      .popover(isPresented: presented, arrowEdge: .bottom) { options }
-      .onDisappear { presented.wrappedValue = false }
+    Glyph(Design.lyricsSymbol, "歌词设置", Design.listeningToolSize, weight: .regular) {
+      presented.wrappedValue.toggle()
+    }
+    .foregroundStyle(presented.wrappedValue ? accent : Design.listeningToolColor)
+    .popover(isPresented: presented, arrowEdge: .bottom) { options }
+    .onDisappear { presented.wrappedValue = false }
   }
 
   private var options: some View {

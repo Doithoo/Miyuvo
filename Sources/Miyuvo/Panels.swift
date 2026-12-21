@@ -181,7 +181,9 @@ struct PlaybackTools: View {
     let desktop = player.panels.lyricsVisible
     let hint = player.listeningOptionsHint
     // AppKit otherwise describes this symbol as “Edit” on the native menu button.
-    let symbol = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: hint)
+    let size = Design.listeningToolSize
+    let symbol = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: hint)?
+      .withSymbolConfiguration(.init(pointSize: size, weight: .regular))
     return Menu {
       if player.current?.live != true {
         Menu {
@@ -205,7 +207,7 @@ struct PlaybackTools: View {
       }
     } label: {
       (symbol.map(Image.init(nsImage:)) ?? Image(systemName: "slider.horizontal.3"))
-        .font(.system(size: 15, weight: .medium))
+        .font(.system(size: size, weight: .regular))
         .frame(width: 29, height: 29).contentShape(Rectangle())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 29, height: 29)
       .contentShape(Rectangle()).tint(Design.listeningToolColor)
@@ -270,10 +272,11 @@ struct PlaybackTools: View {
   private var volume: some View {
     @Bindable var player = player
     let presented = immersive ? library.presentation(.volume) : $barVolume
-    let icon = volumeIcon(filled: !immersive)
+    let size = immersive ? Design.listeningToolSize : 16
     let tint = presented.wrappedValue ? accent : Design.listeningToolColor
     return Glyph(
-      icon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16, weight: immersive ? .regular : .medium
+      volumeIcon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", size,
+      weight: immersive ? .regular : .medium
     ) {
       presented.wrappedValue.toggle()
     }
@@ -281,7 +284,7 @@ struct PlaybackTools: View {
     .background(VolumeWheel(player: player))
     .popover(isPresented: presented, arrowEdge: immersive ? .bottom : .top) {
       HStack(spacing: 9) {
-        Glyph(volumeIcon(filled: true), player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
+        Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
         Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
         Text(player.volumePercent).monospacedDigit().font(.caption).frame(
           width: 35)
@@ -290,11 +293,10 @@ struct PlaybackTools: View {
     .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { mute() } }
     .onChange(of: library.listening) { barVolume = false }
   }
-  private func volumeIcon(filled: Bool) -> String {
-    let suffix = filled ? ".fill" : ""
-    if player.volume == 0 { return "speaker.slash" + suffix }
+  private var volumeIcon: String {
+    if player.volume == 0 { return "speaker.slash.fill" }
     let waves = player.volume < 0.35 ? 1 : player.volume < 0.75 ? 2 : 3
-    return "speaker.wave.\(waves)" + suffix
+    return "speaker.wave.\(waves).fill"
   }
   private func mute() {
     if player.volume == 0 {

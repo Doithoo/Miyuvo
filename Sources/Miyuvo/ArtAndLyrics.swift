@@ -1,6 +1,8 @@
 import SwiftUI
 
 enum Design {
+  static let lyricsSymbol = "captions.bubble"
+  static let listeningToolSize: CGFloat = 15
   static let listeningToolColor = Color(nsColor: .labelColor)
   static let pageTitle = Font.system(size: 23, weight: .bold)
   static let coverRadius: CGFloat = 9
