@@ -4,22 +4,20 @@ struct BottomBar: View {
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var coverHovered = false
 
-  @State private var details = false
   var body: some View {
-    HStack(spacing: 12) {
-      transport.frame(width: 158)
-      HStack(spacing: 5) {
-        nowPlaying.frame(maxWidth: .infinity)
-        if player.current != nil {
-          Glyph("info.circle", "播放信息与诊断", 14) { details.toggle() }
-            .popover(isPresented: $details) { PlaybackInformation() }
-        }
-        if let song = player.current, song.supportsDownload {
-          TrackDownloadButton(song: song).fixedSize()
-        }
-        PlaybackTools(immersive: false).fixedSize(horizontal: true, vertical: false)
+    HStack(spacing: 10) {
+      transport.frame(width: 158).padding(.trailing, 6)
+      nowPlaying.frame(maxWidth: .infinity)
+      if let song = player.current {
+        HStack(spacing: 5) {
+          TrackLikeButton(library: lib, song: song, size: 14)
+          if song.supportsDownload { TrackDownloadButton(song: song) }
+        }.fixedSize()
       }
+      PlaybackTools(immersive: false).fixedSize(horizontal: true, vertical: false)
     }.padding(.horizontal, 14).frame(height: Layout.playerHeight)
       .miyuvoGlass(Layout.playerHeight / 2)
   }
@@ -42,7 +40,7 @@ struct BottomBar: View {
               .offset(x: player.playing ? 0 : 1)
           }
         }.frame(width: 32, height: 36).contentShape(Rectangle())
-      }.buttonStyle(ArtworkButton()).disabled(player.current == nil)
+      }.buttonStyle(ArtworkButton()).modifier(ControlHover()).disabled(player.current == nil)
         .controlHint(player.playAction, shortcut: "空格")
       Glyph("forward.fill", "下一首", 15, shortcut: "⌘→") { player.next() }.disabled(
         player.queue.isEmpty)
@@ -60,8 +58,23 @@ struct BottomBar: View {
           lib.listening = true
         } label: {
           PlayingCover(art: song.art, side: 36, seed: song.coverSeed)
+            .overlay {
+              RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.37))
+                .overlay {
+                  Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.24), radius: 1, y: 1)
+                }
+                .opacity(coverHovered ? 1 : 0)
+                .animation(reduceMotion ? nil : Design.hover, value: coverHovered)
+                .allowsHitTesting(false).accessibilityHidden(true)
+            }
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.06)))
-        }.buttonStyle(ArtworkButton()).controlHint("展开正在播放与歌词")
+            .contentShape(Rectangle())
+        }.buttonStyle(ArtworkButton()).onHover { coverHovered = $0 }
+          .onChange(of: lib.listening) { coverHovered = false }
+          .controlHint("展开正在播放与歌词")
+          .modifier(PlaybackDetailsMenu())
         VStack(spacing: 1) {
           Button {
             lib.listening = true
@@ -79,7 +92,9 @@ struct BottomBar: View {
             }.lineLimit(1).frame(maxWidth: .infinity).contentShape(Rectangle())
           }.buttonStyle(.plain).hoverHint(
             ["展开正在播放与歌词", song.name, song.artist, player.route].filter { !$0.isEmpty }.joined(
-              separator: " · "))
+              separator: " · ")
+          )
+          .modifier(PlaybackDetailsMenu())
           if song.live {
             Label("直播", systemImage: "waveform").font(.system(size: 10, weight: .medium))
               .foregroundStyle(.secondary).frame(height: 16)
@@ -87,7 +102,6 @@ struct BottomBar: View {
             TimelineBar(compact: true)
           }
         }
-        TrackLikeButton(library: lib, song: song, size: 14)
       }
     } else {
       Image(systemName: "waveform").font(.system(size: 22, weight: .semibold)).foregroundStyle(
@@ -96,7 +110,27 @@ struct BottomBar: View {
       .accessibilityLabel("尚未播放")
     }
   }
+}
 
+private struct PlaybackDetailsMenu: ViewModifier {
+  @Environment(Player.self) private var player
+  @Environment(Library.self) private var library
+  @State private var presented = false
+
+  func body(content: Self.Content) -> some View {
+    content.contextMenu {
+      Text(player.origin)
+      Divider()
+      Button {
+        presented = true
+      } label: {
+        Label("播放信息与诊断…", systemImage: "info.circle")
+      }
+    }
+    .accessibilityAction(named: "播放信息与诊断") { presented = true }
+    .popover(isPresented: $presented) { PlaybackInformation() }
+    .onChange(of: library.listening) { presented = false }
+  }
 }
 
 struct PlaybackTools: View {
@@ -130,9 +164,10 @@ struct PlaybackTools: View {
         Image(systemName: player.sleepActive ? "moon.fill" : "moon")
           .font(.system(size: 14))
           .frame(width: 28, height: 28).contentShape(Rectangle())
-      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28)
+      }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28)
+        .contentShape(Rectangle())
         .tint(player.sleepActive ? accent : Color(nsColor: .secondaryLabelColor))
-        .controlHint(player.sleepHint)
+        .modifier(ControlHover()).controlHint(player.sleepHint)
       if immersive {
         if player.hasLyrics { LyricControls().id(player.current?.id) }
         let desktop = player.panels.lyricsVisible
@@ -141,12 +176,9 @@ struct PlaybackTools: View {
           shortcut: "⇧⌘L"
         ) { player.panels.toggleLyrics(player) }
         .foregroundStyle(desktop ? accent : Color.primary)
-      } else {
-        Glyph("quote.bubble", "展开正在播放与歌词", 16) { lib.listening = true }.disabled(
-          player.current == nil)
       }
       Glyph("list.bullet", lib.queueAction, 17, shortcut: "⌘4") { lib.toggleQueue() }
-        .foregroundStyle(lib.showingQueue ? accent : Color(nsColor: .labelColor))
+        .foregroundStyle(lib.showingQueue ? accent : Color(nsColor: .secondaryLabelColor))
       Divider().frame(height: 16).padding(.horizontal, 2)
       if player.current?.live != true {
         Menu {
@@ -158,15 +190,19 @@ struct PlaybackTools: View {
         } label: {
           Text(String(format: "%g×", player.speed))
             .font(.system(size: 12, weight: .medium)).monospacedDigit()
-            .foregroundStyle(player.speed == 1 ? Color(nsColor: .labelColor) : accent)
+            .foregroundStyle(player.speed == 1 ? Color(nsColor: .secondaryLabelColor) : accent)
             .frame(width: 38, height: 28).contentShape(Rectangle())
-        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 38)
-          .tint(player.speed == 1 ? Color(nsColor: .labelColor) : accent)
-          .controlHint("播放速度 · " + String(format: "%g×", player.speed))
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(
+          width: 38, height: 28
+        )
+        .contentShape(Rectangle())
+        .tint(player.speed == 1 ? Color(nsColor: .secondaryLabelColor) : accent)
+        .modifier(ControlHover()).controlHint("播放速度 · " + String(format: "%g×", player.speed))
       }
       Glyph(volumeIcon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16) {
         showVolume.toggle()
       }
+      .foregroundStyle(Color(nsColor: .secondaryLabelColor))
       .background(VolumeWheel(player: player))
       .popover(isPresented: $showVolume, arrowEdge: immersive ? .bottom : .top) {
         HStack(spacing: 9) {

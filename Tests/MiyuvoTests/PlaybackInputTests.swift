@@ -5,6 +5,28 @@ import XCTest
 @testable import Miyuvo
 
 final class PlaybackInputTests: XCTestCase {
+  @MainActor func testPlaybackDetailsFollowCurrentSourceAndRequestedQuality() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let player = Player(Library(root: root), system: false)
+    defer { player.shutdown() }
+    var song = Catalog.stations[0]
+    player.append([song])
+    XCTAssertEqual(player.playbackDetails.first, "来源 · 网络电台")
+    song.source = "local"
+    player.queue = [song]
+    XCTAssertEqual(player.playbackDetails.first, "来源 · 本地文件")
+    song.source = "mg"
+    song.meta = "{}"
+    player.queue = [song]
+    XCTAssertEqual(player.origin, "咪咕")
+    player.route = "测试音源 · 酷我 · 320k"
+    XCTAssertEqual(player.origin, player.route)
+    XCTAssertEqual(player.playbackDetails.first, "来源与请求音质 · 测试音源 · 酷我 · 320k")
+    player.route = "已下载"
+    XCTAssertEqual(player.playbackDetails.first, "来源 · 已下载 · 咪咕")
+  }
+
   func testOnlyScrollOverSpeakerWithNoMomentumChangesVolume() {
     var scroll = VolumeScroll()
     func accepts(_ x: CGFloat, _ phase: NSEvent.Phase = [], momentum: NSEvent.Phase = []) -> Bool {

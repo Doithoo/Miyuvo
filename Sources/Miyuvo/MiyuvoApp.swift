@@ -315,14 +315,23 @@ extension View {
   }
 }
 
-struct Glyph<Icon: View>: View {
+struct ControlHover: ViewModifier {
   @Environment(\.isEnabled) private var enabled
+  @State private var hover = false
+
+  func body(content: Self.Content) -> some View {
+    content.background(
+      Color.primary.opacity(enabled && hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7)
+    ).onHover { hover = $0 }
+  }
+}
+
+struct Glyph<Icon: View>: View {
   let shortcut: String?
   let icon: Icon
   var label: String
   var size: CGFloat = 15
   var action: () -> Void
-  @State private var hover = false
   init(
     _ icon: String, _ label: String, _ size: CGFloat = 15, shortcut: String? = nil,
     action: @escaping () -> Void
@@ -343,11 +352,8 @@ struct Glyph<Icon: View>: View {
     Button(action: action) {
       icon.font(.system(size: size, weight: .medium))
         .frame(width: size + 14, height: size + 14)
-        .background(
-          .primary.opacity(enabled && hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7)
-        )
         .contentShape(Rectangle())
-    }.buttonStyle(.plain).controlHint(label, shortcut: shortcut).onHover { hover = $0 }
+    }.buttonStyle(.plain).modifier(ControlHover()).controlHint(label, shortcut: shortcut)
   }
 }
 

@@ -211,17 +211,14 @@ struct Line: Identifiable, Equatable {
   var origin: String {
     guard let song = current else { return "暂无播放" }
     if song.local { return "本地文件" }
-    if library.downloads.file(song) != nil && (route == "已下载" || route.isEmpty) {
-      return "已下载 · " + Provider.platform(of: song).rawValue
-    }
     if song.live { return "网络电台" }
-    return route.isEmpty ? Provider.platform(of: song).rawValue : route
+    if !route.isEmpty && route != "已下载" { return route }
+    let platform = song.source == "mg" ? "咪咕" : Provider.platform(of: song).rawValue
+    return route == "已下载" || library.downloads.file(song) != nil ? "已下载 · " + platform : platform
   }
   var playbackDetails: [String] {
-    var info = [
-      route.isEmpty
-        ? (current?.local == true ? "本地音乐" : current?.source ?? "") : "来源与请求音质 · " + route
-    ]
+    let label = route.isEmpty || route == "已下载" ? "来源" : "来源与请求音质"
+    var info = [label + " · " + origin]
     if let local {
       info.append(local.formatInfo)
       if sound.equalize { info.append("均衡器已开启") }
