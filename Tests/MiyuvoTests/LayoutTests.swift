@@ -151,6 +151,30 @@ extension LayoutTests {
     }
   }
 
+  @MainActor func testLyricScrollerBoundsShortAndLongSongs() {
+    let bar = LyricScroller(frame: NSRect(x: 0, y: 0, width: 15, height: 500))
+    bar.scrollerStyle = .legacy
+    for (proportion, expected): (CGFloat, CGFloat) in [(0.01, 32), (0.12, 60), (0.9, 88)] {
+      bar.knobProportion = proportion
+      XCTAssertEqual(bar.knobProportion * bar.bounds.height, expected, accuracy: 1)
+      bar.doubleValue = 0
+      let first = bar.rect(for: .knob)
+      bar.doubleValue = 1
+      let last = bar.rect(for: .knob)
+      XCTAssertGreaterThan(first.width, 6)
+      XCTAssertLessThan(first.maxY, last.minY)
+      XCTAssertEqual(last.maxY, bar.bounds.maxY, accuracy: 4)
+    }
+    bar.knobProportion = 1
+    XCTAssertEqual(bar.knobProportion, 1)
+  }
+
+  @MainActor func testLyricScrollerPreservesTravelInCompactWindows() {
+    let bar = LyricScroller(frame: NSRect(x: 0, y: 0, width: 15, height: 280))
+    bar.knobProportion = 0.75
+    XCTAssertEqual(bar.knobProportion, 0.2, accuracy: 0.001)
+  }
+
   func testImmersiveLyricHierarchy() {
     for width: CGFloat in [280, 340, 410, 480, 540, 600] {
       let sizes = [0.85, 1.0, 1.18, 1.35].map {

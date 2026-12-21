@@ -314,6 +314,7 @@ private struct Lyrics: View {
   var body: some View {
     let lines = player.lyrics
     let active = player.activeLine
+    let gutter = min(20, width * 0.045)
     let typography = LyricTypography(
       width: width, preset: player.words.size, translationRatio: ratio)
     ScrollViewReader { proxy in
@@ -324,12 +325,15 @@ private struct Lyrics: View {
             lyricRow(line, current: active == line.id, typography: typography)
           }
         }.padding(.vertical, height / 2)
-      }.scrollIndicators(.hidden)
+          .padding(.trailing, gutter)
+          .background(LyricScrollMarker { browsing = true })
+      }.contentMargins(.vertical, height * 0.12, for: .scrollIndicators)
         .mask(
           LinearGradient(
             colors: [.clear, .black, .black, .black, .clear], startPoint: .top, endPoint: .bottom)
         )
-        .background(ScrollObserver { browsing = true })
+        // Use the outside margin for the scroller, preserving lyric wrapping and centering.
+        .padding(.trailing, -gutter)
         .overlay(alignment: .bottom) {
           if browsing {
             Button("回到当前歌词") {

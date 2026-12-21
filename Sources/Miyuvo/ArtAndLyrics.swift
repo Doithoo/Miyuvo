@@ -108,27 +108,3 @@ struct LyricText: View {
     }
   }
 }
-
-struct ScrollObserver: NSViewRepresentable {
-  var scrolled: () -> Void
-  func makeNSView(context: Context) -> NSView {
-    let view = NSView()
-    context.coordinator.token = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) {
-      [weak view] event in
-      if let view, let window = view.window, window == event.window,
-        view.bounds.contains(view.convert(event.locationInWindow, from: nil)),
-        abs(event.scrollingDeltaY) > 0
-      {
-        scrolled()
-      }
-      return event
-    }
-    return view
-  }
-  func updateNSView(_ view: NSView, context: Context) {}
-  class Coordinator {
-    var token: Any?
-    deinit { if let token { NSEvent.removeMonitor(token) } }
-  }
-  func makeCoordinator() -> Coordinator { Coordinator() }
-}
