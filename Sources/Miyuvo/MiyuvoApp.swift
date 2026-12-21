@@ -331,26 +331,31 @@ struct Glyph<Icon: View>: View {
   let icon: Icon
   var label: String
   var size: CGFloat = 15
+  let weight: Font.Weight
   var action: () -> Void
   init(
-    _ icon: String, _ label: String, _ size: CGFloat = 15, shortcut: String? = nil,
+    _ icon: String, _ label: String, _ size: CGFloat = 15, weight: Font.Weight = .medium,
+    shortcut: String? = nil,
     action: @escaping () -> Void
   ) where Icon == Image {
-    self.init(icon: Image(systemName: icon), label, size, shortcut: shortcut, action: action)
+    self.init(
+      icon: Image(systemName: icon), label, size, weight: weight, shortcut: shortcut, action: action)
   }
   init(
-    icon: Icon, _ label: String, _ size: CGFloat, shortcut: String? = nil,
+    icon: Icon, _ label: String, _ size: CGFloat, weight: Font.Weight = .medium,
+    shortcut: String? = nil,
     action: @escaping () -> Void
   ) {
     self.shortcut = shortcut
     self.icon = icon
     self.label = label
     self.size = size
+    self.weight = weight
     self.action = action
   }
   var body: some View {
     Button(action: action) {
-      icon.font(.system(size: size, weight: .medium))
+      icon.font(.system(size: size, weight: weight))
         .frame(width: size + 14, height: size + 14)
         .contentShape(Rectangle())
     }.buttonStyle(.plain).modifier(ControlHover()).controlHint(label, shortcut: shortcut)

@@ -272,7 +272,9 @@ struct PlaybackTools: View {
     let presented = immersive ? library.presentation(.volume) : $barVolume
     let icon = volumeIcon(filled: !immersive)
     let tint = presented.wrappedValue ? accent : Design.listeningToolColor
-    return Glyph(icon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16) {
+    return Glyph(
+      icon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16, weight: immersive ? .regular : .medium
+    ) {
       presented.wrappedValue.toggle()
     }
     .foregroundStyle(immersive ? tint : secondary)
