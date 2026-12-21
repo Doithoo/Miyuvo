@@ -151,6 +151,40 @@ extension LayoutTests {
     }
   }
 
+  @MainActor func testLyricIndicatorFollowsManualInputOnly() async throws {
+    let activity = LyricScrollActivity()
+    let bar = LyricScroller(frame: NSRect(x: 0, y: 0, width: 15, height: 500))
+    bar.activity = activity
+    bar.doubleValue = 0.65
+    XCTAssertFalse(activity.visible)
+    XCTAssertNil(bar.hitTest(NSPoint(x: 7, y: 250)))
+    activity.scrolled()
+    XCTAssertTrue(activity.visible)
+    try await Task.sleep(for: .milliseconds(450))
+    activity.scrolled()
+    try await Task.sleep(for: .milliseconds(400))
+    XCTAssertTrue(activity.visible)
+    try await Task.sleep(for: .milliseconds(450))
+    XCTAssertFalse(activity.visible)
+    XCTAssertEqual(bar.doubleValue, 0.65, accuracy: 0.001)
+  }
+
+  @MainActor func testLyricIndicatorStaysVisibleWhileDraggingAndResetsOnReturn() async throws {
+    let activity = LyricScrollActivity()
+    activity.scrolled()
+    activity.setDragging(true)
+    try await Task.sleep(for: .milliseconds(850))
+    XCTAssertTrue(activity.visible)
+    activity.setDragging(false)
+    XCTAssertTrue(activity.visible)
+    activity.reset()
+    XCTAssertFalse(activity.visible)
+    activity.scrolled()
+    XCTAssertTrue(activity.visible)
+    try await Task.sleep(for: .milliseconds(850))
+    XCTAssertFalse(activity.visible)
+  }
+
   @MainActor func testLyricScrollerBoundsShortAndLongSongs() {
     let bar = LyricScroller(frame: NSRect(x: 0, y: 0, width: 15, height: 500))
     bar.scrollerStyle = .legacy

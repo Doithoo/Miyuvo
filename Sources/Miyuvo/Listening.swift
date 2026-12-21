@@ -300,6 +300,7 @@ struct CoverPalette {
 
 private struct Lyrics: View {
   @State private var browsing = false
+  @State private var scrollActivity = LyricScrollActivity()
   @State private var selected = Set<Int>()
   @State private var hover: Int?
   @AppStorage("translationRatio") private var ratio = 0.72
@@ -326,12 +327,20 @@ private struct Lyrics: View {
           }
         }.padding(.vertical, height / 2)
           .padding(.trailing, gutter)
-          .background(LyricScrollMarker { browsing = true })
-      }.contentMargins(.vertical, height * 0.12, for: .scrollIndicators)
-        .mask(
-          LinearGradient(
-            colors: [.clear, .black, .black, .black, .clear], startPoint: .top, endPoint: .bottom)
-        )
+          .background(LyricScrollMarker(activity: scrollActivity) { browsing = true })
+      }.contentMargins(.vertical, 8, for: .scrollIndicators)
+        .mask {
+          // Fade only the lyrics at the edges. The entire rail must remain readable.
+          HStack(spacing: 0) {
+            LinearGradient(
+              colors: [.clear, .black, .black, .black, .clear], startPoint: .top, endPoint: .bottom)
+            Rectangle().frame(width: 18)
+              .opacity(scrollActivity.visible ? 1 : 0)
+              .animation(
+                reduce || scrollActivity.visible ? nil : .easeOut(duration: 0.2),
+                value: scrollActivity.visible)
+          }
+        }
         // Use the outside margin for the scroller, preserving lyric wrapping and centering.
         .padding(.trailing, -gutter)
         .overlay(alignment: .bottom) {
@@ -341,6 +350,10 @@ private struct Lyrics: View {
               proxy.scrollTo(active ?? 0, anchor: .center)
             }.buttonStyle(ListActionStyle())
           }
+        }
+        .onDisappear { scrollActivity.reset() }
+        .onChange(of: browsing) {
+          if !browsing { scrollActivity.reset() }
         }
         .onChange(of: player.current?.id) {
           browsing = false
