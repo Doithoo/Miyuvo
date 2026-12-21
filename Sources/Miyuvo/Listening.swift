@@ -345,10 +345,16 @@ private struct Lyrics: View {
         .padding(.trailing, -gutter)
         .overlay(alignment: .bottom) {
           if browsing {
-            Button("回到当前歌词") {
+            Button {
               browsing = false
-              proxy.scrollTo(active ?? 0, anchor: .center)
-            }.buttonStyle(ListActionStyle())
+            } label: {
+              Label("回到当前歌词", systemImage: "waveform")
+                .font(.system(size: 12, weight: .medium))
+                .padding(.horizontal, 13).frame(height: 30)
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain).miyuvoGlass(15)
+            .padding(.bottom, 4)
           }
         }
         .onDisappear { scrollActivity.reset() }
@@ -368,10 +374,12 @@ private struct Lyrics: View {
         .onChange(of: player.words.translation) {
           if !browsing { proxy.scrollTo(active ?? 0, anchor: .center) }
         }
-        .onChange(of: active, initial: true) { old, i in
-          guard !browsing else { return }
-          withAnimation(reduce || old == nil ? nil : .easeInOut(duration: 0.3)) {
-            proxy.scrollTo(i ?? 0, anchor: .center)
+        .onChange(of: browsing ? nil : (active ?? 0), initial: true) { old, target in
+          // Resuming the same lyric also changes the target from nil to its row ID.
+          guard let target else { return }
+          let motion: Animation = old == nil ? .easeOut(duration: 0.22) : .easeInOut(duration: 0.3)
+          withAnimation(reduce || old == target ? nil : motion) {
+            proxy.scrollTo(target, anchor: .center)
           }
         }
     }.id(player.current?.id)
@@ -414,7 +422,7 @@ private struct Lyrics: View {
       )
       .onHover { hover = $0 ? line.id : nil }
       .overlay(alignment: alignment == .right ? .topLeading : .topTrailing) {
-        if hover == line.id {
+        if hover == line.id, !scrollActivity.visible {
           Text(clock(line.time + player.delay)).font(.caption.monospacedDigit()).foregroundStyle(
             .secondary
           ).offset(y: -16).allowsHitTesting(false)

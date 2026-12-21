@@ -2,38 +2,44 @@ import SwiftUI
 
 // Browsing can last indefinitely. The indicator only follows recent manual input.
 @MainActor @Observable final class LyricScrollActivity {
-  private(set) var visible = false
+  private(set) var scrolling = false
+  private(set) var hovering = false
+  private(set) var dragging = false
+  var visible: Bool { scrolling || hovering || dragging }
+
   @ObservationIgnored private var pending: Task<Void, Never>?
-  @ObservationIgnored private var dragging = false
   @ObservationIgnored private var deadline = ContinuousClock.now
 
   func scrolled() {
-    if !visible { visible = true }
-    deadline = .now + .milliseconds(700)
-    // A trackpad can deliver many events per frame. Keep a single timer per burst.
-    guard !dragging, pending == nil else { return }
+    if !scrolling { scrolling = true }
+    deadline = .now + .milliseconds(950)
+    // One timer for the entire gesture, including momentum.
+    guard pending == nil else { return }
     pending = Task { [weak self] in
       while let end = self?.deadline, end > .now {
         do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
       }
       guard !Task.isCancelled else { return }
-      self?.visible = false
+      self?.scrolling = false
       self?.pending = nil
     }
   }
 
+  func setHovering(_ value: Bool) {
+    if hovering != value { hovering = value }
+  }
+
   func setDragging(_ value: Bool) {
     dragging = value
-    pending?.cancel()
-    pending = nil
-    scrolled()
+    if !value { scrolled() }
   }
 
   func reset() {
     pending?.cancel()
     pending = nil
     dragging = false
-    visible = false
+    hovering = false
+    scrolling = false
   }
 }
 
@@ -50,13 +56,18 @@ final class LyricScroller: NSScroller {
 
   override func trackKnob(with event: NSEvent) {
     activity?.setDragging(true)
-    defer { activity?.setDragging(false) }
+    needsDisplay = true
+    defer {
+      activity?.setDragging(false)
+      needsDisplay = true
+    }
     super.trackKnob(with: event)
   }
 
-  private var hovering = false {
-    didSet { needsDisplay = true }
+  private var expanded: Bool {
+    activity?.hovering == true || activity?.dragging == true
   }
+
   private var tracking: NSTrackingArea?
 
   override func updateTrackingAreas() {
@@ -71,15 +82,17 @@ final class LyricScroller: NSScroller {
 
   override func mouseEntered(with event: NSEvent) {
     super.mouseEntered(with: event)
-    hovering = true
+    activity?.setHovering(true)
+    needsDisplay = true
   }
 
   override func mouseExited(with event: NSEvent) {
     super.mouseExited(with: event)
-    hovering = false
+    activity?.setHovering(false)
+    needsDisplay = true
   }
 
-  // Apply the same bounds to the draggable knob and its rendering.
+  // Keep the native visible fraction. Only very long documents need a larger grip.
   override var knobProportion: CGFloat {
     get { super.knobProportion }
     set {
@@ -88,19 +101,19 @@ final class LyricScroller: NSScroller {
         super.knobProportion = newValue
         return
       }
-      super.knobProportion = min(0.20, min(88 / height, max(32 / height, newValue)))
+      super.knobProportion = max(min(0.2, 34 / height), newValue)
     }
   }
 
   override func drawKnobSlot(in slotRect: NSRect, highlight flag: Bool) {
-    drawCapsule(in: slotRect, width: hovering ? 6 : 4, opacity: hovering ? 0.075 : 0.045)
+    drawCapsule(in: slotRect, width: expanded ? 7 : 3, opacity: expanded ? 0.085 : 0.045)
   }
 
   override func drawKnob() {
-    let engaged = hovering || hitPart == .knob
+    let engaged = expanded || hitPart == .knob
     let highContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-    let opacity: CGFloat = highContrast ? 0.68 : (engaged ? 0.46 : 0.29)
-    drawCapsule(in: rect(for: .knob), width: engaged ? 6 : 4, opacity: opacity)
+    let opacity: CGFloat = highContrast ? 0.68 : (engaged ? 0.43 : 0.25)
+    drawCapsule(in: rect(for: .knob), width: engaged ? 7 : 4, opacity: opacity)
   }
 
   private func drawCapsule(in slot: NSRect, width: CGFloat, opacity: CGFloat) {

@@ -162,9 +162,9 @@ extension LayoutTests {
     XCTAssertTrue(activity.visible)
     try await Task.sleep(for: .milliseconds(450))
     activity.scrolled()
-    try await Task.sleep(for: .milliseconds(400))
+    try await Task.sleep(for: .milliseconds(650))
     XCTAssertTrue(activity.visible)
-    try await Task.sleep(for: .milliseconds(450))
+    try await Task.sleep(for: .milliseconds(500))
     XCTAssertFalse(activity.visible)
     XCTAssertEqual(bar.doubleValue, 0.65, accuracy: 0.001)
   }
@@ -173,7 +173,7 @@ extension LayoutTests {
     let activity = LyricScrollActivity()
     activity.scrolled()
     activity.setDragging(true)
-    try await Task.sleep(for: .milliseconds(850))
+    try await Task.sleep(for: .milliseconds(1100))
     XCTAssertTrue(activity.visible)
     activity.setDragging(false)
     XCTAssertTrue(activity.visible)
@@ -181,14 +181,38 @@ extension LayoutTests {
     XCTAssertFalse(activity.visible)
     activity.scrolled()
     XCTAssertTrue(activity.visible)
-    try await Task.sleep(for: .milliseconds(850))
+    try await Task.sleep(for: .milliseconds(1100))
+    XCTAssertFalse(activity.visible)
+  }
+
+  @MainActor func testLyricEdgeAllowsDirectDragAndKeepsIndicatorAvailable() async throws {
+    let activity = LyricScrollActivity()
+    let bar = LyricScroller(frame: NSRect(x: 0, y: 0, width: 15, height: 500))
+    bar.activity = activity
+    activity.setHovering(true)
+    XCTAssertTrue(activity.visible)
+    XCTAssertFalse(activity.scrolling)
+    XCTAssertNotNil(bar.hitTest(NSPoint(x: 7, y: 250)))
+    activity.scrolled()
+    try await Task.sleep(for: .milliseconds(1100))
+    XCTAssertFalse(activity.scrolling)
+    XCTAssertTrue(activity.visible)
+    activity.setDragging(true)
+    activity.setHovering(false)
+    XCTAssertTrue(activity.visible)
+    activity.reset()
+    XCTAssertFalse(activity.visible)
+    activity.setHovering(true)
+    activity.setHovering(false)
     XCTAssertFalse(activity.visible)
   }
 
   @MainActor func testLyricScrollerBoundsShortAndLongSongs() {
     let bar = LyricScroller(frame: NSRect(x: 0, y: 0, width: 15, height: 500))
     bar.scrollerStyle = .legacy
-    for (proportion, expected): (CGFloat, CGFloat) in [(0.01, 32), (0.12, 60), (0.9, 88)] {
+    for (proportion, expected): (CGFloat, CGFloat) in [
+      (0.01, 34), (0.12, 60), (0.4, 200), (0.9, 450),
+    ] {
       bar.knobProportion = proportion
       XCTAssertEqual(bar.knobProportion * bar.bounds.height, expected, accuracy: 1)
       bar.doubleValue = 0
@@ -196,17 +220,17 @@ extension LayoutTests {
       bar.doubleValue = 1
       let last = bar.rect(for: .knob)
       XCTAssertGreaterThan(first.width, 6)
-      XCTAssertLessThan(first.maxY, last.minY)
+      XCTAssertLessThan(first.minY, last.minY)
       XCTAssertEqual(last.maxY, bar.bounds.maxY, accuracy: 4)
     }
     bar.knobProportion = 1
     XCTAssertEqual(bar.knobProportion, 1)
   }
 
-  @MainActor func testLyricScrollerPreservesTravelInCompactWindows() {
+  @MainActor func testLyricScrollerPreservesVisibleFractionInCompactWindows() {
     let bar = LyricScroller(frame: NSRect(x: 0, y: 0, width: 15, height: 280))
     bar.knobProportion = 0.75
-    XCTAssertEqual(bar.knobProportion, 0.2, accuracy: 0.001)
+    XCTAssertEqual(bar.knobProportion, 0.75, accuracy: 0.001)
   }
 
   func testImmersiveLyricHierarchy() {
