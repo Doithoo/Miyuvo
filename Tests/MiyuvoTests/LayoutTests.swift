@@ -151,6 +151,37 @@ extension LayoutTests {
     }
   }
 
+  func testImmersiveLyricHierarchy() {
+    for width: CGFloat in [280, 340, 410, 480, 540, 600] {
+      let sizes = [0.85, 1.0, 1.18, 1.35].map {
+        LyricTypography(width: width, preset: $0, translationRatio: 0.72)
+      }
+      XCTAssertTrue((14...15).contains(sizes[0].resting))
+      XCTAssertTrue((17...18).contains(sizes[0].current))
+      for (smaller, larger) in zip(sizes, sizes.dropFirst()) {
+        XCTAssertLessThan(smaller.resting, larger.resting)
+        XCTAssertLessThan(smaller.current, larger.current)
+      }
+      for size in sizes {
+        XCTAssertEqual(size.current / size.resting, 1.2, accuracy: 0.04)
+        XCTAssertGreaterThanOrEqual(size.translation, 11)
+        XCTAssertLessThan(size.translation, size.resting)
+        XCTAssertGreaterThanOrEqual(size.spacing, 18)
+      }
+    }
+  }
+
+  func testTranslationSizeDoesNotRescaleOriginals() {
+    let small = LyricTypography(width: 480, preset: 0.85, translationRatio: 0.55)
+    let large = LyricTypography(width: 480, preset: 0.85, translationRatio: 1)
+    XCTAssertEqual(small.resting, 15)
+    XCTAssertEqual(small.current, 18)
+    XCTAssertEqual(small.translation, 11)
+    XCTAssertEqual(large.translation, 15)
+    XCTAssertEqual(small.current, large.current)
+    XCTAssertEqual(small.resting, large.resting)
+  }
+
   func testListeningFitsTheDetailPane() {
     for width: CGFloat in [890, 1000, 1180, 1344, 1728, 2048] {
       for height: CGFloat in [558, 620, 660, 815, 1030, 1400] {

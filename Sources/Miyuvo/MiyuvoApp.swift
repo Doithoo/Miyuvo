@@ -879,7 +879,31 @@ struct Shell: View {
           [00:50]随风停留
           [00:58]等一场日出
           """)
+        let env = ProcessInfo.processInfo.environment
+        if let value = env["MIYUVO_LYRIC_SIZE"].flatMap(Double.init) { player.words.size = value }
+        if let sample = env["MIYUVO_LYRIC_SAMPLE"] {
+          let verses = [
+            "小巷里的灯还没有熄灭", "山的那边天刚亮", "一封信搁在窗台上",
+            "窗边的风翻过一页", "街角的咖啡正好", "让时间慢慢走",
+            "清晨的车站有人轻轻挥手", "第一束光落在肩头", "湖面轻轻晃动",
+            "留一段清晨给自己", "在海风经过的地方停留", "等一场日出",
+            "天边的云慢慢飘过山坡", "远处的灯塔还亮着", "再走一段路",
+          ]
+          player.lyrics = verses.enumerated().map { i, verse in
+            let text =
+              sample == "long" && i == 7
+              ? "沿着那条开满了花的小路走过长长的石桥听见河水轻轻唱歌"
+              : verse
+            return Line(
+              id: i, time: Double(i * 4),
+              text: sample == "translated"
+                ? "Morning light is drifting through the trees\n" + text : text)
+          }
+        }
         player.seek(31)
+        if env["MIYUVO_LYRIC_STEP"] == "1" {
+          DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { player.seek(34) }
+        }
         lib.listening = true
       }
       if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil,

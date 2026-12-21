@@ -100,7 +100,6 @@ struct ListeningLayout {
   let controls: CGFloat
   let lines: CGFloat
   let lineHeight: CGFloat
-  let lyricSize: CGFloat
   init(_ size: CGSize, lyrics: Bool) {
     let width = max(0, size.width)
     let height = max(0, size.height)
@@ -115,7 +114,23 @@ struct ListeningLayout {
     controls = lyrics ? max(cover, min(350, column)) : min(available, max(cover, 480))
     lines = lyrics ? min(available - gap - controls, 600) : 0
     lineHeight = min(max(0, height - 36), cover + (compact ? 158 : 208))
-    lyricSize = max(19, min(31, lines / 17))
+  }
+}
+
+// Keep the saved four presets shared with desktop lyrics, but bound the reading
+// size independently of the width of the immersive player.
+struct LyricTypography: Equatable {
+  let resting: CGFloat
+  let current: CGFloat
+  let translation: CGFloat
+  let spacing: CGFloat
+
+  init(width: CGFloat, preset: Double, translationRatio: Double) {
+    let standard = min(20, max(16, (width / 24).rounded()))
+    resting = preset == 0.85 ? max(14, (standard * 0.75).rounded()) : (standard * preset).rounded()
+    current = (resting * 1.2).rounded()
+    translation = max(11, (resting * translationRatio).rounded())
+    spacing = max(18, (resting * 1.1).rounded())
   }
 }
 
@@ -135,7 +150,7 @@ struct ListeningView: View {
         if let song = player.current {
           record(song, layout, lyrics: hasLyrics, width: geo.size.width)
           if hasLyrics {
-            Lyrics(height: layout.lineHeight, fontSize: layout.lyricSize * player.words.size)
+            Lyrics(height: layout.lineHeight, width: layout.lines)
               .frame(width: layout.lines, height: layout.lineHeight)
               .id(song.id).transition(.opacity)
           }
@@ -293,17 +308,19 @@ private struct Lyrics: View {
     NSPasteboard.general.setString(text, forType: .string)
   }
   let height: CGFloat
-  let fontSize: CGFloat
+  let width: CGFloat
   @Environment(Player.self) var player
   @Environment(\.accessibilityReduceMotion) var reduce
   var body: some View {
     let lines = player.lyrics
     let active = player.activeLine
+    let typography = LyricTypography(
+      width: width, preset: player.words.size, translationRatio: ratio)
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: fontSize * 0.88) {
+        LazyVStack(alignment: .leading, spacing: typography.spacing) {
           ForEach(lines) { line in
-            lyricRow(line, active: active)
+            lyricRow(line, current: active == line.id, typography: typography)
           }
         }.padding(.vertical, height / 2)
       }.scrollIndicators(.hidden)
@@ -324,10 +341,14 @@ private struct Lyrics: View {
           browsing = false
           selected = []
         }
-        .onChange(of: height) { _, _ in proxy.scrollTo(active ?? 0, anchor: .center) }
-        .onChange(of: fontSize) { _, _ in proxy.scrollTo(active ?? 0, anchor: .center) }
-        .onChange(of: player.words.translation) { _, _ in
-          proxy.scrollTo(active ?? 0, anchor: .center)
+        .onChange(of: CGSize(width: width, height: height)) {
+          if !browsing { proxy.scrollTo(active ?? 0, anchor: .center) }
+        }
+        .onChange(of: typography) {
+          if !browsing { proxy.scrollTo(active ?? 0, anchor: .center) }
+        }
+        .onChange(of: player.words.translation) {
+          if !browsing { proxy.scrollTo(active ?? 0, anchor: .center) }
         }
         .onChange(of: active, initial: true) { old, i in
           guard !browsing else { return }
@@ -338,7 +359,7 @@ private struct Lyrics: View {
     }.id(player.current?.id)
   }
 
-  private func lyricRow(_ line: Line, active: Int?) -> some View {
+  private func lyricRow(_ line: Line, current: Bool, typography: LyricTypography) -> some View {
     Button {
       if NSEvent.modifierFlags.contains(.command) {
         if !selected.insert(line.id).inserted { selected.remove(line.id) }
@@ -348,16 +369,23 @@ private struct Lyrics: View {
       }
     } label: {
       VStack(alignment: .leading, spacing: 5) {
-        LyricText(line: line, active: line.id == active).font(
-          .system(size: fontSize, weight: .semibold)
-        )
-        .scaleEffect(line.id == active && !reduce ? 1.035 : 1, anchor: .leading)
+        // Reserve the full current-line height even when a longer line wraps.
+        // Typeset both sizes directly to keep the resting glyphs sharp.
+        ZStack(alignment: .leading) {
+          Text(line.original).font(.system(size: typography.current, weight: .semibold))
+            .hidden().accessibilityHidden(true)
+          LyricText(line: line, active: current)
+            .font(
+              .system(
+                size: current ? typography.current : typography.resting,
+                weight: current ? .semibold : .regular))
+        }
         if player.words.translation, !line.translation.isEmpty {
-          Text(line.translation).font(.system(size: fontSize * CGFloat(ratio))).opacity(0.78)
+          Text(line.translation).font(.system(size: typography.translation)).opacity(0.86)
         }
       }.lineSpacing(4)
         .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-        .foregroundStyle(line.id == active ? .primary : .secondary)
+        .foregroundStyle(current ? .primary : .secondary)
         .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
     }.buttonStyle(.plain).id(line.id)
       .background(
