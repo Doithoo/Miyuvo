@@ -166,7 +166,7 @@ struct PlaybackTools: View {
           Image(systemName: "moon.fill").font(.system(size: 10))
             .foregroundStyle(.secondary).accessibilityHidden(true)
         }
-        more
+        playbackOptionsMenu
       } else {
         sleepMenu
         PlaybackQueueButton()
@@ -177,8 +177,11 @@ struct PlaybackTools: View {
     }
   }
 
-  private var more: some View {
+  private var playbackOptionsMenu: some View {
     let desktop = player.panels.lyricsVisible
+    let hint = player.listeningOptionsHint
+    // AppKit otherwise describes this symbol as “Edit” on the native menu button.
+    let symbol = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: hint)
     return Menu {
       if player.current?.live != true {
         Menu {
@@ -201,11 +204,12 @@ struct PlaybackTools: View {
           systemImage: desktop ? "captions.bubble.fill" : "captions.bubble")
       }
     } label: {
-      Image(systemName: "ellipsis").font(.system(size: 15, weight: .semibold))
+      (symbol.map(Image.init(nsImage:)) ?? Image(systemName: "slider.horizontal.3"))
+        .font(.system(size: 15, weight: .medium))
         .frame(width: 29, height: 29).contentShape(Rectangle())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 29, height: 29)
       .contentShape(Rectangle()).tint(Color.primary)
-      .modifier(ControlHover()).controlHint(player.listeningOptionsHint)
+      .modifier(ControlHover()).controlHint(hint)
   }
 
   @ViewBuilder private var sleepChoices: some View {

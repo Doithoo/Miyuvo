@@ -93,18 +93,18 @@ final class InteractionTests: XCTestCase {
       LX.song(source: "wy", name: "test", artist: "a", duration: 130, meta: ["songId": 11])
     ]
     XCTAssertNil(player.listeningSpeedIndicator)
-    XCTAssertEqual(player.listeningOptionsHint, "更多播放选项")
+    XCTAssertEqual(player.listeningOptionsHint, "播放选项")
     player.speed = 1.25
     player.stopAtTrackEnd()
     XCTAssertEqual(player.listeningSpeedIndicator, "1.25×")
-    XCTAssertTrue(player.listeningOptionsHint.contains("播完这首停止"))
+    XCTAssertEqual(player.listeningOptionsHint, "播放选项 · 1.25× · 定时停止 · 播完这首停止")
     player.setSleep(minutes: 15)
     XCTAssertTrue(player.listeningOptionsHint.contains(player.sleepHint))
     player.queue = [Catalog.stations[0]]
     XCTAssertNil(player.listeningSpeedIndicator)
     XCTAssertFalse(player.listeningOptionsHint.contains("1.25×"))
     player.setSleep(minutes: nil)
-    XCTAssertEqual(player.listeningOptionsHint, "更多播放选项")
+    XCTAssertEqual(player.listeningOptionsHint, "播放选项")
     player.queue[0].source = "local"
     XCTAssertEqual(player.listeningSpeedIndicator, "1.25×")
     player.speed = 1

@@ -1207,7 +1207,7 @@ struct Line: Identifiable, Equatable {
   var speedLabel: String { String(format: "%g×", speed) }
   var listeningSpeedIndicator: String? { playbackRate == 1 ? nil : speedLabel }
   var listeningOptionsHint: String {
-    var parts = ["更多播放选项"]
+    var parts = ["播放选项"]
     if let rate = listeningSpeedIndicator { parts.append(rate) }
     if sleepActive { parts.append(sleepHint) }
     return parts.joined(separator: " · ")

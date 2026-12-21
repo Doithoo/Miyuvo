@@ -188,7 +188,7 @@ struct LyricControls: View {
   @Environment(\.activeAccent) private var accent
 
   var body: some View {
-    Glyph("slider.horizontal.3", "歌词设置") { presented.wrappedValue.toggle() }
+    Glyph("quote.bubble", "歌词设置") { presented.wrappedValue.toggle() }
       .foregroundStyle(presented.wrappedValue ? accent : Color.primary)
       .popover(isPresented: presented, arrowEdge: .bottom) { options }
       .onDisappear { presented.wrappedValue = false }

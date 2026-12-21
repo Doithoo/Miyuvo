@@ -1030,7 +1030,8 @@ struct Shell: View {
   private var toolbarTools: some View {
     Group {
       if lib.listening {
-        PlaybackTools(immersive: true).padding(.horizontal, 7).frame(height: 34)
+        PlaybackTools(immersive: true).accessibilityElement(children: .contain)
+          .padding(.horizontal, 7).frame(height: 34)
           .miyuvoGlass(17, backingOpacity: 0.06)
           .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
