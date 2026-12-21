@@ -39,7 +39,7 @@ import AVFoundation
       player.pause()
       return
     }
-    if player.rate == 0 { player.rate = speed }
+    if player.rate != speed { player.rate = speed }
     let fraction =
       player.timeControlStatus == .playing ? max(0, min(1, 1 - remaining / seconds)) : 0
     outgoing.volume = volume * Float(1 - fraction)

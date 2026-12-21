@@ -25,7 +25,7 @@ struct HintTiming {
   }
 }
 
-@MainActor private final class HintPresenter: NSObject {
+@MainActor final class HintPresenter: NSObject {
   static let shared = HintPresenter()
   private var timing = HintTiming()
   private var pending: Task<Void, Never>?
@@ -60,21 +60,25 @@ struct HintTiming {
     guard timing.owner == id else { return }
     if timing.visible { display(text, dark: dark) } else { enter(id, text, dark: dark) }
   }
-  func enter(_ id: UUID, _ text: String, dark: Bool) {
-    cancel()
-    guard !text.isEmpty, NSEvent.pressedMouseButtons == 0 else { return }
-    let delay = timing.enter(id, at: now)
-    monitor = NSEvent.addLocalMonitorForEvents(matching: [
-      .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown,
-    ]) { [weak self] event in
-      self?.cancel()
-      return event
+  func enter(_ id: UUID, _ text: String, dark: Bool, brief: Bool = false) {
+    if brief && timing.owner == id {
+      pending?.cancel()
+    } else {
+      cancel()
+      guard !text.isEmpty, NSEvent.pressedMouseButtons == 0 else { return }
+      monitor = NSEvent.addLocalMonitorForEvents(matching: [
+        .leftMouseDown, .rightMouseDown, .otherMouseDown, .scrollWheel, .keyDown,
+      ]) { [weak self] event in
+        self?.cancel()
+        return event
+      }
     }
+    let delay = timing.enter(id, at: now)
     pending = Task {
-      do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+      do { try await Task.sleep(for: .milliseconds(brief ? 0 : delay)) } catch { return }
       guard timing.reveal(id) else { return }
       display(text, dark: dark)
-      do { try await Task.sleep(for: .seconds(6)) } catch { return }
+      do { try await Task.sleep(for: .seconds(brief ? 1 : 6)) } catch { return }
       leave(id)
     }
   }

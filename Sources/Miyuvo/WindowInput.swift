@@ -1,7 +1,19 @@
+import Carbon.HIToolbox
 import SwiftUI
 
 struct WindowInput: NSViewRepresentable {
   let library: Library
+  let player: Player
+
+  static func skipDirection(keyCode: Int, flags: NSEvent.ModifierFlags) -> Player.Skip? {
+    guard flags.intersection([.command, .control, .option, .shift]).isEmpty else { return nil }
+    switch keyCode {
+    case kVK_LeftArrow: return .backward
+    case kVK_RightArrow: return .forward
+    default: return nil
+    }
+  }
+
   final class Coordinator {
     var monitor: Any?
     var x: CGFloat = 0
@@ -16,13 +28,20 @@ struct WindowInput: NSViewRepresentable {
       .scrollWheel, .swipe, .keyDown, .mouseMoved, .leftMouseDown, .leftMouseDragged,
       .rightMouseDown,
     ]) {
-      [weak state, weak view, weak library] e in
+      [weak state, weak view, weak library, weak player] e in
       guard let state, let library, let w = view?.window, w == e.window, w.attachedSheet == nil,
         !(w.firstResponder is NSTextView)
       else { return e }
       if library.listening { library.wakeControls() }
       if e.type == .keyDown {
         let flags = e.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if let direction = Self.skipDirection(keyCode: Int(e.keyCode), flags: flags),
+          w.isKeyWindow, !(w.firstResponder is NSControl), library.searchFocus.active == nil,
+          !library.showCreate, !library.showSources, let player, player.canSeek
+        {
+          player.skip(direction)
+          return nil
+        }
         let redo = flags == [.command, .shift]
         if flags == .command || redo, e.charactersIgnoringModifiers?.lowercased() == "z",
           (redo ? library.redoLabel : library.undoLabel) != nil

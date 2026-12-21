@@ -283,12 +283,12 @@ import SwiftUI
         Button("上一首") { player.previous() }.keyboardShortcut(.leftArrow)
         Button("下一首") { player.next() }.keyboardShortcut(.rightArrow)
         Divider()
-        Button("后退 10 秒") { player.seek(player.progress.elapsed - 10) }
+        Button("后退 10 秒") { player.skip(.backward) }
           .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
-          .disabled(player.current?.live != false || player.progress.duration <= 0)
-        Button("前进 10 秒") { player.seek(player.progress.elapsed + 10) }
+          .disabled(!player.canSeek)
+        Button("前进 10 秒") { player.skip(.forward) }
           .keyboardShortcut(.rightArrow, modifiers: [.command, .option])
-          .disabled(player.current?.live != false || player.progress.duration <= 0)
+          .disabled(!player.canSeek)
       }
     }
     MenuBarExtra(
@@ -451,7 +451,7 @@ private struct SidebarMaterial: NSViewRepresentable {
 
 enum Layout {
   static let sidebar: CGFloat = 208
-  static let playerWidth: CGFloat = 740
+  static let playerWidth: CGFloat = 780
   static let playerHeight: CGFloat = 56
   static let playerBottom: CGFloat = 18
   static let indicatorBottom = playerHeight + playerBottom
@@ -463,7 +463,7 @@ enum Layout {
   static let toolbarOrigin: CGFloat = 92
   static let toolbarTrailing: CGFloat = 4
   static let listeningTitleWidth: CGFloat = 150
-  static func toolsWidth(listening: Bool) -> CGFloat { listening ? 200 : 150 }
+  static func toolsWidth(listening: Bool) -> CGFloat { listening ? 230 : 150 }
   static func navigationWidth(listening: Bool) -> CGFloat {
     sidebar + toolsWidth(listening: listening) + toolbarTrailing - toolbarOrigin
   }
@@ -758,7 +758,7 @@ struct Shell: View {
   var body: some View {
     @Bindable var lib = lib
     layout
-      .background(WindowInput(library: lib).frame(width: 0, height: 0))
+      .background(WindowInput(library: lib, player: player).frame(width: 0, height: 0))
       .background(VisibilityReader(player: player, reduce: reduceMotion))
       .onChange(of: AppNetwork.shared.offline, initial: true) { _, offline in
         if offline {

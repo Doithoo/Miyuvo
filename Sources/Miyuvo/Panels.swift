@@ -66,10 +66,16 @@ struct BottomBar: View {
           Button {
             lib.listening = true
           } label: {
-            HStack(spacing: 5) {
-              Text(song.name).font(.system(size: 13, weight: .semibold)).layoutPriority(1)
-              Text("·").foregroundStyle(.secondary)
-              Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
+            let title = Text(song.name).font(.system(size: 13, weight: .semibold))
+            ViewThatFits(in: .horizontal) {
+              if !song.artist.isEmpty {
+                HStack(spacing: 5) {
+                  title
+                  Text("·").foregroundStyle(.secondary)
+                  Text(song.artist).font(.system(size: 12)).foregroundStyle(.secondary)
+                }.fixedSize()
+              }
+              title
             }.lineLimit(1).frame(maxWidth: .infinity).contentShape(Rectangle())
           }.buttonStyle(.plain).hoverHint(
             ["展开正在播放与歌词", song.name, song.artist, player.route].filter { !$0.isEmpty }.joined(
@@ -102,7 +108,7 @@ struct PlaybackTools: View {
   @State private var showVolume = false
   var body: some View {
     @Bindable var player = player
-    return HStack(spacing: 5) {
+    return HStack(spacing: immersive ? 3 : 5) {
       Menu {
         if player.stopAfterTrack {
           Text("播完这首后停止")
@@ -142,16 +148,33 @@ struct PlaybackTools: View {
       Glyph("list.bullet", lib.queueAction, 17, shortcut: "⌘4") { lib.toggleQueue() }
         .foregroundStyle(lib.showingQueue ? accent : Color(nsColor: .labelColor))
       Divider().frame(height: 16).padding(.horizontal, 2)
-      Glyph(volumeIcon, "调节音量（\(Int((player.volume * 100).rounded()))%）", 16) {
+      if player.current?.live != true {
+        Menu {
+          Picker("播放速度", selection: $player.speed) {
+            ForEach(Player.speeds, id: \.self) { speed in
+              Text(String(format: "%g×", speed)).tag(speed)
+            }
+          }.pickerStyle(.inline).labelsHidden()
+        } label: {
+          Text(String(format: "%g×", player.speed))
+            .font(.system(size: 12, weight: .medium)).monospacedDigit()
+            .foregroundStyle(player.speed == 1 ? Color(nsColor: .labelColor) : accent)
+            .frame(width: 38, height: 28).contentShape(Rectangle())
+        }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 38)
+          .tint(player.speed == 1 ? Color(nsColor: .labelColor) : accent)
+          .controlHint("播放速度 · " + String(format: "%g×", player.speed))
+      }
+      Glyph(volumeIcon, "音量 \(player.volumePercent) · 滚轮调节，点击展开", 16) {
         showVolume.toggle()
       }
+      .background(VolumeWheel(player: player))
       .popover(isPresented: $showVolume, arrowEdge: immersive ? .bottom : .top) {
         HStack(spacing: 9) {
           Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
           Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
-          Text("\(Int((player.volume*100).rounded()))%").monospacedDigit().font(.caption).frame(
+          Text(player.volumePercent).monospacedDigit().font(.caption).frame(
             width: 35)
-        }.padding(12)
+        }.padding(12).background(VolumeWheel(player: player, showsHint: false))
       }
       .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { mute() } }
     }
@@ -220,7 +243,7 @@ struct TimelineBar: View {
               scrub = nil
             }
           )
-          .allowsHitTesting(total > 0 && player.current?.live != true)
+          .allowsHitTesting(player.canSeek)
       }.frame(height: 16)
       Text(player.current?.live == true ? "直播" : clock(total)).fixedSize()
     }.font(.system(size: compact ? 10 : 11)).monospacedDigit().foregroundStyle(.secondary)

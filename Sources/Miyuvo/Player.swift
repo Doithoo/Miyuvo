@@ -1287,8 +1287,19 @@ struct Line: Identifiable, Equatable {
     let target = order.previous(from: index, count: queue.count, shuffle: shuffle)
     start(target)
   }
+  var canSeek: Bool {
+    current?.live == false && progress.duration.isFinite && progress.duration > 0
+  }
+  enum Skip: Double {
+    case backward = -10
+    case forward = 10
+  }
+  func skip(_ direction: Skip) {
+    let target = min(progress.duration, max(0, progress.elapsed + direction.rawValue))
+    if target != progress.elapsed { seek(target) }
+  }
   func seek(_ value: Double) {
-    guard current?.live == false, progress.duration > 0, value.isFinite else { return }
+    guard canSeek, value.isFinite else { return }
     pulse.reset(enabled: showPulse && visualsVisible)
     canSuggestQueue = false
     clearPrefetch()
