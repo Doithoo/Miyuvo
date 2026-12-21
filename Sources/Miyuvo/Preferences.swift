@@ -12,7 +12,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         "外观 主题 音乐 律动 光柱 琴弦 波形 动效 搜索范围 曲库 浏览平台 主页 歌单广场 排行榜 网易云 酷我 酷狗 QQ音乐 综合搜索 Audius 我的音乐 搜索历史 搜索记录 菜单栏 聚焦 清空 关闭 主窗口 后台 退出"
       )
     case .playback: return ("播放", "play.circle", "LX 音源 音质 导入 随机 队列 屏蔽 跳过 耳机")
-    case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 时间 锁定 校准 菜单栏")
+    case .lyrics: return ("歌词", "captions.bubble", "桌面 译文 字号 左对齐 居中 右对齐 时间 锁定 校准 菜单栏")
     case .sound: return ("音效", "slider.horizontal.3", "输出 倍速 均衡 淡入淡出 无缝")
     case .downloads: return ("下载", "arrow.down.circle", "离线 目录 歌词 封面 储存 文件 空间")
     case .library: return ("资料库", "books.vertical", "备份 恢复 导入 导出 位置 歌单")

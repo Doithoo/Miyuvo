@@ -1,8 +1,34 @@
 import SwiftUI
 
+enum LyricAlignment: String, Codable, CaseIterable {
+  case left, center, right
+
+  var frame: Alignment {
+    switch self {
+    case .left: .leading
+    case .center: .center
+    case .right: .trailing
+    }
+  }
+
+  var text: TextAlignment {
+    switch self {
+    case .left: .leading
+    case .center: .center
+    case .right: .trailing
+    }
+  }
+}
+
 struct LyricOptions: Codable, Equatable {
   var translation = true
   var size = 1.0
+  // Older preferences omit this key, as do new ones using the default.
+  private var savedAlignment: LyricAlignment?
+  var alignment: LyricAlignment {
+    get { savedAlignment ?? .left }
+    set { savedAlignment = newValue == .left ? nil : newValue }
+  }
   var locked = false
   var hidePaused = false
   var opacity = 0.55
@@ -142,6 +168,19 @@ private struct LyricSizePicker: View {
   }
 }
 
+private struct LyricAlignmentPicker: View {
+  @Environment(Player.self) private var player
+
+  var body: some View {
+    @Bindable var player = player
+    Picker("对齐", selection: $player.words.alignment) {
+      Text("左对齐").tag(LyricAlignment.left)
+      Text("居中").tag(LyricAlignment.center)
+      Text("右对齐").tag(LyricAlignment.right)
+    }.pickerStyle(.segmented)
+  }
+}
+
 struct LyricControls: View {
   @Environment(Player.self) private var player
   @State private var presented = false
@@ -157,6 +196,7 @@ struct LyricControls: View {
     @Bindable var player = player
     return VStack(alignment: .leading, spacing: 14) {
       LyricSizePicker()
+      LyricAlignmentPicker()
       if player.lyrics.contains(where: { !$0.translation.isEmpty }) {
         HStack {
           Text("显示译文").accessibilityHidden(true)
@@ -205,6 +245,7 @@ struct LyricSettings: View {
       Section("同步歌词") {
         Toggle("显示同一时间的译文", isOn: $player.words.translation)
         LyricSizePicker()
+        LyricAlignmentPicker()
         LabeledContent("译文字号") {
           Slider(value: $ratio, in: 0.55...1, step: 0.05).frame(width: 130)
           Text(ratio.formatted(.percent)).monospacedDigit()

@@ -318,7 +318,8 @@ private struct Lyrics: View {
       width: width, preset: player.words.size, translationRatio: ratio)
     ScrollViewReader { proxy in
       ScrollView {
-        LazyVStack(alignment: .leading, spacing: typography.spacing) {
+        LazyVStack(alignment: player.words.alignment.frame.horizontal, spacing: typography.spacing)
+        {
           ForEach(lines) { line in
             lyricRow(line, current: active == line.id, typography: typography)
           }
@@ -360,7 +361,8 @@ private struct Lyrics: View {
   }
 
   private func lyricRow(_ line: Line, current: Bool, typography: LyricTypography) -> some View {
-    Button {
+    let alignment = player.words.alignment
+    return Button {
       if NSEvent.modifierFlags.contains(.command) {
         if !selected.insert(line.id).inserted { selected.remove(line.id) }
       } else {
@@ -368,10 +370,10 @@ private struct Lyrics: View {
         player.seek(max(0, line.time + player.delay))
       }
     } label: {
-      VStack(alignment: .leading, spacing: 5) {
+      VStack(alignment: alignment.frame.horizontal, spacing: 5) {
         // Reserve the full current-line height even when a longer line wraps.
         // Typeset both sizes directly to keep the resting glyphs sharp.
-        ZStack(alignment: .leading) {
+        ZStack(alignment: alignment.frame) {
           Text(line.original).font(.system(size: typography.current, weight: .semibold))
             .hidden().accessibilityHidden(true)
           LyricText(line: line, active: current)
@@ -384,16 +386,17 @@ private struct Lyrics: View {
           Text(line.translation).font(.system(size: typography.translation)).opacity(0.86)
         }
       }.lineSpacing(4)
-        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        .multilineTextAlignment(alignment.text).fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(current ? .primary : .secondary)
-        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        .frame(maxWidth: .infinity, alignment: alignment.frame)
+        .padding(.horizontal, 8).contentShape(Rectangle())
     }.buttonStyle(.plain).id(line.id)
       .background(
         selected.contains(line.id) ? Color.accentColor.opacity(0.12) : .clear,
         in: RoundedRectangle(cornerRadius: 6)
       )
       .onHover { hover = $0 ? line.id : nil }
-      .overlay(alignment: .topTrailing) {
+      .overlay(alignment: alignment == .right ? .topLeading : .topTrailing) {
         if hover == line.id {
           Text(clock(line.time + player.delay)).font(.caption.monospacedDigit()).foregroundStyle(
             .secondary

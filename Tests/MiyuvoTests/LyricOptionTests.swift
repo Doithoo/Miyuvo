@@ -3,6 +3,37 @@ import XCTest
 @testable import Miyuvo
 
 final class LyricOptionTests: XCTestCase {
+  func testLegacyOptionsKeepCalibrationAndDefaultToLeft() throws {
+    let legacy = """
+      {"translation":false,"size":0.85,"locked":true,"hidePaused":true,
+       "opacity":0.7,"menu":true,"offsets":{"track":-0.4}}
+      """
+    let options = try JSONDecoder().decode(LyricOptions.self, from: Data(legacy.utf8))
+    XCTAssertEqual(options.alignment, .left)
+    XCTAssertEqual(options.size, 0.85)
+    XCTAssertFalse(options.translation)
+    XCTAssertEqual(options["track"], -0.4)
+    XCTAssertTrue(options.locked && options.hidePaused && options.menu)
+    XCTAssertEqual(options.opacity, 0.7)
+  }
+
+  func testAlignmentPersistsIndependentlyOfSongTiming() throws {
+    var options = LyricOptions()
+    options["first"] = 0.7
+    options["second"] = -1.3
+    let original = options
+    for alignment in LyricAlignment.allCases {
+      options.alignment = alignment
+      let saved = try JSONEncoder().encode(options)
+      options = try JSONDecoder().decode(LyricOptions.self, from: saved)
+      XCTAssertEqual(options.alignment, alignment)
+      XCTAssertEqual(options["first"], 0.7)
+      XCTAssertEqual(options["second"], -1.3)
+    }
+    options.alignment = .left
+    XCTAssertEqual(options, original)
+  }
+
   func testCalibrationLabelsAndBounds() {
     var options = LyricOptions()
     let key = "track"

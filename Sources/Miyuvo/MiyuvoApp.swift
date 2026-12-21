@@ -881,6 +881,9 @@ struct Shell: View {
           """)
         let env = ProcessInfo.processInfo.environment
         if let value = env["MIYUVO_LYRIC_SIZE"].flatMap(Double.init) { player.words.size = value }
+        if let value = env["MIYUVO_LYRIC_ALIGNMENT"].flatMap(LyricAlignment.init(rawValue:)) {
+          player.words.alignment = value
+        }
         if let sample = env["MIYUVO_LYRIC_SAMPLE"] {
           let verses = [
             "小巷里的灯还没有熄灭", "山的那边天刚亮", "一封信搁在窗台上",
