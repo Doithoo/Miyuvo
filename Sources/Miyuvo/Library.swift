@@ -166,8 +166,8 @@ struct CollectionData: Codable {
     controlsIdle = false
     guard listening, listeningPanel == nil, restTask == nil else { return }
     restTask = Task { [weak self] in
-      defer { self?.restTask = nil }
-      while let self, self.listening, self.listeningPanel == nil {
+      defer { if !Task.isCancelled { self?.restTask = nil } }
+      while !Task.isCancelled, let self, self.listening, self.listeningPanel == nil {
         let delay = 5 + self.lastInput.timeIntervalSinceNow
         if delay <= 0 {
           self.controlsIdle = true
@@ -251,6 +251,7 @@ struct CollectionData: Codable {
     return true
   }
   private func show(_ target: Page) {
+    clearWindowPosition()
     if !selectedSongs.isEmpty { selectedSongs = [] }
     queueFromListening = false
     listeningOverQueue = false
@@ -319,8 +320,34 @@ struct CollectionData: Codable {
     return ids.contains(song.id)
   }
   func invalidateMembership() { membership.removeAll() }
+  func releaseIndexes() {
+    invalidateMembership()
+    likedIDs = nil
+    discovery.fullCharts.removeAll()
+  }
+
+  func closePresentation() {
+    searchFocus.dismiss()
+    dragged.removeAll()
+    listeningPanel = nil
+    restTask?.cancel()
+    restTask = nil
+    controlsIdle = false
+  }
+
+  func clearWindowPosition() {
+    windowList = nil
+    windowOffset = nil
+    windowJournal = nil
+    windowQuery = nil
+  }
   var selectedSongs = [Song]()
   @ObservationIgnored var positions = [Page: ListPosition]()
+  @ObservationIgnored var windowJournal: (tab: JournalTab, date: Date, day: Int?)?
+  @ObservationIgnored var windowQuery: String?
+  @ObservationIgnored var windowList: WindowList?
+  @ObservationIgnored var windowOffset: (page: Page, y: CGFloat)?
+  @ObservationIgnored var queueOffset: (history: Bool, anchor: TrackSelection?)?
   private func positionKey(_ page: Page) -> String? {
     switch page {
     case .list(let id): return "list-" + id

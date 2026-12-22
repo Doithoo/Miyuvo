@@ -84,6 +84,8 @@ struct Sound: Codable, Equatable {
   private var overlap: Double = 0
   private let eq = AVAudioUnitEQ(numberOfBands: 5)
   private var file: AVAudioFile
+  var url: URL { file.url }
+  var background = false
   var formatInfo: String {
     let format = file.fileFormat
     return
@@ -273,7 +275,9 @@ struct Sound: Codable, Equatable {
           if self.node.volume != gain { self.node.volume = gain }
           let fading = self.options.transition == .fade
             && min(time, remaining) <= self.options.seconds + 0.4
-          interval = fading ? 40 : 140
+          // Keep the fine clock for fades, gapless transitions and prefetch.
+          let relaxed = self.background && remaining > 12 && time > 1 && !fading
+          interval = fading ? 40 : relaxed ? 400 : 140
         }
         self.onTick?(time)
         try? await Task.sleep(for: .milliseconds(interval))

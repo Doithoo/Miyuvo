@@ -122,6 +122,7 @@ struct CompactPlayer: View {
           Glyph("xmark", "关闭迷你播放器", 12) { player.panels.toggleMini(player) }
         } else {
           Glyph("arrow.up.left.and.arrow.down.right", "显示主窗口", 14) {
+            player.setMainWindowClosed(false)
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
           }

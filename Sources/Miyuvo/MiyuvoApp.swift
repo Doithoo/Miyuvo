@@ -11,8 +11,30 @@ import SwiftUI
 @MainActor final class Lifecycle: NSObject, NSApplicationDelegate {
   weak var player: Player?
   let statusMenu = StatusMenu()
+  private var pressure: DispatchSourceMemoryPressure?
+
+  func monitorMemory() {
+    guard pressure == nil else { return }
+    let events = DispatchSource.makeMemoryPressureSource(
+      eventMask: [.normal, .warning, .critical], queue: .main)
+    pressure = events
+    events.setEventHandler { [weak self] in
+      guard let self, let event = self.pressure?.data else { return }
+      let stressed = !event.intersection([.warning, .critical]).isEmpty
+      Cover.setPressure(stressed)
+      if stressed {
+        WaterRenderer.discardCache()
+        self.player?.library.releaseIndexes()
+        self.player?.releaseClosedWindow()
+        if event.contains(.critical) { self.player?.hibernateAudio() }
+      }
+    }
+    events.resume()
+  }
+
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   func applicationWillTerminate(_ notification: Notification) {
+    pressure?.cancel()
     statusMenu.stop()
     player?.shutdown()
   }
@@ -24,7 +46,7 @@ import SwiftUI
   @AppStorage("showStatusPlayer") private var showStatusPlayer = true
   @State private var welcome = false
   @AppStorage("welcomed") var welcomed = false
-  @State private var backgrounded = false
+  @State private var launched = false
   @State private var updates = Updates()
   @State private var library: Library
   @State private var player: Player
@@ -197,8 +219,15 @@ import SwiftUI
         #endif
         .sheet(isPresented: $welcome) { Welcome().environment(library) }
         .environment(library).environment(player)
-        .background { MainWindowClose(backgrounded: $backgrounded).frame(width: 0, height: 0) }
+        .background { MainWindowClose(player: player).frame(width: 0, height: 0) }
         .modifier(StatusMenuActions(lifecycle: lifecycle))
+        .onChange(of: AppNetwork.shared.offline, initial: true) { _, offline in
+          if offline {
+            if !library.downloads.jobs.isEmpty { library.downloads.pauseAll() }
+            player.enterOffline()
+          }
+        }
+        .onChange(of: AppNetwork.shared.route) { _, _ in library.discovery.clear() }
         .onOpenURL { url in
           if url.isFileURL {
             welcome = false
@@ -216,11 +245,14 @@ import SwiftUI
         #endif
         .frame(minWidth: 890, minHeight: 558)
         .onAppear {
-          backgrounded = false
+          player.setMainWindowClosed(false)
+          lifecycle.monitorMemory()
           lifecycle.player = player
           #if DEBUG
             if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil { return }
           #endif
+          guard !launched else { return }
+          launched = true
           if !welcomed {
             welcomed = true
             welcome =
@@ -333,9 +365,9 @@ import SwiftUI
     }
     MenuBarExtra(
       isInserted: Binding(
-        get: { showStatusPlayer || backgrounded },
+        get: { showStatusPlayer || player.mainWindowClosed },
         set: { value in
-          if !backgrounded { showStatusPlayer = value }
+          if !player.mainWindowClosed { showStatusPlayer = value }
         })
     ) {
       CompactPlayer(floating: false).environment(player)
@@ -460,6 +492,49 @@ struct Cover: View {
     return cache
   }()
 
+  @MainActor private static var constrained = false
+  @MainActor private static var background = false
+  @MainActor private static var generation = 0
+
+  @MainActor static func setPressure(_ stressed: Bool) {
+    constrained = stressed
+    adjustCache(purge: stressed)
+  }
+
+  @MainActor static func setBackground(_ closed: Bool, artwork: String?) {
+    background = closed
+    if closed {
+      // Artwork is also used by Now Playing, the mini player and menu bar.
+      for (request, job) in pending where request.key != artwork { job.cancel() }
+      for (request, job) in transfers where request.key != artwork { job.cancel() }
+    }
+    // A small now-playing thumbnail stays available to the status player offline.
+    let thumbnail =
+      closed && !constrained
+      ? artwork.flatMap { key in
+        [192, 96, 384].lazy.compactMap { size in
+          let token = "\(size):" + key
+          return cache.object(forKey: token as NSString).map { (token, $0, size) }
+        }.first
+      } : nil
+    adjustCache(purge: closed)
+    if let (key, image, size) = thumbnail {
+      cache.setObject(image, forKey: key as NSString, cost: size * size * 4)
+    }
+  }
+
+  @MainActor private static func adjustCache(purge: Bool) {
+    if purge {
+      generation &+= 1
+      cache.removeAllObjects()
+      originals.removeAllObjects()
+    }
+    cache.countLimit = constrained ? 8 : background ? 16 : 160
+    cache.totalCostLimit = (constrained ? 2 : background ? 3 : 16) * 1024 * 1024
+    originals.countLimit = background || constrained ? 1 : 6
+    originals.totalCostLimit = background || constrained ? 256 * 1024 : 2 * 1024 * 1024
+  }
+
   nonisolated static func thumbnail(_ source: CGImageSource, pixels: Int = 640) -> CGImage? {
     // scaledToFill crops the long edge. Preserve detail for wide and portrait art.
     var limit = pixels
@@ -482,7 +557,7 @@ struct Cover: View {
   @MainActor private static func download(_ key: String, session: URLSession) async -> Data? {
     if let bytes = originals.object(forKey: key as NSString) { return bytes as Data }
     let token = Request(key: key, pixels: 0)
-    if let job = transfers[token] { return await job.value }
+    if let job = transfers[token], !job.isCancelled { return await job.value }
     let job = Task<Data?, Never> {
       guard let url = URL(string: key),
         let (bytes, response) = try? await session.data(from: url), bytes.count <= 10_000_000,
@@ -491,7 +566,7 @@ struct Cover: View {
       return bytes
     }
     transfers[token] = job
-    defer { transfers[token] = nil }
+    defer { if transfers[token] == job { transfers[token] = nil } }
     return await job.value
   }
 
@@ -507,9 +582,11 @@ struct Cover: View {
       return nil
     }
     let session = AppNetwork.shared.session
-    if let task = pending[token] { return await task.value }
+    if let task = pending[token], !task.isCancelled { return await task.value }
+    let epoch = generation
     let job = Task { @MainActor () -> NSImage? in
       let data = online ? await download(key, session: session) : nil
+      guard !Task.isCancelled else { return nil }
       let photo = await Task.detached(priority: .utility) { () -> CGImage? in
         if online {
           guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil) else {
@@ -525,16 +602,18 @@ struct Cover: View {
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
         return thumbnail(source, pixels: pixels)
       }.value
-      guard let photo else { return nil }
+      guard let photo, !Task.isCancelled else { return nil }
+      let image = NSImage(cgImage: photo, size: .zero)
+      guard epoch == generation else { return image }
       if let data, data.count <= 512 * 1024 {
         originals.setObject(data as NSData, forKey: key as NSString, cost: data.count)
       }
-      let image = NSImage(cgImage: photo, size: .zero)
-      cache.setObject(image, forKey: token.cacheKey as NSString, cost: photo.bytesPerRow * photo.height)
+      cache.setObject(
+        image, forKey: token.cacheKey as NSString, cost: photo.bytesPerRow * photo.height)
       return image
     }
     pending[token] = job
-    defer { pending[token] = nil }
+    defer { if pending[token] == job { pending[token] = nil } }
     return await job.value
   }
 
@@ -853,15 +932,12 @@ struct Shell: View {
   }
   var body: some View {
     @Bindable var lib = lib
-    layout
+    // Leave the native toolbar attached while the expensive content is gone.
+    Group {
+      if player.contentReleased { Color.clear } else { layout }
+    }
       .background(WindowInput(library: lib, player: player).frame(width: 0, height: 0))
       .background(VisibilityReader(player: player, reduce: reduceMotion))
-      .onChange(of: AppNetwork.shared.offline, initial: true) { _, offline in
-        if offline {
-          if !lib.downloads.jobs.isEmpty { lib.downloads.pauseAll() }
-          player.enterOffline()
-        }
-      }
       .onChange(of: width >= 1160, initial: true) { _, wide in
         lib.wide = wide
         if !wide && lib.queuePanel {
@@ -904,7 +980,6 @@ struct Shell: View {
           ToolbarItem(placement: .primaryAction) { toolbarTools }
         }
       }
-      .onChange(of: AppNetwork.shared.route) { _, _ in lib.discovery.clear() }
       .dropDestination(for: URL.self) { urls, _ in
         let files = urls.filter(\.isFileURL)
         guard !files.isEmpty else { return false }

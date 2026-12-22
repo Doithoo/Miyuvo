@@ -46,6 +46,89 @@ final class PlaybackEfficiencyTests: XCTestCase {
     XCTAssertEqual(lib.page, .discover)
   }
 
+  @MainActor func testMainWindowClosureAndReopenAreIndependentOfMinimize() async throws {
+    _ = NSApplication.shared
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 400, height: 300),
+      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let hook = MainWindowClose.Hook()
+    var closed = 0
+    var opened = 0
+    hook.willClose = { closed += 1 }
+    hook.didReopen = { opened += 1 }
+    window.contentView?.addSubview(hook)
+    NotificationCenter.default.post(name: NSWindow.didMiniaturizeNotification, object: window)
+    NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: NSWindow())
+    XCTAssertEqual(closed, 0)
+    window.close()
+    XCTAssertEqual(closed, 1)
+    NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: window)
+    XCTAssertEqual(opened, 1)
+    hook.removeFromSuperview()
+    NotificationCenter.default.post(name: NSWindow.willCloseNotification, object: window)
+    XCTAssertEqual(closed, 1)
+  }
+
+  @MainActor func testBackgroundGracePeriodAndNavigation() async throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let library = Library(root: root)
+    let player = Player(library, system: false)
+    defer {
+      player.setMainWindowClosed(false)
+      player.shutdown()
+      try? FileManager.default.removeItem(at: root)
+    }
+    library.go(.recent)
+    player.mainWindowVisible = false
+    player.releaseClosedWindow()
+    XCTAssertFalse(player.contentReleased)
+    player.setMainWindowClosed(true)
+    library.windowOffset = (.recent, 148)
+    XCTAssertFalse(player.contentReleased)
+    player.setMainWindowClosed(false)
+    XCTAssertNil(library.windowOffset)
+    player.releaseClosedWindow()
+    XCTAssertFalse(player.contentReleased)
+    player.setMainWindowClosed(true)
+    library.windowOffset = (.recent, 480)
+    player.releaseClosedWindow()
+    XCTAssertTrue(player.contentReleased)
+    XCTAssertEqual(library.windowOffset?.y, 480)
+    library.go(.likes)
+    XCTAssertNil(library.windowOffset)
+    player.setMainWindowClosed(false)
+    XCTAssertFalse(player.contentReleased)
+    XCTAssertEqual(library.page, .likes)
+  }
+
+  @MainActor func testCachePressureDoesNotInvalidateDisplayedImages() async throws {
+    defer {
+      Cover.setBackground(false, artwork: nil)
+      Cover.setPressure(false)
+    }
+    let key = Cover.Request(key: "pool", pixels: 96)
+    let first = await Cover.load(key.key, pixels: 96)
+    XCTAssertNotNil(first)
+    XCTAssertTrue(Cover.cached(key) === first)
+    let current = Cover.Request(key: "moon", pixels: 192)
+    let thumbnail = await Cover.load(current.key, pixels: current.pixels)
+    XCTAssertNotNil(thumbnail)
+    Cover.setBackground(true, artwork: current.key)
+    XCTAssertTrue(Cover.cached(current) === thumbnail)
+    XCTAssertNil(Cover.cached(key))
+    XCTAssertEqual(first?.size.width, 96)
+    let next = await Cover.load(key.key, pixels: 96)
+    XCTAssertNotNil(next)
+    Cover.setPressure(true)
+    XCTAssertNil(Cover.cached(current))
+    XCTAssertNil(Cover.cached(key))
+    Cover.setBackground(false, artwork: nil)
+    Cover.setPressure(false)
+    let again = await Cover.load(key.key, pixels: 96)
+    XCTAssertTrue(Cover.cached(key) === again)
+  }
+
   func testThumbnailSizeAndCrop() throws {
     XCTAssertEqual(Cover.pixels(for: 40, scale: 2), 96)
     XCTAssertEqual(Cover.pixels(for: 90, scale: 2), 192)

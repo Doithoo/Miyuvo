@@ -3,6 +3,8 @@
   import AVFoundation
 
   @MainActor enum PreviewPerformance {
+    static var reopen: (() -> Void)?
+    private static var running = false
     // Repeatable, muted window benchmark. Keep it behind both the preview and debug guards.
     private static func playback(_ library: Library, _ player: Player) async throws {
       let file = library.root.appending(path: "tone.wav")
@@ -52,9 +54,6 @@
         return nil
       }
       try await Task.sleep(for: .milliseconds(700))
-      guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 800 }),
-        let content = window.contentView
-      else { throw Problem("找不到基准测试窗口") }
       library.go(.local)
       library.data.recent = CollectionData.recentTracks(rows)
       library.data.likes = rows.enumerated().filter { $0.offset % 7 == 0 }.map(\.element)
@@ -72,6 +71,101 @@
         Line(id: $0, time: Double($0) * 2.4, text: "风吹过这片海岸，天边浮起白云 \($0)")
       }
       stamp("START \(getpid())")
+      if ProcessInfo.processInfo.environment["MIYUVO_MEASURE_BACKGROUND"] == "1" {
+        func mainWindow() -> NSWindow? {
+          NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }
+        }
+        func list() -> NSScrollView? { mainWindow()?.contentView.flatMap(largest) }
+        func offset() -> Int { Int(list()?.contentView.bounds.minY ?? -999) }
+        func sample(_ stage: String) async throws {
+          stamp("MEMORY \(stage)")
+          try await stats(stage, seconds: 1.6)
+        }
+        let env = ProcessInfo.processInfo.environment
+        let cycles = min(12, max(1, Int(env["MIYUVO_CYCLES"] ?? "") ?? 4))
+        let immersive = env["MIYUVO_STYLE"].flatMap(PulseStyle.init(rawValue:))
+        library.go(.likes)
+        try await Task.sleep(for: .milliseconds(500))
+        library.go(.recent)
+        try await Task.sleep(for: .milliseconds(650))
+        if let scroll = list() {
+          scroll.contentView.scroll(to: NSPoint(x: 0, y: 480))
+          scroll.reflectScrolledClipView(scroll.contentView)
+        }
+        try await Task.sleep(for: .milliseconds(450))
+        let original = offset()
+        guard original > 100 else { throw Problem("列表未滚动") }
+        if let immersive {
+          player.pulseStyle = immersive
+          library.listening = true
+          try await Task.sleep(for: .seconds(1.2))
+        }
+        try await sample("open")
+        for cycle in 1...cycles {
+          guard let reopen, let window = mainWindow(),
+            let close = window.standardWindowButton(.closeButton)
+          else { throw Problem("无法测试主窗口") }
+          let elapsed = player.progress.elapsed
+          if cycle.isMultiple(of: 2) { window.performClose(nil) } else { close.performClick(nil) }
+          try await Task.sleep(for: .milliseconds(950))
+          guard mainWindow() == nil, !player.mainWindowVisible, !player.visualsVisible,
+            player.playing, player.progress.elapsed > elapsed
+          else { throw Problem("后台播放或窗口状态异常") }
+          if cycle == 1 {
+            try await Task.sleep(for: .seconds(3.1))
+            try await sample("playing")
+          }
+          player.toggle()
+          let paused = player.progress.elapsed
+          try await Task.sleep(for: .milliseconds(500))
+          // Exercise both quick returns and reconstruction after the grace period.
+          if cycle > 1 && cycle.isMultiple(of: 2) {
+            try await Task.sleep(for: .seconds(3.2))
+          }
+          if cycle == 1 || cycle == cycles { try await sample("paused-\(cycle)") }
+          guard !player.playing, player.progress.elapsed == paused else { throw Problem("暂停进度异常") }
+          let start = CACurrentMediaTime()
+          reopen()
+          for _ in 0..<200 {
+            await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+            mainWindow()?.displayIfNeeded()
+            if player.mainWindowVisible && list() != nil { break }
+            try await Task.sleep(for: .milliseconds(10))
+          }
+          let ms = Int((CACurrentMediaTime() - start) * 1000)
+          try await Task.sleep(for: .milliseconds(600))
+          stamp("REOPEN \(cycle) ms=\(ms) y=\(offset()) expected=\(original)")
+          guard mainWindow() != nil, player.mainWindowVisible, library.page == .recent,
+            library.listening == (immersive != nil), player.current?.id == rows.first?.id,
+            !player.playing, player.progress.elapsed == paused
+          else { throw Problem("未恢复播放状态或原页面") }
+          if abs(offset() - original) > 3 { throw Problem("未恢复浏览位置") }
+          player.toggle()
+          try await Task.sleep(for: .milliseconds(550))
+          guard player.playing, player.progress.elapsed > paused else { throw Problem("恢复播放失败") }
+        }
+        if env["MIYUVO_MEASURE_IDLE"] == "1" {
+          guard let window = mainWindow() else { throw Problem("找不到主窗口") }
+          player.toggle()
+          let paused = player.progress.elapsed
+          window.performClose(nil)
+          try await Task.sleep(for: .seconds(62))
+          try await sample("idle")
+          guard mainWindow() == nil, player.contentReleased, !player.localAudioLoaded,
+            !player.playing, player.progress.elapsed == paused
+          else { throw Problem("后台长暂停时进度异常") }
+          player.toggle()
+          try await Task.sleep(for: .seconds(1.2))
+          guard player.playing, player.progress.elapsed > paused,
+            player.progress.elapsed < paused + 2, library.data.plays(rows[0]) == 1
+          else { throw Problem("后台长暂停后恢复失败") }
+          try await sample("resumed")
+        }
+        return
+      }
+      guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 800 }),
+        let content = window.contentView
+      else { throw Problem("找不到基准测试窗口") }
       // Include the first construction, revisits and transitions through unrelated pages.
       player.toggle()
       try await Task.sleep(for: .milliseconds(450))
@@ -158,7 +252,8 @@
     }
 
     static func run(start: Double, library: Library, player: Player) {
-      guard library.root != LocalFiles.root else { return }
+      guard library.root != LocalFiles.root, !running else { return }
+      running = true
       Task {
         if ProcessInfo.processInfo.environment["MIYUVO_MEASURE_PLAYBACK"] == "1" {
           var status: Int32 = 0

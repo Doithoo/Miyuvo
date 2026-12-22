@@ -14,6 +14,10 @@ struct BrowseOffset: NSViewRepresentable {
         NotificationCenter.default.addObserver(
           self, selector: #selector(save), name: NSScrollView.didEndLiveScrollNotification,
           object: scroll)
+        if let window {
+          NotificationCenter.default.addObserver(
+            self, selector: #selector(save), name: NSWindow.willCloseNotification, object: window)
+        }
         restore()
       }
     }
@@ -54,5 +58,78 @@ struct BrowseOffset: NSViewRepresentable {
       view.restored = false
       view.restore()
     }
+  }
+}
+
+// Capture the clip offset once, before SwiftUI clears scrollPosition on close.
+// Reading it on every wheel event would make the whole list participate in scrolling.
+struct WindowOffset: NSViewRepresentable {
+  @Environment(Library.self) private var library
+  let page: Page
+  let ready: Bool
+  let enabled: Bool
+  var capture: () -> Void = {}
+
+  final class Marker: NSView {
+    weak var library: Library?
+    var page: Page?
+    var ready = false
+    var enabled = true
+    private var closing = false
+    var capture: (() -> Void)?
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      NotificationCenter.default.removeObserver(self)
+      if let window {
+        NotificationCenter.default.addObserver(
+          self, selector: #selector(save), name: NSWindow.willCloseNotification, object: window)
+        restore()
+      }
+    }
+    @objc private func save() {
+      guard let library, let page, library.page == page else { return }
+      closing = true
+      guard enabled else { return }
+      capture?()
+      if ready, let clip = enclosingScrollView?.contentView {
+        library.windowOffset = (page, clip.bounds.minY)
+      }
+    }
+    override func layout() {
+      super.layout()
+      restore()
+    }
+    func restore() {
+      guard !closing, enabled, ready, let saved = library?.windowOffset, saved.page == page else {
+        return
+      }
+      DispatchQueue.main.async { [weak self] in
+        guard let self, let library = self.library, library.page == saved.page,
+          !self.closing, self.window != nil, self.ready, self.enabled,
+          library.windowOffset?.page == saved.page,
+          let scroll = self.enclosingScrollView, let document = scroll.documentView
+        else { return }
+        let clip = scroll.contentView
+        guard clip.bounds.height > 0, document.bounds.height > 0 else { return }
+        library.windowOffset = nil
+        let target = clip.constrainBoundsRect(
+          CGRect(origin: CGPoint(x: clip.bounds.minX, y: saved.y), size: clip.bounds.size))
+        clip.scroll(to: target.origin)
+        scroll.reflectScrolledClipView(clip)
+      }
+    }
+  }
+  static func dismantleNSView(_ view: Marker, coordinator: ()) {
+    view.capture = nil
+    view.library = nil
+  }
+  func makeNSView(context: Context) -> Marker { Marker() }
+  func updateNSView(_ view: Marker, context: Context) {
+    view.library = library
+    view.page = page
+    view.ready = ready
+    view.enabled = enabled
+    view.capture = capture
+    view.restore()
   }
 }

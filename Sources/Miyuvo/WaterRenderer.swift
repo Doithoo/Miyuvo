@@ -3,10 +3,19 @@ import MetalKit
 // One shared set of pipelines. Each view owns its reflection target, never a
 // copy of the audio buffers. Compile without blocking the main actor.
 final class WaterRenderer: Sendable {
-  static let shared = Task.detached(priority: .userInitiated) { () -> WaterRenderer? in
-    guard let device = MTLCreateSystemDefaultDevice() else { return nil }
-    return try? WaterRenderer(device)
+  @MainActor private static var build: Task<WaterRenderer?, Never>?
+  @MainActor static var shared: Task<WaterRenderer?, Never> {
+    if let build { return build }
+    let job = Task.detached(priority: .userInitiated) { () -> WaterRenderer? in
+      guard let device = MTLCreateSystemDefaultDevice() else { return nil }
+      return try? WaterRenderer(device)
+    }
+    build = job
+    return job
   }
+  // In-flight frames and visible surfaces own their renderer independently.
+  @MainActor static func discardCache() { build = nil }
+
   let device: MTLDevice
   let queue: MTLCommandQueue
   private let glass, water, glow: MTLRenderPipelineState

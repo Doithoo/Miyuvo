@@ -264,6 +264,16 @@ struct MusicJournal: View {
   @State private var highlighted: UUID?
   @State private var tab = JournalTab.month
   @State private var clear = false
+  @AppStorage("rememberScroll") private var rememberScroll = true
+
+  init(paneWidth: CGFloat, saved: (tab: JournalTab, date: Date, day: Int?)? = nil) {
+    self.paneWidth = paneWidth
+    if let saved {
+      _tab = State(initialValue: saved.tab)
+      _date = State(initialValue: saved.date)
+      _day = State(initialValue: saved.day)
+    }
+  }
   @AppStorage("keepJournal") var keep = true
   var body: some View {
     let items = tab.items(in: lib.data.moments ?? [])
@@ -361,7 +371,12 @@ struct MusicJournal: View {
           }
         }
       }.padding(.horizontal, Layout.inset(paneWidth)).padding(.top, Design.pageTop).padding(
-        .bottom, Layout.endSpace)
+        .bottom, Layout.endSpace
+      ).background {
+        WindowOffset(page: .memories, ready: true, enabled: rememberScroll) {
+          lib.windowJournal = (tab, date, day)
+        }
+      }
     }.overlay {
       if items.isEmpty { tab.emptyState?.allowsHitTesting(false) }
     }.alert("清空所有音乐足迹？", isPresented: $clear) {

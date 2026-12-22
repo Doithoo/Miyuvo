@@ -85,6 +85,7 @@ private struct WaterSurface: NSViewRepresentable {
   static func dismantleNSView(_ view: MTKView, coordinator: Painter) {
     view.isPaused = true
     view.delegate = nil
+    view.releaseDrawables()
     coordinator.surface = nil
     coordinator.reflection = nil
   }

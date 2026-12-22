@@ -39,7 +39,7 @@ struct LibraryPane: View {
   private var current: some View {
     Group {
       if lib.page == .memories {
-        MusicJournal(paneWidth: width)
+        MusicJournal(paneWidth: width, saved: lib.windowJournal)
       } else if AppNetwork.shared.offline && lib.page.requiresNetwork {
         ContentUnavailableView {
           Label("离线播放", systemImage: "wifi.slash")
@@ -52,12 +52,12 @@ struct LibraryPane: View {
         }
       } else if case .directories(let albums) = lib.page {
         CollectionBrowser(
-          albums: albums, width: width)
+          albums: albums, width: width, query: lib.windowQuery ?? "")
       } else if lib.exploring {
         ExploreView(page: lib.page)
       } else {
         Content(
-          page: lib.page, paneWidth: width)
+          page: lib.page, paneWidth: width, saved: lib.windowList)
       }
     }.id(lib.page)
   }
@@ -66,5 +66,7 @@ struct LibraryPane: View {
 private struct StableList: View, Equatable {
   let page: Page
   let width: CGFloat
-  var body: some View { Content(page: page, paneWidth: width) }
+  @Environment(Library.self) private var library
+  static func == (lhs: Self, rhs: Self) -> Bool { lhs.page == rhs.page && lhs.width == rhs.width }
+  var body: some View { Content(page: page, paneWidth: width, saved: library.windowList) }
 }

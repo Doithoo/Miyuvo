@@ -172,11 +172,21 @@ struct QueuePanel: View {
           }
         }.scrollTargetLayout()
       }.focusable().focusEffectDisabled().focused($focused)
+        .onAppear {
+          if let offset = lib.queueOffset {
+            lib.queueOffset = nil
+            history = offset.history
+            anchor = offset.anchor
+          }
+        }
+        .onDisappear {
+          if player.mainWindowClosed { lib.queueOffset = (history, anchor) }
+        }
         .scrollPosition(id: $anchor)
         .onChange(of: history) {
           selection = nil
           hovered = nil
-          anchor = nil
+          if let anchor, !rows.contains(anchor) { self.anchor = nil }
         }
         .onChange(of: rows) {
           if let selection, !rows.contains(selection) { self.selection = nil }

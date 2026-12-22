@@ -74,6 +74,13 @@ struct CollectionBrowser: View {
   let width: CGFloat
   @Environment(Library.self) var lib
   @State private var query = ""
+  @AppStorage("rememberScroll") private var rememberScroll = true
+
+  init(albums: Bool, width: CGFloat, query: String = "") {
+    self.albums = albums
+    self.width = width
+    _query = State(initialValue: query)
+  }
   var body: some View {
     let catalog = lib.collectionSongs
     let playable =
@@ -108,7 +115,12 @@ struct CollectionBrowser: View {
           }
         }
       }.padding(.horizontal, Layout.inset(width)).padding(.top, Design.pageTop).padding(
-        .bottom, Layout.endSpace)
+        .bottom, Layout.endSpace
+      ).background {
+        WindowOffset(page: .directories(albums), ready: true, enabled: rememberScroll) {
+          lib.windowQuery = query
+        }
+      }
     }.overlay {
       if keys.isEmpty {
         if catalog.isEmpty {

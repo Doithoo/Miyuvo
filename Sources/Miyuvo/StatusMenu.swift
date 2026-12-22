@@ -7,7 +7,8 @@ struct StatusMenuActions: ViewModifier {
 
   func body(content: Self.Content) -> some View {
     content.onAppear {
-      lifecycle.statusMenu.openMain = { [openWindow] in
+      lifecycle.statusMenu.openMain = { [openWindow, weak lifecycle = lifecycle] in
+        lifecycle?.player?.setMainWindowClosed(false)
         openWindow(id: "main")
         NSApp.activate(ignoringOtherApps: true)
       }
@@ -15,6 +16,11 @@ struct StatusMenuActions: ViewModifier {
         NSApp.activate(ignoringOtherApps: true)
         openSettings()
       }
+      #if DEBUG
+        if ProcessInfo.processInfo.environment["MIYUVO_MEASURE_BACKGROUND"] == "1" {
+          PreviewPerformance.reopen = lifecycle.statusMenu.openMain
+        }
+      #endif
       lifecycle.statusMenu.install(for: lifecycle)
     }
   }

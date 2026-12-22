@@ -16,13 +16,12 @@ enum MainCloseAction: String {
 // window delegate and normal application termination intact.
 struct MainWindowClose: NSViewRepresentable {
   @AppStorage("mainCloseAction") private var preference = MainCloseAction.ask
-  @Binding var backgrounded: Bool
+  let player: Player
 
   func makeNSView(context: Context) -> Hook { Hook() }
   func updateNSView(_ view: Hook, context: Context) {
-    view.didReopen = {
-      if backgrounded { backgrounded = false }
-    }
+    view.didReopen = { player.setMainWindowClosed(false) }
+    view.willClose = { player.setMainWindowClosed(true) }
     view.request = { window in
       guard window.attachedSheet == nil else { return }
       if preference != .ask {
@@ -50,7 +49,6 @@ struct MainWindowClose: NSViewRepresentable {
     switch action {
     case .ask: break
     case .background:
-      backgrounded = true
       window.close()
     case .quit:
       NSApp.terminate(nil)
@@ -60,6 +58,7 @@ struct MainWindowClose: NSViewRepresentable {
   final class Hook: NSView {
     var request: ((NSWindow) -> Void)?
     var didReopen: (() -> Void)?
+    var willClose: (() -> Void)?
     private weak var button: NSButton?
     private weak var originalTarget: AnyObject?
     private var originalAction: Selector?
@@ -67,9 +66,12 @@ struct MainWindowClose: NSViewRepresentable {
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       // SwiftUI can reuse the closed window without calling onAppear again.
-      NotificationCenter.default.removeObserver(
-        self, name: NSWindow.didBecomeMainNotification, object: nil)
+      NotificationCenter.default.removeObserver(self)
       if let window {
+        // Covers both the red button and the system Close Window command.
+        NotificationCenter.default.addObserver(
+          self, selector: #selector(closing), name: NSWindow.willCloseNotification,
+          object: window)
         NotificationCenter.default.addObserver(
           self, selector: #selector(becameMain), name: NSWindow.didBecomeMainNotification,
           object: window)
@@ -96,6 +98,7 @@ struct MainWindowClose: NSViewRepresentable {
       close?.action = #selector(handleClose)
     }
 
+    @objc private func closing() { willClose?() }
     @objc private func becameMain() { didReopen?() }
 
     @objc private func handleClose() {

@@ -135,7 +135,84 @@ struct Line: Identifiable, Equatable {
   }
   let progress = Transport()
   private(set) var pulse = PlaybackPulse()
+  private(set) var mainWindowClosed = false
+  private(set) var contentReleased = false
+  @ObservationIgnored private var releaseContent: Task<Void, Never>?
+  @ObservationIgnored private var idleAudio: Task<Void, Never>?
+  @ObservationIgnored private var shuttingDown = false
   var mainWindowVisible = true
+
+  func setMainWindowClosed(_ closed: Bool) {
+    guard !shuttingDown, mainWindowClosed != closed else { return }
+    mainWindowClosed = closed
+    releaseContent?.cancel()
+    releaseContent = nil
+    if closed {
+      // A quick reopen should reuse the live list, including its current scroll view.
+      releaseContent = Task { [weak self] in
+        do { try await Task.sleep(for: .seconds(3)) } catch { return }
+        guard !Task.isCancelled else { return }
+        self?.releaseClosedWindow()
+      }
+      mainWindowVisible = false
+      visualsVisible = false
+      library.closePresentation()
+    } else {
+      if !contentReleased
+        || UserDefaults.standard.object(forKey: "rememberScroll") as? Bool == false
+      {
+        library.clearWindowPosition()
+      }
+      contentReleased = false
+      Cover.setBackground(false, artwork: nil)
+      if library.listening { library.wakeControls() }
+    }
+    updateAudioActivity()
+  }
+
+  func releaseClosedWindow() {
+    guard mainWindowClosed, !contentReleased, !shuttingDown else { return }
+    releaseContent?.cancel()
+    releaseContent = nil
+    contentReleased = true
+    library.releaseIndexes()
+    WaterRenderer.discardCache()
+    Cover.setBackground(true, artwork: current?.art)
+  }
+
+  private var relaxedClock: Bool {
+    mainWindowClosed && !panels.miniVisible && !panels.lyricsVisible && !words.menu
+  }
+
+  // Minimized windows, streams and unverified versions keep their playback session.
+  private func updateAudioActivity() {
+    idleAudio?.cancel()
+    idleAudio = nil
+    guard !shuttingDown else { return }
+    local?.background = relaxedClock
+    guard mainWindowClosed, !playing, !waiting, local != nil else { return }
+    idleAudio = Task { [weak self] in
+      do { try await Task.sleep(for: .seconds(60)) } catch { return }
+      guard !Task.isCancelled else { return }
+      self?.hibernateAudio()
+    }
+  }
+
+  @discardableResult func hibernateAudio() -> Bool {
+    guard mainWindowClosed, !playing, !waiting, let local, let song = current,
+      !song.live, !accepted, !local.hasNext, library.downloads.file(song) == local.url
+    else { return false }
+    // Keep the current song, artwork, lyrics, queue, counters and sleep timer.
+    // toggle() already knows how to resume an unloaded file from its position.
+    local.stop()
+    self.local = nil
+    upcoming = nil
+    attempted = false
+    idleAudio?.cancel()
+    idleAudio = nil
+    return true
+  }
+
   var visualsVisible = true {
     didSet { if oldValue != visualsVisible { pulse.reset(enabled: showPulse && visualsVisible) } }
   }
@@ -168,6 +245,9 @@ struct Line: Identifiable, Equatable {
     }
   }
   @ObservationIgnored private var local: LocalAudio?
+  #if DEBUG
+    var localAudioLoaded: Bool { local != nil }
+  #endif
   @ObservationIgnored private var upcoming: (index: Int, order: PlaybackOrder)?
   @ObservationIgnored private var attempted = false
   private(set) var joinedTracks = 0
@@ -208,7 +288,14 @@ struct Line: Identifiable, Equatable {
       panels.refresh(self)
     }
   }
-  var playing = false { didSet { if playing != oldValue { panels.refresh(self) } } }
+  var playing = false {
+    didSet {
+      if playing != oldValue {
+        panels.refresh(self)
+        updateAudioActivity()
+      }
+    }
+  }
   var waiting = false
   var loop = LoopMode(rawValue: UserDefaults.standard.integer(forKey: "loop")) ?? .off {
     didSet {
@@ -475,6 +562,8 @@ struct Line: Identifiable, Equatable {
     }
   }
   func shutdown() {
+    shuttingDown = true
+    releaseContent?.cancel()
     if system && !library.downloads.jobs.isEmpty { library.downloads.pauseAll() }
     outputs.stop()
     sync.stop()
@@ -707,6 +796,8 @@ struct Line: Identifiable, Equatable {
   }
 
   private func reset(retrying: Bool = false) {
+    idleAudio?.cancel()
+    idleAudio = nil
     if !retrying {
       primary = nil
       remaining = []
@@ -1039,6 +1130,7 @@ struct Line: Identifiable, Equatable {
         file, sound: sound, volume: Float(volume), device: outputs.selected?.number,
         speed: speed, pulse: pulse, muted: !system)
     {
+      audio.background = relaxedClock
       local = audio
       progress.duration = audio.duration
       if progress.elapsed >= audio.duration { progress.elapsed = 0 }
@@ -1050,6 +1142,7 @@ struct Line: Identifiable, Equatable {
       }
       audio.onTick = { [weak self, weak audio] seconds in
         guard let self, let audio, self.local === audio, self.playing else { return }
+        audio.background = self.relaxedClock
         self.progress.elapsed = seconds
         self.prepareAddress()
         if !self.recorded, seconds > 0, let current = self.current { self.record(current) }
@@ -1330,7 +1423,9 @@ struct Line: Identifiable, Equatable {
     if playing { clearPrefetch() }
     if let local {
       if playing {
+        let position = local.elapsed
         local.pause()
+        if position.isFinite && position > 0 { progress.elapsed = position }
         playing = false
       } else {
         playing = true
@@ -1340,7 +1435,9 @@ struct Line: Identifiable, Equatable {
       if waiting || current?.live == true {
         reset()
       } else {
+        let position = av.currentTime().seconds
         av.pause()
+        if position.isFinite && position > 0 { progress.elapsed = position }
         playing = false
       }
     } else if av.currentItem == nil {

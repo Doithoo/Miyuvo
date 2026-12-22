@@ -1,5 +1,28 @@
 import SwiftUI
 
+// State for the open page only. Never write searches or transient selections to disk.
+struct WindowList {
+  let page: Page
+  let position: ListPosition
+  let highlighted: TrackSelection?
+  let selected: Set<String>
+  let selectedAlbum: WorkKey?
+  let onlineScope, localScope: LocalScope
+  let entity: SearchEntity?
+  let workFilter: WorkFilter
+  let editing: Bool
+
+  // Keep one page of already resolved metadata, never the images or row views.
+  struct Results {
+    let session: ObjectIdentifier
+    let songs: [Song]
+    let hits: SearchHits
+    let entities: [SearchEntity]
+    let total: Int
+  }
+  let results: Results?
+}
+
 struct Content: View {
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
@@ -30,10 +53,36 @@ struct Content: View {
   @State private var shelfTotal = 0
   @State private var loading: Bool
 
-  init(page: Page, paneWidth: CGFloat) {
+  @State private var resumed = false
+  init(page: Page, paneWidth: CGFloat, saved: WindowList? = nil) {
     self.page = page
     self.paneWidth = paneWidth
     _loading = State(initialValue: page.needsFetch)
+    if let saved, saved.page == page {
+      _resumed = State(initialValue: true)
+      _filter = State(initialValue: saved.position.filter)
+      _scope = State(initialValue: saved.position.scope)
+      _order = State(initialValue: saved.position.order)
+      _trackPage = State(initialValue: saved.position.pageIndex)
+      _selectedAlbum = State(initialValue: saved.selectedAlbum)
+      _highlighted = State(initialValue: saved.highlighted)
+      _selected = State(initialValue: saved.selected)
+      _onlineScope = State(initialValue: saved.onlineScope)
+      _localScope = State(initialValue: saved.localScope)
+      _entity = State(initialValue: saved.entity)
+      _editing = State(initialValue: saved.editing)
+      _workFilter = State(
+        initialValue: saved.workFilter == .online && AppNetwork.shared.offline
+          ? .library : saved.workFilter)
+      if let results = saved.results, results.session == ObjectIdentifier(AppNetwork.shared.session)
+      {
+        _loading = State(initialValue: false)
+        _fetched = State(initialValue: results.songs)
+        _hits = State(initialValue: results.hits)
+        _entities = State(initialValue: results.entities)
+        _shelfTotal = State(initialValue: results.total)
+      }
+    }
   }
   @State private var error: String?
   @State private var retry = 0
@@ -446,6 +495,23 @@ struct Content: View {
         .frame(
           maxWidth: .infinity, alignment: .leading
         ).id("trackListTop")
+        .background {
+          WindowOffset(page: page, ready: !loading, enabled: rememberScroll) {
+            let keepResults = page.needsFetch && page.requiresNetwork && !loading && error == nil
+            lib.windowList = WindowList(
+              page: page,
+              position: ListPosition(
+                id: nil, filter: filter, scope: scope, order: order, pageIndex: pages.index),
+              highlighted: highlighted, selected: selected, selectedAlbum: selectedAlbum,
+              onlineScope: onlineScope, localScope: localScope, entity: entity,
+              workFilter: workFilter,
+              editing: editing,
+              results: keepResults
+                ? WindowList.Results(
+                  session: ObjectIdentifier(AppNetwork.shared.session), songs: fetched, hits: hits,
+                  entities: entities, total: shelfTotal) : nil)
+          }
+        }
     }
     let scrolled = list.modifier(TrackScroll(position: position))
       .onChange(of: lib.sortChange?.token) {
@@ -460,6 +526,17 @@ struct Content: View {
         }
       }
     let positioned = scrolled.onAppear {
+      if resumed {
+        if lib.windowList?.page == page { lib.windowList = nil }
+        if !loading {
+          highlighted = highlighted?.resolved(in: tracks, queue: page == .queue)
+          selected.formIntersection(tracks.map(\.id))
+          lib.selectedSongs = tracks.filter {
+            selected.isEmpty ? $0.id == highlighted?.id : selected.contains($0.id)
+          }
+        }
+        return
+      }
       if paginated, rememberScroll, let previous = lib.lastPosition(page),
         previous.id != nil || previous.pageIndex > 0 || !previous.filter.isEmpty
           || previous.scope != .all || previous.order != TrackOrder()
@@ -563,7 +640,9 @@ struct Content: View {
       let sizes = await TrackOrder.localSizes(lib.data.local.compactMap(\.url))
       if !Task.isCancelled { localSizes = sizes }
     }
-    .task(id: retry) { if page.needsFetch { await fetch() } }
+    .task(id: retry) {
+      if page.needsFetch && (loading || retry != 0) { await fetch() }
+    }
     .onChange(of: AppNetwork.shared.route) { _, _ in retry += 1 }
   }
 

@@ -46,6 +46,54 @@ final class SoundTests: XCTestCase {
     XCTAssertEqual(player.library.data.plays(song), 1)
   }
 
+  @MainActor func testBackgroundSleepKeepsSessionAndDoesNotReplayHistory() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let library = Library(root: folder)
+    let player = Player(library, system: false)
+    defer { player.setMainWindowClosed(false); player.shutdown() }
+    let song = try track("sleep", 25, folder)
+    player.play([song, try track("next", 25, folder)])
+    try await Task.sleep(for: .milliseconds(700))
+    player.seek(7)
+    library.go(.recent)
+    library.listening = true
+    player.setMainWindowClosed(true)
+    XCTAssertFalse(player.visualsVisible)
+    XCTAssertFalse(player.mainWindowVisible)
+    XCTAssertFalse(player.hibernateAudio())
+    try await Task.sleep(for: .milliseconds(750))
+    player.toggle()
+    let paused = player.progress.elapsed
+    XCTAssertGreaterThan(paused, 7.2)
+    player.lyrics = Line.parse("[00:01]Day\n[00:06]Night")
+    XCTAssertTrue(player.hibernateAudio())
+    XCTAssertFalse(player.hibernateAudio())
+    XCTAssertEqual(player.activeLine, 1)
+    XCTAssertEqual(player.progress.elapsed, paused)
+    XCTAssertEqual(player.queue.count, 2)
+    XCTAssertEqual(player.index, 0)
+    XCTAssertEqual(player.current?.id, song.id)
+    XCTAssertFalse(player.playing)
+    player.setMainWindowClosed(false)
+    XCTAssertEqual(library.page, .recent)
+    XCTAssertTrue(library.listening)
+    XCTAssertFalse(player.playing)
+    player.toggle()
+    try await Task.sleep(for: .milliseconds(650))
+    XCTAssertTrue(player.playing)
+    XCTAssertGreaterThan(player.progress.elapsed, paused)
+    XCTAssertLessThan(player.progress.elapsed, paused + 1.4)
+    XCTAssertEqual(library.data.plays(song), 1)
+    XCTAssertEqual(library.data.listens?.count, 1)
+    player.toggle()
+    player.mainWindowVisible = false
+    XCTAssertFalse(player.hibernateAudio())
+    player.setMainWindowClosed(true)
+    player.setMainWindowClosed(false)
+    XCTAssertFalse(player.hibernateAudio())
+  }
+
   func testKeyConflicts() {
     XCTAssertTrue(KeyChord.valid(KeyChord.defaults))
     var keys = KeyChord.defaults
