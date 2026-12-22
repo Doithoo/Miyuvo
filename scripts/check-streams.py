@@ -8,24 +8,29 @@ import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
-def silence():
+def silence(seconds=14):
     out = io.BytesIO()
     with wave.open(out, "wb") as file:
         file.setparams((1, 2, 44100, 0, "NONE", ""))
-        file.writeframes(bytes(44100 * 2 * 14))
+        file.writeframes(bytes(44100 * 2 * seconds))
     return out.getvalue()
 
 
 class Fixture(BaseHTTPRequestHandler):
     audio = silence()
+    preview = silence(2)
     download = b"m" * 8388608
 
     def do_GET(self):
-        if self.path not in ("/first.wav", "/second.wav", "/track"):
+        if self.path not in ("/first.wav", "/second.wav", "/track", "/preview.wav", "/invalid"):
             self.send_error(404)
             return
         media = self.path.endswith(".wav")
         body = self.audio if media else self.download
+        if self.path == "/preview.wav":
+            body = self.preview
+        if self.path == "/invalid":
+            body = b"<html>Unavailable</html>"
         total = len(body)
         span = self.headers.get("Range")
         start, end = 0, total - 1
@@ -61,7 +66,7 @@ if __name__ == "__main__":
         port = str(server.server_port)
         env = dict(os.environ, MIYUVO_STREAM_PORT=port, MIYUVO_RANGE_PORT=port)
         result = subprocess.run(["swift", "test", "--filter",
-                                 "ReviewRegressionTests/test(BufferedStreamHandoff|TransferResume|OfflineAndFollow)"],
+                                 "DownloadFallbackTests|ReviewRegressionTests/test(BufferedStreamHandoff|TransferResume|OfflineAndFollow)"],
                                 env=env)
         server.shutdown()
         raise SystemExit(result.returncode)

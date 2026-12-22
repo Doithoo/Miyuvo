@@ -135,7 +135,7 @@ struct SyncSettings: View {
             Button("在 Finder 中显示") { NSWorkspace.shared.open(folder) }
             Spacer()
             Button("停止同步") { sync.connect(nil) }
-          }
+          }.setting(.shared)
         } else {
           Button("选择共享文件夹…") {
             let panel = NSOpenPanel()
@@ -143,7 +143,7 @@ struct SyncSettings: View {
             panel.canChooseDirectories = true
             panel.canCreateDirectories = true
             if panel.runModal() == .OK { pending = panel.url }
-          }
+          }.setting(.shared)
         }
         if !sync.message.isEmpty {
           Text(sync.message).textSelection(.enabled).foregroundStyle(.secondary)
@@ -171,7 +171,7 @@ struct SyncSettings: View {
           }
         }
         Text("请在两端核对识别码并分别配对。仅合并新增收藏，保留本机名称、顺序和版本。删除操作互不影响。合并前自动备份。").font(.callout)
-          .foregroundStyle(.secondary)
+          .foregroundStyle(.secondary).setting(.pair)
       }
     }.alert(
       "开始共享在线收藏？", isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }),

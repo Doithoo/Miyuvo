@@ -163,3 +163,23 @@ private struct HoverHint: ViewModifier {
 extension View {
   func hoverHint(_ text: String) -> some View { modifier(HoverHint(text: text)) }
 }
+
+enum MoreMenuLayout { static let side: CGFloat = 26 }
+struct MoreActions<Actions: View>: View {
+  let title: String
+  let actions: Actions
+  init(_ title: String, @ViewBuilder actions: () -> Actions) {
+    self.title = title
+    self.actions = actions()
+  }
+  var body: some View {
+    Menu {
+      actions
+    } label: {
+      Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium))
+        .frame(width: MoreMenuLayout.side, height: MoreMenuLayout.side).contentShape(Rectangle())
+    }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+      .frame(width: MoreMenuLayout.side, height: MoreMenuLayout.side).tint(.secondary)
+      .modifier(ControlHover()).controlHint(title)
+  }
+}

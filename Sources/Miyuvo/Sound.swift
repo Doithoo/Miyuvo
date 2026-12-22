@@ -9,6 +9,21 @@ struct Sound: Codable, Equatable {
     case fade = "淡入淡出"
     case overlap = "交叉渐变"
   }
+  enum Preset: String, CaseIterable {
+    case flat = "平直"
+    case voice = "人声"
+    case bass = "低音"
+    case bright = "明亮"
+    var bands: [Float] {
+      switch self {
+      case .flat: [0, 0, 0, 0, 0]
+      case .voice: [-2, 0, 3, 2, 0]
+      case .bass: [5, 2, 0, -1, 0]
+      case .bright: [-1, 0, 1, 3, 4]
+      }
+    }
+  }
+  var preset: Preset? { Preset.allCases.first { $0.bands == bands } }
   var equalize = false
   var bands = [Float](repeating: 0, count: 5)
   var normalize = false
@@ -290,43 +305,46 @@ struct SoundPane: View {
             Text("设备未连接").tag(player.outputs.selection)
           }
           ForEach(player.outputs.devices) { device in Text(device.name).tag(device.id) }
-        }
+        }.setting(.output)
         Picker("播放速度", selection: $player.speed) {
           ForEach(Player.speeds, id: \.self) { speed in
             Text(String(format: "%g×", speed)).tag(speed)
           }
-        }.pickerStyle(.segmented)
+        }.pickerStyle(.segmented).setting(.speed)
         Text("仅影响 Miyuvo。切换设备会从当前位置重新载入，指定设备断开时暂停。变速保持音调，直播始终以原速播放。").font(.callout)
           .foregroundStyle(.secondary)
       }
       Section {
         Picker("曲目衔接", selection: $player.sound.transition) {
           ForEach(Sound.Transition.allCases, id: \.self) { Text($0.rawValue) }
-        }.pickerStyle(.segmented)
+        }.pickerStyle(.segmented).setting(.transition)
         if player.sound.transition == .fade || player.sound.transition == .overlap {
           Slider(value: $player.sound.seconds, in: 1...8, step: 1) {
             Text("过渡时长 \(Int(player.sound.seconds)) 秒")
           }
         }
-        Toggle("音量均衡", isOn: $player.sound.normalize)
+        Toggle("音量均衡", isOn: $player.sound.normalize).setting(.normalize)
       } footer: {
         Text("本地衔接需要采样率和声道一致。在线交叉渐变需开启提前缓冲。按曲序连续播放同专辑时保留原始衔接。")
       }
       Section {
-        Toggle("五段均衡器", isOn: $player.sound.equalize)
+        Toggle("五段均衡器", isOn: $player.sound.equalize).setting(.eq)
         HStack {
-          ForEach(["平直", "人声", "低音", "明亮"], id: \.self) { title in
-            Button(title) {
-              player.sound.bands =
-                switch title {
-                case "人声": [-2, 0, 3, 2, 0]
-                case "低音": [5, 2, 0, -1, 0]
-                case "明亮": [-1, 0, 1, 3, 4]
-                default: [0, 0, 0, 0, 0]
-                }
+          ForEach(Sound.Preset.allCases, id: \.self) { preset in
+            let selected = player.sound.preset == preset
+            Button {
+              player.sound.bands = preset.bands
               player.sound.equalize = true
-            }
+            } label: {
+              Text(preset.rawValue).padding(.horizontal, 14)
+                .overlay(alignment: .leading) {
+                  if selected {
+                    Image(systemName: "checkmark").font(.caption.bold()).accessibilityHidden(true)
+                  }
+                }
+            }.accessibilityAddTraits(selected ? .isSelected : [])
           }
+          if player.sound.preset == nil { Text("自定义").foregroundStyle(.secondary).font(.callout) }
         }
         ForEach(0..<5, id: \.self) { i in
           HStack {

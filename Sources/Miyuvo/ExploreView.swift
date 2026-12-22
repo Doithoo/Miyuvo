@@ -118,7 +118,7 @@ struct ExploreView: View {
               if part == .charts && page == .charts {
                 VStack(alignment: .leading, spacing: 14) {
                   HStack {
-                    Text("更多榜单").font(.title2.bold())
+                    Text("更多榜单").font(Design.sectionTitle)
                     Spacer()
                     SearchBox(role: .charts, text: $discovery.chartFilter, width: 160)
                   }
@@ -132,7 +132,9 @@ struct ExploreView: View {
                         || $0.title.localizedCaseInsensitiveContains(feed.chartFilter)
                     }
                     if items.isEmpty {
-                      ContentUnavailableView("没有符合条件的榜单", systemImage: "magnifyingglass")
+                      MusicEmptyState(symbol: "magnifyingglass", title: "没有匹配的榜单", hint: "") {
+                        feed.chartFilter = ""
+                      }.padding(.top, 64)
                     } else {
                       grid(items, columns)
                     }
@@ -292,18 +294,14 @@ struct ExploreView: View {
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private var pagination: some View {
-    HStack(spacing: 12) {
-      Glyph("chevron.left", "上一页", 13) { feed.turnPage(-1) }
-        .disabled(feed.page == 0)
-      Text(feed.pageDescription)
-        .font(.system(size: 13, weight: .medium)).monospacedDigit()
-        .foregroundStyle(.secondary)
-      Glyph("chevron.right", "下一页", 13) { feed.turnPage(1) }
-        .disabled(feed.playlistPage?.hasMore != true)
-    }.padding(.horizontal, 5).frame(height: 35)
-      .background(.primary.opacity(0.045), in: Capsule())
-      .frame(maxWidth: .infinity).padding(.top, 7)
+  @ViewBuilder private var pagination: some View {
+    let state = PageIndicator(
+      index: feed.page, total: feed.playlistPage?.totalPages,
+      hasNext: feed.playlistPage?.hasMore == true)
+    if state.visible {
+      TrackPager(page: state) { feed.turnPage($0 - state.index) }
+        .frame(maxWidth: .infinity).padding(.top, 7)
+    }
   }
 
   func heading(_ title: String, _ target: Page) -> some View {

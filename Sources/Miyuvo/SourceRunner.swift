@@ -1,6 +1,10 @@
 import Foundation
 import MiyuvoNetwork
 
+struct ProxyAuthenticationRequired: LocalizedError {
+  var errorDescription: String? { "代理要求身份验证（HTTP 407），请检查网络设置。" }
+}
+
 /// One short-lived JavaScriptCore process per resolution. No filesystem or shell API is exposed.
 struct Resolution {
   let source: Script
@@ -102,7 +106,7 @@ struct Resolution {
       let errors = reply.statuses.filter { (400...599).contains($0) }
       if address == nil {
         codes.formUnion(errors)
-        if errors.contains(407) { throw Problem("代理要求身份验证（HTTP 407），请检查网络设置。") }
+        if errors.contains(407) { throw ProxyAuthenticationRequired() }
         if reply.networkFailed && reply.statuses.isEmpty {
           // A failed endpoint should not discard other catalogs already
           // advertised by the same script. Never switch scripts or proxies.
@@ -130,7 +134,8 @@ struct Resolution {
         let label =
           ["kw": "酷我", "wy": "网易云", "mg": "咪咕", "kg": "酷狗", "tx": "QQ音乐"][track.source]
           ?? track.source
-        let route = [source.name, label, reply.quality].joined(separator: " · ")
+        let route = [source.name, label, QualityLabel.display(reply.quality)].joined(
+          separator: " · ")
         let lyricProvider =
           reply.supportsLyrics == true
           ? Resolution(

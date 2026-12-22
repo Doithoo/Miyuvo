@@ -1,6 +1,19 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum QualityLabel {
+  static let choices = ["128k", "320k", "flac", "flac24bit"]
+  static func display(_ key: String) -> String {
+    switch key {
+    case "128k": "128 kbps"
+    case "320k": "320 kbps"
+    case "flac": "FLAC"
+    case "flac24bit": "FLAC 24 位"
+    default: key
+    }
+  }
+}
+
 struct SourceSettings: View {
   @Environment(Library.self) private var lib
   @State private var link = false
@@ -48,15 +61,15 @@ struct SourceSettings: View {
           }.disabled(importing)
           Button("读取 LX 音源") { read() }
         }.fixedSize()
-      }.buttonStyle(.bordered).fixedSize(horizontal: true, vertical: false)
+      }.buttonStyle(.bordered).fixedSize(horizontal: true, vertical: false).setting(.sourceImport)
       if !status.isEmpty {
         Text(status).font(.callout).foregroundStyle(error ? Color.red : Color.secondary)
           .textSelection(.enabled)
       }
-      Picker("自定义音源", selection: $lib.activeID) {
+      Picker("播放音源", selection: $lib.activeID) {
         Text("停用").tag("")
         ForEach(lib.scripts) { Text(lib.sourceLabel($0)).tag($0.id) }
-      }
+      }.setting(.source)
       HStack {
         Text("已导入 \(lib.scripts.count) 个音源").foregroundStyle(.secondary)
         Spacer()
@@ -64,7 +77,7 @@ struct SourceSettings: View {
           Button("查看来源…") { inspecting = active }
           Button("移除当前音源…") { removing = active }
         }
-      }
+      }.setting(.manage)
       if let active = lib.active {
         Text(lib.health(active.id) + (duplicates.contains(active.id) ? " · 存在重复脚本" : ""))
           .foregroundStyle(.secondary)
@@ -88,7 +101,7 @@ struct SourceSettings: View {
           .accessibilityValue(expanded ? "已展开" : "已收起")
         if expanded {
           if lib.active != nil {
-            Text("只勾选你信任的音源。取址失败时会按顺序向它们发送歌曲信息。取消勾选会保留音源。")
+            Text("播放或下载失败时，会按顺序向已勾选的备用音源发送歌曲信息。只勾选你信任的音源，取消勾选会保留音源。")
               .font(.callout).foregroundStyle(.secondary)
           }
           ForEach(otherSources) { script in
@@ -97,10 +110,10 @@ struct SourceSettings: View {
         }
       }
       Picker("首选音质", selection: $lib.quality) {
-        ForEach(["128k", "320k", "flac", "flac24bit"], id: \.self) { Text($0) }
-      }
-      Toggle("原平台失败时匹配其他曲库的同一版本", isOn: $lib.matchCatalogs)
-      Text("歌单与脚本独立保存在 Miyuvo，播放无需安装 LX。请只启用可信且有权使用的音源。播放时脚本可向第三方发送曲目信息，跨库匹配会将歌名和艺人发送到酷我或网易云。")
+        ForEach(QualityLabel.choices, id: \.self) { Text(QualityLabel.display($0)).tag($0) }
+      }.setting(.quality)
+      Toggle("原平台失败时匹配其他曲库的同一版本", isOn: $lib.matchCatalogs).setting(.match)
+      Text("歌单与脚本独立保存在 Miyuvo，播放无需安装 LX。请只启用可信且有权使用的音源。播放和下载时脚本可向第三方发送曲目信息，跨库匹配会将歌名和艺人发送到酷我或网易云。")
         .font(.callout)
         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }

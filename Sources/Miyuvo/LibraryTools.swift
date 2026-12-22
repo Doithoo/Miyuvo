@@ -97,6 +97,11 @@ struct LibraryArchive: Codable {
 }
 
 struct LibraryTools: View {
+  @Environment(\.openWindow) private var openWindow
+  private func show(_ page: Page) {
+    library.go(page)
+    openWindow(id: "main")
+  }
   @Environment(Library.self) private var library
   @State private var pending: LibraryArchive?
   @State private var status = ""
@@ -105,8 +110,14 @@ struct LibraryTools: View {
   var body: some View {
     Form {
       Section("歌单") {
-        Toggle("记住歌单位置、排序和筛选条件", isOn: $rememberScroll)
-        Toggle("新添加的歌曲放在歌单顶部", isOn: $addToStart)
+        Toggle("记住歌单位置、排序和筛选条件", isOn: $rememberScroll).setting(.scroll)
+        Toggle("新添加的歌曲放在歌单顶部", isOn: $addToStart).setting(.adding)
+      }
+      Section("资料库管理") {
+        HStack {
+          Button("查找重复歌曲") { show(.duplicates) }.setting(.duplicates)
+          Button("检查丢失文件") { show(.missing) }.setting(.missing)
+        }
       }
       Section("备份与恢复") {
         HStack {
@@ -133,7 +144,7 @@ struct LibraryTools: View {
               NSWorkspace.shared.open(library.snapshots)
             } catch { status = error.localizedDescription }
           }
-        }
+        }.setting(.backup)
         Text("备份包含歌单、喜欢、最近播放、播放次数和本地文件路径。音频、下载索引和音源脚本留在原处。右键侧栏歌单可单独导出。").font(.callout)
           .foregroundStyle(
             .secondary)

@@ -284,15 +284,12 @@ struct MusicJournal: View {
               Label("保存月度回顾", systemImage: "square.and.arrow.down")
             }.buttonStyle(.plain).font(Design.detail).foregroundStyle(.secondary)
               .disabled(stats.events.isEmpty).controlHint("保存回顾卡片…")
-            Menu {
+            MoreActions("足迹选项") {
               Toggle("在本机记录音乐足迹", isOn: $keep)
               Text("仅保留本机最近一万次播放记录，直播除外。")
               Divider()
               Button("清空足迹…", role: .destructive) { clear = true }
-            } label: {
-              Image(systemName: "ellipsis").frame(width: 26, height: 26)
-            }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-              .controlHint("足迹选项")
+            }
           }
           LazyVStack {
             ForEach(entries.reversed()) { event in
@@ -340,7 +337,8 @@ struct MusicJournal: View {
             }
           }
         }
-      }.padding(.horizontal, 30).padding(.top, Design.pageTop).padding(.bottom, Layout.endSpace)
+      }.padding(.horizontal, Layout.inset(paneWidth)).padding(.top, Design.pageTop).padding(
+        .bottom, Layout.endSpace)
     }.alert("清空所有音乐足迹？", isPresented: $clear) {
       Button("取消", role: .cancel) {}
       Button("清空", role: .destructive) {

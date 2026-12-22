@@ -164,7 +164,10 @@ struct PersonalRow: View {
           Cover(song.art, 10, seed: song.coverSeed).frame(width: 76, height: 76)
         }.buttonStyle(.plain)
         VStack(alignment: .leading, spacing: 4) {
-          Text(player.playing ? "正在播放" : "继续收听").font(.callout).foregroundStyle(.secondary)
+          Text(
+            player.playing || player.waiting || player.failure != nil
+              ? player.playbackStatus : "继续收听"
+          ).font(.callout).foregroundStyle(.secondary)
           Text(song.name).font(.title2.bold())
           Text(song.artist).foregroundStyle(.secondary)
         }.lineLimit(1)

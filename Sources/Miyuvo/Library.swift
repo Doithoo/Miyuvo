@@ -12,6 +12,7 @@ enum Page: Hashable {
   case directories(Bool)
   case works(String, String)
   case duplicates, missing
+  var requiresSavedFile: Bool { self == .downloads || self == .missing }
   var requiresNetwork: Bool {
     switch self {
     case .search(_, .library): return false
@@ -154,9 +155,11 @@ struct CollectionData: Codable {
   var wide = false
   var queuePanel = false
   @ObservationIgnored var dragged: [Song] = []
+  @ObservationIgnored private(set) var draggedFromDownloads = false
   let dragKey = UUID().uuidString
   func drag(_ songs: [Song]) -> String {
     dragged = songs
+    draggedFromDownloads = page.requiresSavedFile
     return dragKey
   }
   var showingQueue: Bool { queuePanel || (page == .queue && !listening) }
@@ -374,10 +377,20 @@ struct CollectionData: Codable {
       successes[id].map { " · 上次成功 " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
     return (sourceStatus[id] ?? "尚未验证") + when + (capabilities[id] ?? "")
   }
+  /// Snapshot the configured order. Recheck consent before using each script.
+  func fallbackSources(after primary: Script) -> [Script] {
+    var seen: Set<String> = [primary.id]
+    return fallbackIDs.compactMap { id in
+      guard seen.insert(id).inserted else { return nil }
+      return scripts.first { $0.id == id }
+    }
+  }
+
   func allows(_ script: Script, primary: Script) -> Bool {
-    activeID == primary.id && active?.script == primary.script && !AppNetwork.shared.offline
+    activeID == primary.id && active?.script.utf8.elementsEqual(primary.script.utf8) == true
+      && !AppNetwork.shared.offline
       && (script.id == primary.id || fallbackIDs.contains(script.id))
-      && scripts.contains { $0.id == script.id && $0.script == script.script }
+      && scripts.contains { $0.id == script.id && $0.script.utf8.elementsEqual(script.script.utf8) }
   }
   var aliasSong: Song?
   var aliasName = ""

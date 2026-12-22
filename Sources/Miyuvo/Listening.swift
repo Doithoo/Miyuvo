@@ -100,6 +100,7 @@ struct ListeningLayout {
   let controls: CGFloat
   let lines: CGFloat
   let lineHeight: CGFloat
+  var artworkPadding: CGFloat { compact ? 20 : 32 }
   init(_ size: CGSize, lyrics: Bool) {
     let width = max(0, size.width)
     let height = max(0, size.height)
@@ -134,7 +135,8 @@ struct LyricTypography: Equatable {
   }
 }
 
-struct ListeningView: View {
+struct ListeningView<Feedback: View>: View {
+  @ViewBuilder let feedback: () -> Feedback
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
   @Environment(Player.self) private var player
@@ -142,61 +144,70 @@ struct ListeningView: View {
   @Environment(\.accessibilityReduceMotion) private var reduce
   private var idle: Bool { lib.controlsIdle && !reduce && !NSWorkspace.shared.isVoiceOverEnabled }
   @State private var palette = CoverPalette()
+  @State private var reserveLyrics = false
   var body: some View {
-    let hasLyrics = player.hasLyrics
-    GeometryReader { geo in
-      let layout = ListeningLayout(geo.size, lyrics: hasLyrics)
-      HStack(spacing: layout.gap) {
-        if let song = player.current {
-          record(song, layout, lyrics: hasLyrics, width: geo.size.width)
-          if hasLyrics {
-            Lyrics(height: layout.lineHeight, width: layout.lines)
-              .frame(width: layout.lines, height: layout.lineHeight)
-              .id(song.id).transition(.opacity)
+    let hasLyrics = player.hasLyrics || reserveLyrics
+    VStack(spacing: 0) {
+      GeometryReader { geo in
+        let layout = ListeningLayout(geo.size, lyrics: hasLyrics)
+        HStack(spacing: layout.gap) {
+          if let song = player.current {
+            record(song, layout)
+            if hasLyrics {
+              Lyrics(height: layout.lineHeight, width: layout.lines)
+                .frame(width: layout.lines, height: layout.lineHeight)
+                .id(song.id).transition(.opacity)
+            }
           }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity)
+          .animation(reduce ? nil : .easeInOut(duration: 0.28), value: hasLyrics)
+      }.clipped().onContinuousHover { phase in
+        if case .active = phase { lib.wakeControls() }
+      }.onChange(of: player.playing) { lib.wakeControls() }
+        .animation(reduce ? nil : .easeInOut(duration: 0.32), value: player.current?.id)
+        .task(id: player.hasLyrics) {
+          // Clearing the old lines and loading the next ones are separate events.
+          // Hold the column through the record change, without keeping stale lyrics.
+          if !player.hasLyrics && reserveLyrics {
+            try? await Task.sleep(for: .milliseconds(550))
+            guard !Task.isCancelled else { return }
+          }
+          reserveLyrics = player.hasLyrics
         }
-      }.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(reduce ? nil : .easeInOut(duration: 0.28), value: hasLyrics)
-    }.clipped().onContinuousHover { phase in
-      if case .active = phase { lib.wakeControls() }
-    }.onChange(of: player.playing) { lib.wakeControls() }
-      .animation(reduce ? nil : .easeInOut(duration: 0.32), value: player.current?.id)
-      .background {
-        let dark = scheme == .dark
-        ZStack {
-          Color(nsColor: .windowBackgroundColor)
-          LinearGradient(
-            colors: [
-              palette.ink.opacity(dark ? 0.20 : 0.09), palette.light.opacity(dark ? 0.09 : 0.035),
-              palette.light.opacity(0),
-            ], startPoint: .topLeading, endPoint: .bottomTrailing)
-          RadialGradient(
-            colors: [palette.light.opacity(dark ? 0.35 : 0.19), palette.light.opacity(0)],
-            center: hasLyrics ? UnitPoint(x: 0.25, y: 0.4) : UnitPoint(x: 0.5, y: 0.40),
-            startRadius: 0, endRadius: 620)
-        }.ignoresSafeArea(edges: .top)
-      }.background {
-        Button("收起正在播放") { lib.cancelListening() }.keyboardShortcut(.cancelAction).frame(
-          width: 0, height: 0
-        ).opacity(0)
-      }.task(id: player.current?.art) {
-        let image = await Cover.load(player.current?.art ?? "")
-        guard !Task.isCancelled else { return }
-        let color = CoverPalette(image)
-        withAnimation(reduce ? nil : .easeInOut(duration: 0.55)) { palette = color }
-      }
+      feedback()
+    }.background {
+      let dark = scheme == .dark
+      ZStack {
+        Color(nsColor: .windowBackgroundColor)
+        LinearGradient(
+          colors: [
+            palette.ink.opacity(dark ? 0.20 : 0.09), palette.light.opacity(dark ? 0.09 : 0.035),
+            palette.light.opacity(0),
+          ], startPoint: .topLeading, endPoint: .bottomTrailing)
+        RadialGradient(
+          colors: [palette.light.opacity(dark ? 0.35 : 0.19), palette.light.opacity(0)],
+          center: hasLyrics ? UnitPoint(x: 0.25, y: 0.4) : UnitPoint(x: 0.5, y: 0.40),
+          startRadius: 0, endRadius: 620)
+      }.ignoresSafeArea(edges: .top)
+    }.background {
+      Button("收起正在播放") { lib.cancelListening() }.keyboardShortcut(.cancelAction).frame(
+        width: 0, height: 0
+      ).opacity(0)
+    }.task(id: [player.current?.art, player.current?.coverSeed]) {
+      guard let song = player.current else { return }
+      let image = await Cover.load(song.art)
+      guard !Task.isCancelled else { return }
+      let seed = song.coverSeed.isEmpty ? song.art : song.coverSeed
+      let color = CoverPalette(image, fallback: seed)
+      withAnimation(reduce ? nil : .easeInOut(duration: 0.55)) { palette = color }
+    }
   }
 
-  private func record(_ song: Song, _ layout: ListeningLayout, lyrics: Bool, width: CGFloat)
-    -> some View
-  {
+  private func record(_ song: Song, _ layout: ListeningLayout) -> some View {
     let compact = layout.compact
     let info = [song.artist, song.album].filter { !$0.isEmpty }.joined(separator: "  ·  ")
     return VStack(spacing: 0) {
-      ListeningArtwork(
-        art: song.art, palette: palette, layout: layout, width: width, lyrics: lyrics
-      )
-      .padding(.bottom, compact ? 20 : 32)
+      ListeningArtwork(art: song.art, seed: song.coverSeed, palette: palette, layout: layout)
       HStack(spacing: 8) {
         VStack(alignment: .leading, spacing: 6) {
           Text(song.name).font(.system(size: compact ? 21 : 27, weight: .bold))
@@ -207,8 +218,8 @@ struct ListeningView: View {
           }
         }.frame(maxWidth: .infinity, alignment: .leading)
         HStack(spacing: 4) {
-          if song.supportsDownload { TrackDownloadButton(song: song, size: 17) }
           TrackLikeButton(library: lib, song: song, size: 17)
+          if song.supportsDownload { TrackDownloadButton(song: song, size: 17) }
           PlaybackQueueButton()
         }.fixedSize()
           .opacity(idle && player.playing ? 0.045 : 1)
@@ -224,9 +235,11 @@ struct ListeningView: View {
         Glyph("shuffle", player.shuffleAction, 16) { player.shuffle.toggle() }
           .foregroundStyle(player.shuffle ? accent : Color.secondary)
         Glyph("backward.fill", "上一首", compact ? 19 : 21, shortcut: "⌘←") { player.previous() }
+          .disabled(!player.canSkip)
         PlayButton(diameter: compact ? 46 : 54, shortcut: "空格").keyboardShortcut(
           .space, modifiers: [])
-        Glyph("forward.fill", "下一首", compact ? 19 : 21, shortcut: "⌘→") { player.next() }
+        Glyph("forward.fill", "下一首", compact ? 19 : 21, shortcut: "⌘→") { player.next() }.disabled(
+          !player.canSkip)
         Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.hint, 16) {
           player.loop = player.loop.next
         }
@@ -242,9 +255,15 @@ struct ListeningView: View {
 struct CoverPalette {
   var ink = Color.indigo
   var light = Color.cyan
-  var wash: CGImage?
 
-  init(_ image: NSImage? = nil) {
+  init(_ image: NSImage? = nil, fallback: String? = nil) {
+    if image == nil, let fallback {
+      let hue = AlbumPrint.hue(for: fallback)
+      ink = Color(hue: hue, saturation: 0.55, brightness: 0.65)
+      light = Color(
+        hue: (hue + 0.12).truncatingRemainder(dividingBy: 1), saturation: 0.43, brightness: 0.95)
+      return
+    }
     guard let cg = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
       let ctx = CGContext(
         data: nil, width: 6, height: 6, bitsPerComponent: 8, bytesPerRow: 24,
@@ -253,8 +272,6 @@ struct CoverPalette {
     else { return }
     ctx.interpolationQuality = .high
     ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 6, height: 6))
-    // Reuse the 6 × 6 colour sample for the light around the cover.
-    wash = ctx.makeImage()
     let samples = data.assumingMemoryBound(to: UInt8.self)
     // Prefer a chromatic region over the grey average of complementary colours.
     let candidates = stride(from: 0, to: 144, by: 4).map { offset -> NSColor in
@@ -288,7 +305,6 @@ struct CoverPalette {
 }
 
 private struct Lyrics: View {
-  @State private var browsing = false
   @State private var scrollActivity = LyricScrollActivity()
   @State private var selected = Set<Int>()
   @State private var hover: Int?
@@ -304,6 +320,8 @@ private struct Lyrics: View {
   var body: some View {
     let lines = player.lyrics
     let active = player.activeLine
+    let browsing = scrollActivity.browsing
+    let canReturn = player.playing && !player.waiting && player.failure == nil && selected.isEmpty
     let gutter = min(20, width * 0.045)
     let typography = LyricTypography(
       width: width, preset: player.words.size, translationRatio: ratio)
@@ -316,7 +334,7 @@ private struct Lyrics: View {
           }
         }.padding(.vertical, height / 2)
           .padding(.trailing, gutter)
-          .background(LyricScrollMarker(activity: scrollActivity) { browsing = true })
+          .background(LyricScrollMarker(activity: scrollActivity))
       }.contentMargins(.vertical, 8, for: .scrollIndicators)
         .mask {
           // Fade only the lyrics at the edges. The entire rail must remain readable.
@@ -335,7 +353,7 @@ private struct Lyrics: View {
         .overlay(alignment: .bottom) {
           if browsing {
             Button {
-              browsing = false
+              scrollActivity.returnToCurrent()
             } label: {
               Label("回到当前歌词", systemImage: "waveform")
                 .font(.system(size: 12, weight: .medium))
@@ -347,11 +365,11 @@ private struct Lyrics: View {
           }
         }
         .onDisappear { scrollActivity.reset() }
-        .onChange(of: browsing) {
-          if !browsing { scrollActivity.reset() }
+        .onChange(of: canReturn, initial: true) {
+          scrollActivity.setReturnAllowed(canReturn)
         }
         .onChange(of: player.current?.id) {
-          browsing = false
+          scrollActivity.reset()
           selected = []
         }
         .onChange(of: CGSize(width: width, height: height)) {
@@ -380,7 +398,7 @@ private struct Lyrics: View {
       if NSEvent.modifierFlags.contains(.command) {
         if !selected.insert(line.id).inserted { selected.remove(line.id) }
       } else {
-        browsing = false
+        scrollActivity.returnToCurrent()
         player.seek(max(0, line.time + player.delay))
       }
     } label: {

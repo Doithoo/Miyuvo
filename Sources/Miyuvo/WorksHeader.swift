@@ -1,5 +1,35 @@
 import SwiftUI
 
+struct WorkKey: Hashable {
+  let artist, album: String
+  var title: String { album.isEmpty ? artist : album }
+  init(_ song: Song, albums: Bool = true) {
+    artist = albums ? song.albumOwner : song.artist
+    album = albums ? song.album : ""
+  }
+  static func groups(_ songs: [Song], albums: Bool) -> [WorkKey: [Song]] {
+    let groups = Dictionary(grouping: songs) { WorkKey($0, albums: albums) }
+    return albums ? groups.mapValues(Song.albumOrder) : groups
+  }
+  static func ordered(_ a: WorkKey, _ b: WorkKey) -> Bool {
+    let order = a.title.localizedStandardCompare(b.title)
+    return order == .orderedSame
+      ? a.artist.localizedStandardCompare(b.artist) == .orderedAscending
+      : order == .orderedAscending
+  }
+}
+
+struct WorkCover: View {
+  let key: WorkKey
+  let songs: [Song]
+  let albums: Bool
+  var body: some View {
+    CaptionedCover(
+      art: songs.first { !$0.art.isEmpty }?.art ?? "", title: key.title,
+      subtitle: (albums && !key.artist.isEmpty ? key.artist + " · " : "") + "\(songs.count) 首")
+  }
+}
+
 extension Song {
   static func albumOrder(_ songs: [Song]) -> [Song] {
     songs.sorted {

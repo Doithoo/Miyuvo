@@ -55,8 +55,10 @@ struct PlaybackOrder: Codable {
 
   mutating func previous(from current: Int, count: Int, shuffle: Bool) -> Int {
     guard shuffle else { return (current + count - 1) % count }
-    guard let last = history.popLast() else { return current }
+    guard count > 1 else { return current }
+    let last = history.popLast() ?? (current + count - 1) % count
     forward.append(current)
+    if forward.count > count { forward.removeFirst() }
     return last
   }
 
@@ -117,6 +119,7 @@ struct PlaybackSession: Codable {
   let order: PlaybackOrder
   let shuffle: Bool
   var countedPlay: Bool? = nil
+  var downloadsOnly: Set<String>? = nil
 
   var valid: Bool {
     (songs.isEmpty ? index == 0 : songs.indices.contains(index)) && order.valid(for: songs.count)

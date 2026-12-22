@@ -10,8 +10,12 @@ import SwiftUI
 
 @MainActor final class Lifecycle: NSObject, NSApplicationDelegate {
   weak var player: Player?
+  let statusMenu = StatusMenu()
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
-  func applicationWillTerminate(_ notification: Notification) { player?.shutdown() }
+  func applicationWillTerminate(_ notification: Notification) {
+    statusMenu.stop()
+    player?.shutdown()
+  }
 }
 
 @MainActor struct MiyuvoApp: App {
@@ -74,7 +78,8 @@ import SwiftUI
             let songs = lib.data.recent
             lib.data.listens = [17, 15, 14, 10, 9, 6, 4, 3, 1, 0].flatMap { offset -> [Listen] in
               guard let date = Calendar.current.date(byAdding: .day, value: -offset, to: now),
-                songs.count >= 6 else { return [] }
+                songs.count >= 6
+              else { return [] }
               return [1, 3, 5, 0, 2, 5].enumerated().map { i, index in
                 Listen(date: date.addingTimeInterval(Double(i - 5) * 300), song: songs[index])
               }
@@ -147,6 +152,30 @@ import SwiftUI
         player.prioritize(5)
         player.seek(83)
       }
+      if preview {
+        let fixture = ProcessInfo.processInfo.environment["MIYUVO_SCENARIO"]
+        switch fixture {
+        case "broken":
+          let records = lib.data.recent.map { song in
+            OfflineTrack(
+              song: song, file: lib.root.appending(path: song.id + ".mp3"), bytes: 4_000_000)
+          }
+          try? lib.downloads.persist(records)
+          lib.go(.downloads)
+        case "albums", "local-albums":
+          lib.data.local = lib.data.recent
+          for i in lib.data.local.indices.prefix(2) { lib.data.local[i].album = "夜航" }
+          if fixture == "albums" {
+            lib.go(.directories(true))
+          } else {
+            UserDefaults.standard.set(true, forKey: "showAlbums")
+            lib.go(.local)
+          }
+        case "queue", "queue-failure":
+          player.queue = lib.data.recent
+        default: break
+        }
+      }
       _player = State(initialValue: player)
     #else
       _player = State(initialValue: Player(lib))
@@ -169,6 +198,7 @@ import SwiftUI
         .sheet(isPresented: $welcome) { Welcome().environment(library) }
         .environment(library).environment(player)
         .background { MainWindowClose(backgrounded: $backgrounded).frame(width: 0, height: 0) }
+        .modifier(StatusMenuActions(lifecycle: lifecycle))
         .onOpenURL { url in
           if url.isFileURL {
             welcome = false
@@ -221,8 +251,14 @@ import SwiftUI
             library.selectedSongs.map { $0.name + " — " + $0.artist }.joined(separator: "\n"),
             forType: .string)
         }.disabled(library.selectedSongs.isEmpty)
-        Button("将所选歌曲加入队尾") { player.append(library.selectedSongs) }.disabled(
-          library.selectedSongs.isEmpty)
+        Button("将所选歌曲加入队尾") {
+          player.queueSelection(
+            library.selectedSongs, next: false, fromDownloads: library.page.requiresSavedFile)
+        }.disabled(
+          library.selectedSongs.isEmpty
+            || (library.page.requiresSavedFile
+              && library.downloads.playable(library.selectedSongs).isEmpty)
+        )
         Button("用所选歌曲新建歌单…") { library.beginPlaylist(library.selectedSongs) }.disabled(
           library.selectedSongs.isEmpty)
       }
@@ -241,7 +277,7 @@ import SwiftUI
         }.keyboardShortcut("n")
         Button("新建智能歌单…") { library.ruleDraft = Playlist(name: "", rule: SmartRule()) }
           .keyboardShortcut("n", modifiers: [.command, .option])
-        Button("音源与导入…") { library.showSources = true }.keyboardShortcut(
+        Button("播放音源与导入…") { library.showSources = true }.keyboardShortcut(
           ",", modifiers: [.command, .shift])
       }
       CommandMenu("前往") {
@@ -269,6 +305,10 @@ import SwiftUI
           "离线播放",
           isOn: Binding(get: { AppNetwork.shared.offline }, set: { AppNetwork.shared.offline = $0 })
         )
+        Button(library.listening ? "收起正在播放" : "展开正在播放") {
+          if library.listening { library.cancelListening() } else { library.listening = true }
+        }.keyboardShortcut(.return, modifiers: .command).disabled(
+          player.current == nil || library.searchFocus.active != nil)
         Button("恢复上一个队列") { player.restorePrevious() }.disabled(player.previousQueue == nil)
         Button("仅保留当前歌曲") { player.onlyCurrent() }.disabled(player.queue.count < 2)
         Button(player.panels.miniVisible ? "关闭迷你播放器" : "迷你播放器") { player.panels.toggleMini(player) }
@@ -280,8 +320,8 @@ import SwiftUI
         Button(player.words.locked ? "解锁桌面歌词" : "锁定桌面歌词") { player.words.locked.toggle() }
         Button(player.playAction) { player.toggle() }
           .keyboardShortcut("p").disabled(player.current == nil)
-        Button("上一首") { player.previous() }.keyboardShortcut(.leftArrow)
-        Button("下一首") { player.next() }.keyboardShortcut(.rightArrow)
+        Button("上一首") { player.previous() }.disabled(!player.canSkip).keyboardShortcut(.leftArrow)
+        Button("下一首") { player.next() }.disabled(!player.canSkip).keyboardShortcut(.rightArrow)
         Divider()
         Button("后退 10 秒") { player.skip(.backward) }
           .keyboardShortcut(.leftArrow, modifiers: [.command, .option])
@@ -339,7 +379,8 @@ struct Glyph<Icon: View>: View {
     action: @escaping () -> Void
   ) where Icon == Image {
     self.init(
-      icon: Image(systemName: icon), label, size, weight: weight, shortcut: shortcut, action: action)
+      icon: Image(systemName: icon), label, size, weight: weight, shortcut: shortcut, action: action
+    )
   }
   init(
     icon: Icon, _ label: String, _ size: CGFloat, weight: Font.Weight = .medium,
@@ -365,6 +406,7 @@ struct Glyph<Icon: View>: View {
 struct Cover: View {
   let key: String
   let seed: String
+  let recordLabel: Bool
   var radius: CGFloat = Design.coverRadius
   private static let cache: NSCache<NSString, NSImage> = {
     let cache = NSCache<NSString, NSImage>()
@@ -373,7 +415,11 @@ struct Cover: View {
     return cache
   }()
   @State private var remote: (key: String, image: NSImage)?
-  init(_ key: String, _ radius: CGFloat = Design.coverRadius, seed: String = "") {
+  init(
+    _ key: String, _ radius: CGFloat = Design.coverRadius, seed: String = "",
+    recordLabel: Bool = false
+  ) {
+    self.recordLabel = recordLabel
     self.seed = seed
     self.key = key
     self.radius = radius
@@ -431,7 +477,7 @@ struct Cover: View {
         if let cover {
           Image(nsImage: cover).resizable().scaledToFill()
         } else {
-          AlbumPrint(name: seed.isEmpty ? key : seed)
+          AlbumPrint(name: seed.isEmpty ? key : seed, recordLabel: recordLabel)
         }
       }.frame(width: geo.size.width, height: geo.size.height)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
@@ -587,9 +633,6 @@ struct Sidebar: View {
             Spacer()
             Menu {
               Button("新建歌单…") { lib.beginPlaylist() }
-              Divider()
-              Button("查找重复歌曲") { lib.go(.duplicates) }
-              Button("检查丢失文件") { lib.go(.missing) }
               Button("新建智能歌单…") { lib.ruleDraft = Playlist(name: "", rule: SmartRule()) }
             } label: {
               Image(systemName: "plus").frame(width: 24, height: 24)
@@ -628,12 +671,12 @@ struct Sidebar: View {
               .foregroundStyle(navigationBlue).frame(width: 28, height: 28).background(
                 navigationBlue.opacity(0.1), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-              Text("音源与导入").font(.system(size: 12, weight: .medium))
-              Text(lib.active?.name ?? "选择音源").font(.system(size: 11)).foregroundStyle(.secondary)
+              Text("播放音源与导入").font(.system(size: 12, weight: .medium))
+              Text(lib.active?.name ?? "选择播放音源").font(.system(size: 11)).foregroundStyle(.secondary)
                 .lineLimit(1)
             }
           }.contentShape(Rectangle())
-        }.buttonStyle(.plain).hoverHint("音源与导入  ⇧⌘,")
+        }.buttonStyle(.plain).hoverHint("播放音源与导入  ⇧⌘,")
         Spacer(minLength: 0)
         SettingsLink {
           Image(systemName: "gearshape").font(.system(size: 15)).frame(width: 30, height: 30)
@@ -684,6 +727,8 @@ struct Sidebar: View {
 struct Shell: View {
   @AppStorage("sidebarWidth") var savedWidth = 208.0
   @State private var dragStart: CGFloat?
+  @State private var compactToolbar: Bool?
+  @State private var caretToRestore: NSRange?
   var sidebarWidth: CGFloat {
     min(max(182, CGFloat(savedWidth)), min(288, width - 682 - (lib.queuePanel ? 269 : 0)))
   }
@@ -708,57 +753,52 @@ struct Shell: View {
                 288, max(182, Double((dragStart ?? sidebarWidth) + event.translation.width)))
             }.onEnded { _ in dragStart = nil })
       }
-      Group {
-        if lib.page == .memories {
-          MusicJournal(paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
-        } else if AppNetwork.shared.offline && lib.page.requiresNetwork {
-          ContentUnavailableView {
-            Label("离线播放", systemImage: "wifi.slash")
-          } description: {
-            Text("可收听本地和已下载的音乐。")
-          } actions: {
-            Button("已下载") { lib.go(.downloads) }
-            Button("本地音乐") { lib.go(.local) }
-            Button("恢复在线") { AppNetwork.shared.offline = false }
+      VStack(spacing: 0) {
+        Group {
+          if lib.page == .memories {
+            MusicJournal(paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
+          } else if AppNetwork.shared.offline && lib.page.requiresNetwork {
+            ContentUnavailableView {
+              Label("离线播放", systemImage: "wifi.slash")
+            } description: {
+              Text("可收听本地和已下载的音乐。")
+            } actions: {
+              Button("已下载") { lib.go(.downloads) }
+              Button("本地音乐") { lib.go(.local) }
+              Button("恢复在线") { AppNetwork.shared.offline = false }
+            }
+          } else if case .directories(let albums) = lib.page {
+            CollectionBrowser(
+              albums: albums, width: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
+          } else if exploring {
+            ExploreView(page: lib.page)
+          } else if lib.page == .likes || lib.page == .recent {
+            FrequentPages(
+              page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
+          } else {
+            Content(
+              page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
           }
-        } else if case .directories(let albums) = lib.page {
-          CollectionBrowser(
-            albums: albums, width: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
-        } else if exploring {
-          ExploreView(page: lib.page)
-        } else if lib.page == .likes || lib.page == .recent {
-          FrequentPages(
-            page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
-        } else {
-          Content(
-            page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
-        }
-      }.id(lib.page == .recent ? Page.likes : lib.page)
-        .contentMargins(.bottom, Layout.indicatorBottom, for: .scrollIndicators)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
-        .overlay(alignment: .bottom) {
-          BottomBar().background(.background.opacity(0.32), in: Capsule()).frame(
-            maxWidth: Layout.playerWidth
-          )
-          .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
-        }
-        .overlay(alignment: .top) {
-          if lib.searchFocus.showingPanel && !lib.listening {
-            SearchPanel()
-              .frame(
-                width: width < Layout.compactThreshold ? Layout.compactSearch : Layout.regularSearch
-              )
+        }.id(lib.page == .recent ? Page.likes : lib.page)
+          .contentMargins(.bottom, Layout.indicatorBottom, for: .scrollIndicators)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
+          .overlay(alignment: .bottom) {
+            BottomBar().background(.background.opacity(0.32), in: Capsule()).frame(
+              maxWidth: Layout.playerWidth
+            )
+            .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
           }
-        }
-        .opacity(lib.listening ? 0 : 1)
-        .allowsHitTesting(!lib.listening)
-        .accessibilityHidden(lib.listening)
-        .disabled(lib.listening)
-        .overlay {
-          if lib.listening { ListeningView() }
-        }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: lib.listening)
+          .opacity(lib.listening ? 0 : 1)
+          .allowsHitTesting(!lib.listening)
+          .accessibilityHidden(lib.listening)
+          .disabled(lib.listening)
+          .overlay {
+            if lib.listening { ListeningView { playbackFailure } }
+          }
+          .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: lib.listening)
+        if !lib.listening { playbackFailure }
+      }.background(Color(nsColor: .textBackgroundColor))
       if lib.queuePanel {
         Divider()
         QueuePanel()
@@ -783,15 +823,24 @@ struct Shell: View {
           lib.toggleQueue()
         }
       }
-      .overlay(alignment: .bottom) { playbackFailure }
+      .overlay(alignment: .topLeading) {
+        if lib.searchFocus.showingPanel && !lib.listening {
+          AnchoredSearchPanel(
+            windowWidth: width, sidebarWidth: sidebarWidth, queueOpen: lib.queuePanel)
+        }
+      }
+      .onChange(of: width < Layout.compactThreshold, initial: true) { updateToolbarSize() }
+      .onChange(of: lib.query) { updateToolbarSize() }
+      .onChange(of: lib.searchFocus.showingPanel) { updateToolbarSize() }
       .toolbarBackground(.hidden, for: .windowToolbar)
       .toolbar {
         if #available(macOS 26.0, *) {
           ToolbarItem(placement: .navigation) { navigation }
             .sharedBackgroundVisibility(.hidden)
           ToolbarSpacer(.flexible, placement: .primaryAction)
-          // Separate items let AppKit recompute the toolbar width when crossing this breakpoint.
-          if width < Layout.compactThreshold {
+          // Distinct items let AppKit release the old minimum width instead of
+          // putting the import button in the overflow menu after a resize.
+          if compactToolbar ?? (width < Layout.compactThreshold) {
             ToolbarItem(placement: .primaryAction) { searchBar(Layout.compactSearch) }
               .sharedBackgroundVisibility(.hidden)
           } else {
@@ -954,12 +1003,14 @@ struct Shell: View {
             lib.scripts = ["主音源", "山谷", "海岸", "山谷", "远方"].enumerated().map { i, name in
               Script(id: "demo-\(i)", name: name, script: "// preview \(i)")
             }
-            lib.scripts[0].origin = .online(host: "music.example", link: "https://music.example/demo.js")
+            lib.scripts[0].origin = .online(
+              host: "music.example", link: "https://music.example/demo.js")
             lib.scripts[1].origin = .list(path: lib.root.appending(path: "user_api.json").path)
             lib.scripts[2].script = lib.scripts[1].script
             let sample = lib.root.appending(path: "山谷.js")
             try? lib.scripts[3].script.write(to: sample, atomically: true, encoding: .utf8)
-            lib.scripts[3].origin = .local(path: sample.path, identity: SourceOrigin.Identity(sample))
+            lib.scripts[3].origin = .local(
+              path: sample.path, identity: SourceOrigin.Identity(sample))
             lib.activeID = "demo-0"
             lib.fallbackIDs = ["demo-2", "demo-1"]
           }
@@ -968,18 +1019,39 @@ struct Shell: View {
         default: break
         }
       }
+      if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil {
+        let scenario = ProcessInfo.processInfo.environment["MIYUVO_SCENARIO"]
+        if scenario == "queue" || scenario == "queue-failure" {
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { lib.queuePanel = true }
+        }
+        switch scenario {
+        case "failure", "queue-failure":
+          if player.current != nil {
+            player.queue[player.index].source = "wy"
+            player.queue[player.index].meta = "{}"
+          }
+          player.failure = "暂时无法获取这首歌曲的播放地址。请检查网络连接，或切换到其他可用的播放音源。"
+          lib.notice = player.failure
+        case "waiting":
+          player.playing = true
+          player.waiting = true
+        case "history-queue": lib.queuePanel = true
+        default: break
+        }
+      }
       capturePreview()
     #endif
   }
   @ViewBuilder private var playbackFailure: some View {
     if let failure = player.failure, failure == lib.notice, !lib.showSources {
+      let savedOnly = player.current.map { player.downloadsOnly.contains($0.id) } ?? false
       HStack(spacing: 10) {
         Text(failure).lineLimit(2).hoverHint(failure).frame(maxWidth: 290, alignment: .leading)
         Button("重试") {
           lib.notice = nil
           player.toggle()
         }
-        Menu {
+        MoreActions("播放诊断与设置") {
           Button("播放诊断…") {
             settingsTab = .playback
             openSettings()
@@ -989,14 +1061,14 @@ struct Shell: View {
             settingsTab = .sound
             openSettings()
           }
-          if player.current?.local == false {
+          if player.current?.local == false && !savedOnly {
             Button("网络设置…") {
               lib.notice = nil
               settingsTab = .network
               openSettings()
             }
           }
-          if player.current?.needsSource == true {
+          if player.current?.needsSource == true && !savedOnly && !AppNetwork.shared.offline {
             if let duration = player.alternativeDuration {
               Button("仍播放此音频（" + duration + "）") {
                 lib.notice = nil
@@ -1009,23 +1081,21 @@ struct Shell: View {
               }
             }
           }
-        } label: {
-          Image(systemName: "ellipsis")
-        }.fixedSize().menuIndicator(.hidden)
-        if player.current?.needsSource == true {
-          Button("切换音源…") {
+        }
+        if savedOnly, let song = player.current, let file = lib.downloads.record(song.id),
+          !file.available
+        {
+          Button("重新定位文件…") { lib.downloads.locate(file) }
+        } else if player.current?.needsSource == true && !savedOnly && !AppNetwork.shared.offline {
+          Button("切换播放音源…") {
             lib.notice = nil
             lib.showSources = true
           }
         }
-        Button {
-          lib.notice = nil
-        } label: {
-          Image(systemName: "xmark")
-        }.buttonStyle(.plain)
-      }.padding(14).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16)).shadow(
-        color: .black.opacity(0.1), radius: 12
-      ).padding(.bottom, 110)
+        Glyph("xmark", "关闭提示", 12) { lib.notice = nil }
+      }.padding(.vertical, 9).padding(.horizontal, 14)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+        .padding(.horizontal, 18).padding(.bottom, 12)
     }
   }
   private var toolOpacity: Double {
@@ -1078,10 +1148,23 @@ struct Shell: View {
       }.buttonStyle(.plain).miyuvoGlass(18).hoverHint("导入本地音乐  ⌘O").padding(.trailing, 4)
     }
   }
+  private func updateToolbarSize() {
+    guard #available(macOS 26.0, *) else { return }
+    let compact = width < Layout.compactThreshold
+    guard compactToolbar != compact else { return }
+    if compactToolbar != nil, lib.searchFocus.showingPanel,
+      let editor = lib.searchFocus.toolbar?.currentEditor() as? NSTextView
+    {
+      // Finish the user's composition before replacing the field.
+      guard !editor.hasMarkedText() else { return }
+      caretToRestore = editor.selectedRange()
+    }
+    compactToolbar = compact
+  }
   private func searchBar(_ width: CGFloat) -> some View {
     Group {
       if lib.listening {
-        let status = player.waiting ? "正在加载" : player.playing ? "正在播放" : "已暂停"
+        let status = player.playbackStatus
         Button {
           lib.presentation(.information).wrappedValue.toggle()
         } label: {
@@ -1090,13 +1173,27 @@ struct Shell: View {
           .popover(isPresented: lib.presentation(.information)) {
             PlaybackInformation()
           }
-          .hoverHint(player.route.isEmpty ? status : player.route)
+          .hoverHint("查看播放信息与诊断" + (player.route.isEmpty ? "" : "\n" + player.route))
           .frame(width: Layout.listeningTitleWidth, height: 34)
           .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
         @Bindable var library = lib
         SearchBox(role: .toolbar, text: $library.query, width: width).environment(lib)
-          .onAppear { if lib.focusWhenReady { DispatchQueue.main.async { lib.focusSearch() } } }
+          .onAppear {
+            if let caret = caretToRestore {
+              caretToRestore = nil
+              DispatchQueue.main.async {
+                guard let field = lib.searchFocus.toolbar, let window = field.window,
+                  window.isKeyWindow, window.makeFirstResponder(field),
+                  let editor = field.currentEditor() as? NSTextView,
+                  NSMaxRange(caret) <= editor.string.utf16.count
+                else { return }
+                editor.setSelectedRange(caret)
+              }
+            } else if lib.focusWhenReady {
+              DispatchQueue.main.async { lib.focusSearch() }
+            }
+          }
       }
     }
   }

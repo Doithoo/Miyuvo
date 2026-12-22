@@ -47,6 +47,8 @@ struct KeySettings: View {
   @State private var recording: Int?
   @State private var monitor: Any?
   @State private var wasEnabled = false
+  @Environment(\.settingSpotlight) private var spotlight
+  @State private var expanded = false
   private var manager: Shortcuts { player.shortcuts }
   var body: some View {
     Section("全局快捷键") {
@@ -54,7 +56,7 @@ struct KeySettings: View {
         "启用全局快捷键",
         isOn: Binding(
           get: { recording == nil ? manager.enabled : wasEnabled }, set: { player.enableKeys($0) })
-      ).disabled(recording != nil)
+      ).disabled(recording != nil).setting(.global)
       ForEach(0..<3, id: \.self) { index in
         LabeledContent(["播放或暂停", "上一首", "下一首"][index]) {
           Button(recording == index ? "按组合键 · Esc 取消" : manager.chords[index].label) {
@@ -74,6 +76,25 @@ struct KeySettings: View {
     ) { _ in finish() }
     .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) { _ in
       finish()
+    }
+    Section {
+      DisclosureGroup("窗口内快捷键", isExpanded: $expanded) {
+        LabeledContent("搜索音乐或设置", value: "⌘F")
+        LabeledContent("播放或暂停", value: "空格 / ⌘P")
+        LabeledContent("上一首、下一首", value: "⌘← / ⌘→")
+        LabeledContent("快退、快进 10 秒", value: "← / →")
+        LabeledContent("选择歌曲、播放所选", value: "↑ ↓ / 回车")
+        LabeledContent("展开或收起正在播放", value: "⌘回车")
+        LabeledContent("关闭面板或收起正在播放", value: "Esc")
+        LabeledContent("主页、歌单广场、排行榜", value: "⌘1 / ⌘2 / ⌘3")
+        LabeledContent("播放队列、已下载", value: "⌘4 / ⌘5")
+        LabeledContent("迷你播放器、桌面歌词", value: "⇧⌘M / ⇧⌘L")
+        LabeledContent("导入音乐、新建歌单", value: "⌘O / ⌘N")
+        LabeledContent("设置、播放音源与导入", value: "⌘, / ⇧⌘,")
+        Text("编辑文字或输入法选词时，方向键用于移动光标或选择候选词。").font(.callout).foregroundStyle(.secondary)
+      }.setting(.windowKeys).onChange(of: spotlight, initial: true) {
+        if spotlight == .windowKeys { expanded = true }
+      }
     }
   }
   private func begin(_ index: Int) {

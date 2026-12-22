@@ -246,36 +246,40 @@ struct LyricSettings: View {
   var body: some View {
     @Bindable var player = player
     Form {
-      Section("同步歌词") {
-        Toggle("显示同一时间的译文", isOn: $player.words.translation)
-        LyricSizePicker()
-        LyricAlignmentPicker()
-        LabeledContent("译文字号") {
-          Slider(value: $ratio, in: 0.55...1, step: 0.05).frame(width: 130)
-          Text(ratio.formatted(.percent)).monospacedDigit()
-        }
+      Section("通用歌词") {
+        Toggle("显示同一时间的译文", isOn: $player.words.translation).setting(.translation)
+        LyricSizePicker().setting(.size)
         LabeledContent("当前歌曲校准") {
           Text(LyricOptions.timingLabel(player.delay)).monospacedDigit()
             .foregroundStyle(
               player.delay == 0 ? Color(nsColor: .secondaryLabelColor) : Color.primary)
           LyricTiming()
-        }
-        Text("每首歌单独记忆校准时间，译文取决于歌词来源。").font(.callout).foregroundStyle(.secondary)
+        }.setting(.timing)
+        Text("字号和译文开关同时用于沉浸页和桌面歌词。校准时间按歌曲保存。").font(.callout).foregroundStyle(.secondary)
+      }
+      Section("沉浸页") {
+        LyricAlignmentPicker().setting(.alignment)
+        LabeledContent("译文字号") {
+          Slider(value: $ratio, in: 0.55...1, step: 0.05).frame(width: 130)
+          Text(ratio.formatted(.percent)).monospacedDigit()
+        }.setting(.ratio)
       }
       Section("桌面歌词") {
         Toggle(
           "显示桌面歌词",
           isOn: Binding(
             get: { player.panels.lyricsVisible },
-            set: { if $0 != player.panels.lyricsVisible { player.panels.toggleLyrics(player) } }))
-        Toggle("锁定并允许鼠标穿透", isOn: $player.words.locked)
-        Toggle("暂停时隐藏", isOn: $player.words.hidePaused)
-        Slider(value: $player.words.opacity, in: 0...0.9) { Text("背景不透明度") }
+            set: { if $0 != player.panels.lyricsVisible { player.panels.toggleLyrics(player) } })
+        ).setting(.desktop)
+        Toggle("锁定并允许鼠标穿透", isOn: $player.words.locked).setting(.locked)
+        Toggle("暂停时隐藏", isOn: $player.words.hidePaused).setting(.hidePaused)
+        Slider(value: $player.words.opacity, in: 0...0.9) { Text("背景不透明度") }.setting(.opacity)
+        Text("桌面歌词始终居中，译文字号固定。").font(.callout).foregroundStyle(.secondary)
       }
       Section("菜单栏") {
         Toggle("显示当前歌词", isOn: $player.words.menu).onChange(of: player.words.menu) { _, value in
           if value { show = true }
-        }
+        }.setting(.statusLyric)
         if !show { Text("请在通用设置中开启菜单栏播放器。").foregroundStyle(.secondary) }
       }
     }

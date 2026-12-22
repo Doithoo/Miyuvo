@@ -27,13 +27,13 @@ struct BottomBar: View {
       Glyph("shuffle", player.shuffleAction, 13) { player.shuffle.toggle() }
         .foregroundStyle(player.shuffle ? accent : Color(nsColor: .secondaryLabelColor))
       Glyph("backward.fill", "上一首", 15, shortcut: "⌘←") { player.previous() }.disabled(
-        player.queue.isEmpty)
+        !player.canSkip)
       Button {
         player.toggle()
       } label: {
         ZStack {
           if player.waiting {
-            ProgressView().controlSize(.small)
+            CancelLoadingMark(size: 22)
           } else {
             Image(systemName: player.playIcon)
               .font(.system(size: 20, weight: .semibold))
@@ -43,7 +43,7 @@ struct BottomBar: View {
       }.buttonStyle(ArtworkButton()).modifier(ControlHover()).disabled(player.current == nil)
         .controlHint(player.playAction, shortcut: "空格")
       Glyph("forward.fill", "下一首", 15, shortcut: "⌘→") { player.next() }.disabled(
-        player.queue.isEmpty)
+        !player.canSkip)
       Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.hint, 13) {
         player.loop = player.loop.next
       }
@@ -147,7 +147,6 @@ struct PlaybackTools: View {
   @Environment(\.activeAccent) private var accent
   @Environment(Player.self) private var player
   let immersive: Bool
-  @State private var previousVolume = 0.65
   @Environment(Library.self) private var library
   @State private var barVolume = false
   private var secondary: Color { Color(nsColor: .secondaryLabelColor) }
@@ -168,9 +167,9 @@ struct PlaybackTools: View {
         }
         playbackOptionsMenu
       } else {
-        sleepMenu
         PlaybackQueueButton()
         Divider().frame(height: 16).padding(.horizontal, 2)
+        sleepMenu
         if player.current?.live != true { speedMenu }
         volume
       }
@@ -280,17 +279,17 @@ struct PlaybackTools: View {
     ) {
       presented.wrappedValue.toggle()
     }
-    .foregroundStyle(immersive ? tint : secondary)
+    .foregroundStyle(immersive || presented.wrappedValue ? tint : secondary)
     .background(VolumeWheel(player: player))
     .popover(isPresented: presented, arrowEdge: immersive ? .bottom : .top) {
       HStack(spacing: 9) {
-        Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { mute() }
+        Glyph(volumeIcon, player.volume == 0 ? "取消静音" : "静音", 14) { player.toggleMute() }
         Slider(value: $player.volume, in: 0...1).frame(width: 120).accessibilityLabel("音量")
         Text(player.volumePercent).monospacedDigit().font(.caption).frame(
           width: 35)
       }.padding(12).background(VolumeWheel(player: player, showsHint: false))
     }
-    .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { mute() } }
+    .contextMenu { Button(player.volume == 0 ? "取消静音" : "静音") { player.toggleMute() } }
     .onChange(of: library.listening) { barVolume = false }
   }
   private var volumeIcon: String {
@@ -298,13 +297,23 @@ struct PlaybackTools: View {
     let waves = player.volume < 0.35 ? 1 : player.volume < 0.75 ? 2 : 3
     return "speaker.wave.\(waves).fill"
   }
-  private func mute() {
-    if player.volume == 0 {
-      player.volume = previousVolume
-    } else {
-      previousVolume = player.volume
-      player.volume = 0
-    }
+}
+
+struct CancelLoadingMark: View {
+  let size: CGFloat
+  @Environment(\.accessibilityReduceMotion) private var reduce
+  @State private var spinning = false
+  var body: some View {
+    Image(systemName: "stop.fill").font(.system(size: size * 0.46))
+      .frame(width: size, height: size)
+      .overlay {
+        Circle().trim(from: 0.04, to: 0.81)
+          .stroke(style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
+          .rotationEffect(.degrees(spinning && !reduce ? 360 : 0))
+          .animation(
+            reduce ? nil : .linear(duration: 1.1).repeatForever(autoreverses: false),
+            value: spinning)
+      }.onAppear { spinning = true }.accessibilityHidden(true)
   }
 }
 
@@ -318,13 +327,16 @@ struct PlayButton: View {
     } label: {
       Circle().fill(.primary).frame(width: diameter, height: diameter)
         .overlay {
-          Image(systemName: player.playIcon)
-            .font(.system(size: diameter * 0.42, weight: .bold)).foregroundStyle(
-              Color(nsColor: .textBackgroundColor)
-            )
-            .offset(x: player.playing ? 0 : 1)
+          Group {
+            if player.waiting {
+              CancelLoadingMark(size: diameter * 0.66)
+            } else {
+              Image(systemName: player.playIcon)
+                .font(.system(size: diameter * 0.42, weight: .bold))
+                .offset(x: player.playing ? 0 : 1)
+            }
+          }.foregroundStyle(Color(nsColor: .textBackgroundColor))
         }
-        .overlay { if player.waiting { ProgressView().controlSize(.small).offset(x: 30, y: -15) } }
     }.buttonStyle(ArtworkButton()).disabled(player.current == nil)
       .controlHint(player.playAction, shortcut: shortcut)
   }
@@ -368,7 +380,7 @@ struct SourcePanel: View {
   @Environment(\.dismiss) private var close
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
-      Text("音源与导入").font(.title2.bold()).padding(.horizontal, 20).padding(.top, 20)
+      Text("播放音源与导入").font(.title2.bold()).padding(.horizontal, 20).padding(.top, 20)
       Text("Audius 提供在线点播，SomaFM 提供直播电台。").foregroundStyle(.secondary).padding(.horizontal, 20)
         .padding(.top, 6)
       Form { SourceSettings() }.formStyle(.grouped).toggleStyle(.switch)

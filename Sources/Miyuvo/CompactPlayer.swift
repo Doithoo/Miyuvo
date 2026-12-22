@@ -136,9 +136,9 @@ struct CompactPlayer: View {
         .foregroundStyle(player.panels.lyricsVisible ? accent : Color.secondary)
         Spacer(minLength: 0)
         Group {
-          Glyph("backward.fill", "上一首") { player.previous() }
+          Glyph("backward.fill", "上一首") { player.previous() }.disabled(!player.canSkip)
           PlayButton()
-          Glyph("forward.fill", "下一首") { player.next() }
+          Glyph("forward.fill", "下一首") { player.next() }.disabled(!player.canSkip)
         }.disabled(song == nil)
         Spacer(minLength: 0)
         if let song {

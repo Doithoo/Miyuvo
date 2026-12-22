@@ -1,28 +1,27 @@
 import SwiftUI
 
-// Browsing can last indefinitely. The indicator only follows recent manual input.
+// The scroll indicator fades before the lyrics resume following playback.
 @MainActor @Observable final class LyricScrollActivity {
+  private(set) var browsing = false
   private(set) var scrolling = false
   private(set) var hovering = false
   private(set) var dragging = false
   var visible: Bool { scrolling || hovering || dragging }
 
-  @ObservationIgnored private var pending: Task<Void, Never>?
-  @ObservationIgnored private var deadline = ContinuousClock.now
+  @ObservationIgnored private var tracking = false
+  @ObservationIgnored private var returnAllowed = false
+  private let fade = IdleTimer(delay: .milliseconds(950))
+  private let resume: IdleTimer
+
+  init(idleDelay: Duration = .seconds(3)) {
+    resume = IdleTimer(delay: idleDelay)
+  }
 
   func scrolled() {
+    if !browsing { browsing = true }
     if !scrolling { scrolling = true }
-    deadline = .now + .milliseconds(950)
-    // One timer for the entire gesture, including momentum.
-    guard pending == nil else { return }
-    pending = Task { [weak self] in
-      while let end = self?.deadline, end > .now {
-        do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
-      }
-      guard !Task.isCancelled else { return }
-      self?.scrolling = false
-      self?.pending = nil
-    }
+    fade.extend { [weak self] in self?.scrolling = false }
+    updateReturn()
   }
 
   func setHovering(_ value: Bool) {
@@ -31,15 +30,67 @@ import SwiftUI
 
   func setDragging(_ value: Bool) {
     dragging = value
-    if !value { scrolled() }
+    if !value && browsing { scrolled() } else { updateReturn() }
+  }
+
+  func setTracking(_ value: Bool) {
+    tracking = value
+    updateReturn()
+  }
+
+  func setReturnAllowed(_ value: Bool) {
+    guard value != returnAllowed else { return }
+    returnAllowed = value
+    updateReturn()
+  }
+
+  private func updateReturn() {
+    guard browsing, returnAllowed, !tracking, !dragging else {
+      resume.cancel()
+      return
+    }
+    resume.extend { [weak self] in self?.returnToCurrent() }
+  }
+
+  func returnToCurrent() {
+    resume.cancel()
+    fade.cancel()
+    browsing = false
+    scrolling = false
   }
 
   func reset() {
-    pending?.cancel()
-    pending = nil
+    returnToCurrent()
+    tracking = false
     dragging = false
     hovering = false
-    scrolling = false
+  }
+
+  // Legacy wheels have no start/end pair. Extend one deadline across all ticks.
+  @MainActor private final class IdleTimer {
+    let delay: Duration
+    private var deadline = ContinuousClock.now
+    private var task: Task<Void, Never>?
+
+    init(delay: Duration) { self.delay = delay }
+
+    func extend(_ action: @escaping () -> Void) {
+      deadline = .now + delay
+      guard task == nil else { return }
+      task = Task { [weak self] in
+        while let end = self?.deadline, end > .now {
+          do { try await Task.sleep(until: end, clock: .continuous) } catch { return }
+        }
+        guard let self, !Task.isCancelled else { return }
+        self.task = nil
+        action()
+      }
+    }
+
+    func cancel() {
+      task?.cancel()
+      task = nil
+    }
   }
 }
 
@@ -128,11 +179,9 @@ final class LyricScroller: NSScroller {
 // The marker lives inside the lyric document, so no other scroll view is changed.
 struct LyricScrollMarker: NSViewRepresentable {
   let activity: LyricScrollActivity
-  let onBrowse: () -> Void
 
   final class Marker: NSView {
     weak var activity: LyricScrollActivity?
-    var onBrowse: (() -> Void)?
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
@@ -143,14 +192,19 @@ struct LyricScrollMarker: NSViewRepresentable {
       }
       (scroll.verticalScroller as? LyricScroller)?.activity = activity
       NotificationCenter.default.addObserver(
+        self, selector: #selector(start), name: NSScrollView.willStartLiveScrollNotification,
+        object: scroll)
+      NotificationCenter.default.addObserver(
         self, selector: #selector(browse), name: NSScrollView.didLiveScrollNotification,
+        object: scroll)
+      NotificationCenter.default.addObserver(
+        self, selector: #selector(end), name: NSScrollView.didEndLiveScrollNotification,
         object: scroll)
     }
 
-    @objc private func browse() {
-      activity?.scrolled()
-      onBrowse?()
-    }
+    @objc private func start() { activity?.setTracking(true) }
+    @objc private func browse() { activity?.scrolled() }
+    @objc private func end() { activity?.setTracking(false) }
   }
 
   func makeNSView(context: Context) -> Marker {
@@ -158,5 +212,5 @@ struct LyricScrollMarker: NSViewRepresentable {
     marker.activity = activity
     return marker
   }
-  func updateNSView(_ view: Marker, context: Context) { view.onBrowse = onBrowse }
+  func updateNSView(_ view: Marker, context: Context) {}
 }

@@ -133,22 +133,113 @@ final class LayoutTests: XCTestCase {
 }
 
 extension LayoutTests {
-  @MainActor func testListeningArtworkFadesOnlyAtTheEdges() throws {
-    for mask in [ArtworkFeather.cover, ArtworkFeather.wash] {
-      let renderer = ImageRenderer(content: mask.frame(width: 256, height: 256))
+  @MainActor func testVinylIsCircularWithATransparentSurround() throws {
+    for edge in [184, 200, 295, 356, 412] {
+      let side = CGFloat(edge)
+      let renderer = ImageRenderer(content: RecordSurface().frame(width: side, height: side))
       let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
       func alpha(_ x: Int, _ y: Int) throws -> CGFloat {
         try XCTUnwrap(bitmap.colorAt(x: x, y: y)).alphaComponent
       }
-      for edge in [0, 255] {
-        XCTAssertLessThan(try alpha(edge, 128), 0.06)
-        XCTAssertLessThan(try alpha(128, edge), 0.06)
+      for corner in [0, edge - 1] {
+        for other in [0, edge - 1] {
+          XCTAssertEqual(try alpha(corner, other), 0)
+        }
       }
-      XCTAssertGreaterThan(try alpha(128, 128), 0.99)
-      XCTAssertGreaterThan(try alpha(80, 80), 0.99)
-      XCTAssertGreaterThan(try alpha(8, 128), 0)
-      XCTAssertLessThan(try alpha(8, 128), try alpha(20, 128))
+      for inside in [4, edge / 2, edge - 5] {
+        XCTAssertGreaterThan(try alpha(inside, edge / 2), 0.99)
+        XCTAssertGreaterThan(try alpha(edge / 2, inside), 0.99)
+      }
     }
+  }
+
+  func testVinylAndSpectrumFitAboveTheTrackControls() {
+    for width in [682, 952, 1152, 1472, 1920] {
+      for height in [558, 659, 660, 848, 1350] {
+        for lyrics in [true, false] {
+          let layout = ListeningLayout(CGSize(width: width, height: height), lyrics: lyrics)
+          let vinyl = VinylLayout(layout)
+          XCTAssertLessThan(vinyl.diameter, layout.cover)
+          // Even at the minimum window width the paper label is at least 83 pt.
+          XCTAssertGreaterThanOrEqual(vinyl.diameter / 2, 83)
+          XCTAssertLessThanOrEqual(vinyl.diameter, 316)
+          XCTAssertGreaterThanOrEqual(vinyl.top, -8)
+          let center = vinyl.top + vinyl.diameter / 2
+          XCTAssertLessThan(center, layout.cover * 0.31)
+          XCTAssertGreaterThan(vinyl.soloOffset, 0)
+          XCTAssertEqual(center + vinyl.soloOffset, layout.cover * 0.40, accuracy: 1)
+          XCTAssertLessThan(vinyl.top + vinyl.soloOffset + vinyl.diameter, layout.cover)
+          XCTAssertGreaterThanOrEqual(vinyl.gap, 10)
+          XCTAssertGreaterThanOrEqual(vinyl.spectrum.width, vinyl.diameter)
+          XCTAssertLessThanOrEqual(vinyl.spectrum.width, layout.controls)
+          XCTAssertGreaterThanOrEqual(vinyl.spectrum.height, 50)
+          XCTAssertLessThan(
+            vinyl.top + vinyl.diameter + vinyl.gap + vinyl.spectrum.height, vinyl.height)
+          XCTAssertEqual(vinyl.height, layout.cover + layout.artworkPadding)
+        }
+      }
+    }
+  }
+
+  @MainActor func testLyricFollowWaitsForLastWheelTickEvenWithPointerAtEdge() async throws {
+    let activity = LyricScrollActivity(idleDelay: .milliseconds(400))
+    activity.setReturnAllowed(true)
+    activity.setHovering(true)
+    XCTAssertFalse(activity.browsing)
+    activity.scrolled()
+    try await Task.sleep(for: .milliseconds(260))
+    activity.scrolled()
+    try await Task.sleep(for: .milliseconds(240))
+    XCTAssertTrue(activity.browsing)
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertFalse(activity.browsing)
+    XCTAssertTrue(activity.hovering)
+  }
+
+  @MainActor func testLyricFollowWaitsForGestureAndKnobRelease() async throws {
+    let activity = LyricScrollActivity(idleDelay: .milliseconds(200))
+    activity.setReturnAllowed(true)
+    activity.setTracking(true)
+    activity.scrolled()
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertTrue(activity.browsing)
+    activity.setDragging(true)
+    activity.setTracking(false)
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertTrue(activity.browsing)
+    activity.setDragging(false)
+    XCTAssertTrue(activity.browsing)
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertFalse(activity.browsing)
+  }
+
+  @MainActor func testLyricFollowRestartsAfterPauseOrSelection() async throws {
+    let activity = LyricScrollActivity(idleDelay: .milliseconds(300))
+    activity.setReturnAllowed(true)
+    activity.scrolled()
+    activity.setReturnAllowed(false)
+    try await Task.sleep(for: .milliseconds(420))
+    XCTAssertTrue(activity.browsing)
+    activity.setReturnAllowed(true)
+    try await Task.sleep(for: .milliseconds(120))
+    XCTAssertTrue(activity.browsing)
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertFalse(activity.browsing)
+  }
+
+  @MainActor func testLyricManualReturnAndResetCancelOldDeadlines() async throws {
+    let activity = LyricScrollActivity(idleDelay: .milliseconds(400))
+    activity.setReturnAllowed(true)
+    activity.scrolled()
+    try await Task.sleep(for: .milliseconds(260))
+    activity.returnToCurrent()
+    XCTAssertFalse(activity.browsing)
+    activity.scrolled()
+    try await Task.sleep(for: .milliseconds(240))
+    XCTAssertTrue(activity.browsing)
+    activity.reset()
+    XCTAssertFalse(activity.browsing)
+    XCTAssertFalse(activity.visible)
   }
 
   @MainActor func testLyricIndicatorFollowsManualInputOnly() async throws {
@@ -156,6 +247,7 @@ extension LayoutTests {
     let bar = LyricScroller(frame: NSRect(x: 0, y: 0, width: 15, height: 500))
     bar.activity = activity
     bar.doubleValue = 0.65
+    XCTAssertFalse(activity.browsing)
     XCTAssertFalse(activity.visible)
     XCTAssertNil(bar.hitTest(NSPoint(x: 7, y: 250)))
     activity.scrolled()

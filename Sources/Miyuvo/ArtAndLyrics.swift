@@ -16,9 +16,15 @@ enum Design {
 
 struct AlbumPrint: View {
   let name: String
-  var body: some View {
+  var recordLabel = false
+
+  static func hue(for name: String) -> Double {
     let seed = name.utf8.reduce(71) { ($0 &* 31) &+ Int($1) }
-    let hue = Double(seed.magnitude % 360) / 360
+    return Double(seed.magnitude % 360) / 360
+  }
+
+  var body: some View {
+    let hue = Self.hue(for: name)
     GeometryReader { g in
       let side = min(g.size.width, g.size.height)
       ZStack {
@@ -33,8 +39,10 @@ struct AlbumPrint: View {
           Circle().stroke(.white.opacity(0.19), lineWidth: max(0.7, side / 120))
             .frame(width: side * (0.36 + 0.14 * CGFloat(i))).offset(x: side * 0.23, y: side * 0.23)
         }
-        Image(systemName: "music.note").font(.system(size: side * 0.26, weight: .light))
+        Image(systemName: "music.note")
+          .font(.system(size: side * (recordLabel ? 0.18 : 0.26), weight: .light))
           .foregroundStyle(.white.opacity(0.92))
+          .offset(y: recordLabel ? -side * 0.25 : 0)
       }
     }.clipped()
   }

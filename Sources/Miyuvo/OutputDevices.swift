@@ -111,7 +111,7 @@ struct ContinuitySettings: View {
   var body: some View {
     @Bindable var player = player
     Section("连续播放") {
-      Toggle("连播失败时跳到下一首", isOn: $player.skipErrors)
+      Toggle("连播失败时跳到下一首", isOn: $player.skipErrors).setting(.skip)
       Toggle(
         "输出设备切换或断开时暂停",
         isOn: Binding(
@@ -119,26 +119,28 @@ struct ContinuitySettings: View {
           set: {
             player.outputs.pauseOnChange = $0
             UserDefaults.standard.set($0, forKey: "pauseOnChange")
-          }))
+          })
+      ).setting(.devicePause)
       Text("手动点播会提示错误。连播最多尝试三首，避免在音源失效时反复请求。").font(.callout).foregroundStyle(.secondary)
-      if !player.blocks.songs.isEmpty || !player.blocks.artists.isEmpty {
-        DisclosureGroup("自动跳过的歌曲与艺人") {
-          ForEach(player.blocks.songs.keys.sorted(), id: \.self) { key in
-            HStack {
-              Text(player.blocks.songs[key] ?? "")
-              Spacer()
-              Button("解除屏蔽") { player.blocks.songs[key] = nil }
-            }
-          }
-          ForEach(player.blocks.artists.sorted(), id: \.self) { artist in
-            HStack {
-              Text(artist)
-              Spacer()
-              Button("解除屏蔽") { player.blocks.artists.remove(artist) }
-            }
+      DisclosureGroup("自动跳过的歌曲与艺人") {
+        if player.blocks.songs.isEmpty && player.blocks.artists.isEmpty {
+          Text("尚未屏蔽任何歌曲或艺人。").foregroundStyle(.secondary)
+        }
+        ForEach(player.blocks.songs.keys.sorted(), id: \.self) { key in
+          HStack {
+            Text(player.blocks.songs[key] ?? "")
+            Spacer()
+            Button("解除屏蔽") { player.blocks.songs[key] = nil }
           }
         }
-      }
+        ForEach(player.blocks.artists.sorted(), id: \.self) { artist in
+          HStack {
+            Text(artist)
+            Spacer()
+            Button("解除屏蔽") { player.blocks.artists.remove(artist) }
+          }
+        }
+      }.setting(.blocks)
     }
   }
 }

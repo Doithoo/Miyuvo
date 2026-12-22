@@ -121,6 +121,68 @@ struct RuleEditor: View {
   }
 }
 
+struct SelectionActions: View {
+  @Environment(Library.self) private var lib
+  @Environment(Player.self) private var player
+  let songs: [Song]
+  let page: Page
+  let group: String?
+  var body: some View {
+    let offline = page.requiresSavedFile
+    let count = offline ? lib.downloads.playable(songs).count : songs.count
+    let label = count == songs.count ? "播放所选的 \(count) 首歌" : "播放可用的 \(count) 首"
+    Group {
+      Button(label) {
+        if offline {
+          player.playDownloads(songs)
+        } else if case .list(let id) = page {
+          player.play(songs, playlistID: id)
+        } else {
+          player.play(songs)
+        }
+      }
+      Button("下一首播放") { player.queueSelection(songs, next: true, fromDownloads: offline) }
+      Button("加入队尾") { player.queueSelection(songs, next: false, fromDownloads: offline) }
+    }.disabled(count == 0)
+    Divider()
+    if songs.allSatisfy(lib.liked) {
+      Button("取消喜欢所选歌曲") {
+        let ids = Set(songs.map(\.id))
+        lib.data.likes.removeAll { ids.contains($0.id) }
+      }
+    } else {
+      Button("添加到「我喜欢」") { lib.data.collect(songs, into: nil) }
+    }
+    AddToPlaylist(songs: songs)
+    let plan = lib.downloads.candidates(songs)
+    let eligible = plan.fresh.count + plan.duplicates.count
+    if eligible > 0 {
+      Divider()
+      Button(eligible == songs.count ? "下载所选的 \(eligible) 首…" : "下载可用的 \(eligible) 首…") {
+        lib.downloads.ask(songs, group: group)
+      }
+    }
+  }
+}
+
+struct AddToPlaylist: View {
+  @Environment(Library.self) private var lib
+  let songs: [Song]
+  var body: some View {
+    Menu("添加到歌单") {
+      Button("新建歌单…") { lib.beginPlaylist(songs) }
+      let lists = lib.data.lists.filter { $0.rule == nil }
+      if !lists.isEmpty {
+        Divider()
+        ForEach(lists) { list in
+          Button(list.name) { lib.data.collect(songs, into: list.id) }
+            .disabled(songs.allSatisfy { lib.contains($0, in: list) })
+        }
+      }
+    }
+  }
+}
+
 struct BatchBar: View {
   @Environment(Library.self) var lib
   @Environment(Player.self) var player
@@ -138,24 +200,10 @@ struct BatchBar: View {
       Text("已选 \(selected.count) 首").foregroundStyle(.secondary)
       Spacer()
       Group {
-        Button("下载…") { lib.downloads.ask(selected, group: list.name) }
-        Button("加入队尾") {
-          player.append(selected)
-          ids = []
-        }
-        Button("喜欢") {
-          lib.data.collect(selected, into: nil)
-          ids = []
-        }
-        Menu("添加到歌单") {
-          Button("新建歌单…") { lib.beginPlaylist(selected) }
-          ForEach(lib.data.lists.filter { $0.id != list.id && $0.rule == nil }) { target in
-            Button(target.name) {
-              lib.data.collect(selected, into: target.id)
-              ids = []
-            }
-          }
+        Menu("所选操作") {
+          SelectionActions(songs: selected, page: .list(list.id), group: list.name)
         }.fixedSize()
+        AvailabilityAction(songs: selected)
         if list.rule == nil {
           Button("移除…", role: .destructive) { remove = true }.alert(
             "从歌单中移除 \(selected.count) 首歌？", isPresented: $remove

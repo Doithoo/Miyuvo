@@ -6,12 +6,50 @@ struct QueuePanel: View {
   @State private var history = false
   @State private var target: Int?
   @State private var token = UUID().uuidString
+  @Environment(\.activeAccent) private var accent
+  @FocusState private var focused: Bool
+  @State private var selection: TrackSelection?
+  @State private var hovered: TrackSelection?
+  @State private var anchor: TrackSelection?
+
+  private func play(_ target: TrackSelection) {
+    let songs = history ? lib.data.recent : player.queue
+    guard target.resolved(in: songs, queue: true) != nil else { return }
+    if history { player.play([songs[target.position]]) } else { player.select(target.position) }
+  }
+  private func selectable(_ song: Song, _ index: Int) -> some View {
+    let row = TrackSelection(id: song.id, position: index)
+    return item(song)
+      .padding(.horizontal, 5)
+      .background(
+        selection == row
+          ? accent.opacity(hovered == row ? 0.17 : 0.12)
+          : Color.primary.opacity(hovered == row ? 0.055 : 0), in: RoundedRectangle(cornerRadius: 7)
+      )
+      .onHover { over in
+        if over { hovered = row } else if hovered == row { hovered = nil }
+      }
+      .trackGestures(
+        selected: selection == row,
+        select: {
+          focused = true
+          selection = row
+        }, play: { play(row) }
+      )
+      .id(row)
+  }
+
   var body: some View {
+    let slots = history ? Array(lib.data.recent.indices) : player.nextPositions
+    let tracks = history ? lib.data.recent : player.queue
+    let rows = slots.compactMap { i in
+      tracks.indices.contains(i) ? TrackSelection(id: tracks[i].id, position: i) : nil
+    }
     VStack(alignment: .leading, spacing: 14) {
       HStack {
         Text("播放队列").font(.title3.bold())
         Spacer()
-        Menu {
+        MoreActions("队列操作") {
           Button("查看完整队列") {
             lib.queuePanel = false
             lib.go(.queue)
@@ -21,14 +59,17 @@ struct QueuePanel: View {
           Divider()
           Button("仅保留当前歌曲") { player.onlyCurrent() }.disabled(player.queue.count < 2)
           Button("恢复上一个队列") { player.restorePrevious() }.disabled(player.previousQueue == nil)
-        } label: {
-          Image(systemName: "ellipsis")
-        }.menuIndicator(.hidden).fixedSize()
+        }
         Glyph("xmark", "收起队列", 12) { lib.toggleQueue() }
       }
       if let song = player.current {
         VStack(alignment: .leading, spacing: 4) {
-          item(song).onTapGesture { lib.listening.toggle() }
+          Button {
+            lib.listening.toggle()
+          } label: {
+            item(song)
+          }.buttonStyle(.plain)
+            .controlHint(lib.listening ? "收起正在播放" : "展开正在播放与歌词")
           Text(player.origin).font(.caption).foregroundStyle(.secondary).lineLimit(1).hoverHint(
             player.origin)
         }
@@ -40,8 +81,9 @@ struct QueuePanel: View {
       ScrollView {
         LazyVStack(spacing: 6) {
           if history {
-            ForEach(lib.data.recent) { song in
-              item(song).onTapGesture(count: 2) { player.play([song]) }
+            ForEach(slots, id: \.self) { i in
+              let song = tracks[i]
+              selectable(song, i)
                 .contextMenu {
                   Button("播放") { player.play([song]) }
                   Button("下一首播放") { player.enqueue(song) }
@@ -51,7 +93,6 @@ struct QueuePanel: View {
                 }
             }
           } else {
-            let slots = player.nextPositions
             if slots.isEmpty {
               Text(player.stopAfterTrack ? "播完这首停止" : player.loop == .one ? "单曲循环" : "把歌曲拖到这里")
                 .foregroundStyle(.secondary).padding(.top, 28)
@@ -59,7 +100,7 @@ struct QueuePanel: View {
             ForEach(slots, id: \.self) { i in
               if player.queue.indices.contains(i) {
                 let song = player.queue[i]
-                item(song).onTapGesture(count: 2) { player.select(i) }
+                selectable(song, i)
                   .contextMenu {
                     Button("播放") {
                       if player.queue.indices.contains(i), player.queue[i].id == song.id {
@@ -92,7 +133,7 @@ struct QueuePanel: View {
                   .dropDestination(for: String.self) { keys, _ in
                     guard let key = keys.first else { return false }
                     if key == lib.dragKey {
-                      player.insert(lib.dragged, before: i)
+                      player.insert(lib.dragged, before: i, fromDownloads: lib.draggedFromDownloads)
                       return true
                     }
                     guard key.hasPrefix(token), let n = Int(key.dropFirst(token.count)) else {
@@ -111,7 +152,9 @@ struct QueuePanel: View {
                 .dropDestination(for: String.self) { keys, _ in
                   guard let key = keys.first else { return false }
                   if key == lib.dragKey {
-                    player.insert(lib.dragged, before: last, after: true)
+                    player.insert(
+                      lib.dragged, before: last, after: true,
+                      fromDownloads: lib.draggedFromDownloads)
                     return true
                   }
                   guard key.hasPrefix(token), let i = Int(key.dropFirst(token.count)) else {
@@ -127,12 +170,35 @@ struct QueuePanel: View {
               Text("预览接下来的 100 首").font(.caption).foregroundStyle(.secondary)
             }
           }
+        }.scrollTargetLayout()
+      }.focusable().focusEffectDisabled().focused($focused)
+        .scrollPosition(id: $anchor)
+        .onChange(of: history) {
+          selection = nil
+          hovered = nil
+          anchor = nil
         }
-      }
+        .onChange(of: rows) {
+          if let selection, !rows.contains(selection) { self.selection = nil }
+        }
+        .onKeyPress(keys: [.upArrow, .downArrow, .return]) { key in
+          guard !rows.isEmpty else { return .ignored }
+          let current = selection.flatMap { rows.firstIndex(of: $0) }
+          if key.key == .return {
+            guard let current else { return .ignored }
+            play(rows[current])
+          } else {
+            let index =
+              current.map { min(rows.count - 1, max(0, $0 + (key.key == .upArrow ? -1 : 1))) } ?? 0
+            selection = rows[index]
+            anchor = rows[index]
+          }
+          return .handled
+        }
     }.padding(16).frame(width: 268).background(.background)
       .dropDestination(for: String.self) { keys, _ in
         guard keys.first == lib.dragKey else { return false }
-        player.append(lib.dragged)
+        player.queueSelection(lib.dragged, next: false, fromDownloads: lib.draggedFromDownloads)
         return true
       }
   }

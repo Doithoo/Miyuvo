@@ -222,14 +222,14 @@ struct UpdatePane: View {
         "Miyuvo · "
           + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
       ) {
-        Toggle("每天自动检查并下载更新", isOn: $updates.automatic)
-        Toggle("使用 GitHub CLI 访问私有版本", isOn: $updates.privateAccess)
+        Toggle("每天自动检查并下载更新", isOn: $updates.automatic).setting(.automatic)
+        Toggle("使用 GitHub CLI 访问私有版本", isOn: $updates.privateAccess).setting(.github)
         Text("从 Doithoo/Miyuvo 获取发行包。私有版本通过本机已登录的 gh 下载。通过签名校验后，由你确认安装和重启。").foregroundStyle(
           .secondary)
       }
       Section {
         HStack {
-          Button("检查更新") { updates.check() }
+          Button("检查更新") { updates.check() }.setting(.check)
           if updates.busy { ProgressView().controlSize(.small) }
           Spacer()
           if updates.pending != nil {

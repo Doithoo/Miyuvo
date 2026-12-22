@@ -20,6 +20,9 @@ struct MainWindowClose: NSViewRepresentable {
 
   func makeNSView(context: Context) -> Hook { Hook() }
   func updateNSView(_ view: Hook, context: Context) {
+    view.didReopen = {
+      if backgrounded { backgrounded = false }
+    }
     view.request = { window in
       guard window.attachedSheet == nil else { return }
       if preference != .ask {
@@ -56,12 +59,21 @@ struct MainWindowClose: NSViewRepresentable {
 
   final class Hook: NSView {
     var request: ((NSWindow) -> Void)?
+    var didReopen: (() -> Void)?
     private weak var button: NSButton?
     private weak var originalTarget: AnyObject?
     private var originalAction: Selector?
 
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
+      // SwiftUI can reuse the closed window without calling onAppear again.
+      NotificationCenter.default.removeObserver(
+        self, name: NSWindow.didBecomeMainNotification, object: nil)
+      if let window {
+        NotificationCenter.default.addObserver(
+          self, selector: #selector(becameMain), name: NSWindow.didBecomeMainNotification,
+          object: window)
+      }
       if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] == nil, let window,
         window.frameAutosaveName.isEmpty
       {
@@ -83,6 +95,8 @@ struct MainWindowClose: NSViewRepresentable {
       close?.target = self
       close?.action = #selector(handleClose)
     }
+
+    @objc private func becameMain() { didReopen?() }
 
     @objc private func handleClose() {
       if let window { request?(window) }

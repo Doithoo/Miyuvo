@@ -237,7 +237,8 @@ import XCTest
     let session = URLSession(configuration: .ephemeral)
     let task = Task {
       try await first.fetch(
-        session: session, url: url, quality: "128k", delegate: RangeDelegate(), allowResume: true)
+        session: session, url: url, quality: "128k", allowResume: true,
+        sourceID: "a")
     }
     try await Task.sleep(for: .milliseconds(460))
     first.stop(discard: false)
@@ -246,18 +247,22 @@ import XCTest
       try await Task.sleep(for: .milliseconds(60))
     }
     XCTAssertTrue(FileManager.default.fileExists(atPath: first.file.path))
+    // A different source must neither consume nor overwrite the partial download.
+    let other = ResumeTransfer(folder: root, id: "fixture")
+    let (fresh, initial) = try await other.fetch(
+      session: session, url: url, quality: "128k", allowResume: true,
+      sourceID: "b")
+    defer { try? FileManager.default.removeItem(at: fresh) }
+    XCTAssertEqual((initial as? HTTPURLResponse)?.statusCode, 200)
+    XCTAssertFalse(other.usedResume)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: first.file.path))
     let second = ResumeTransfer(folder: root, id: "fixture")
     let (file, response) = try await second.fetch(
-      session: session, url: url, quality: "128k", delegate: RangeDelegate(), allowResume: true)
+      session: session, url: url, quality: "128k", allowResume: true,
+      sourceID: "a")
     defer { try? FileManager.default.removeItem(at: file) }
     XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 206)
     XCTAssertEqual(try Data(contentsOf: file).count, 8_388_608)
-  }
-  private final class RangeDelegate: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-    func urlSession(
-      _ session: URLSession, downloadTask: URLSessionDownloadTask,
-      didFinishDownloadingTo location: URL
-    ) {}
   }
   func testLocalMoodAndAvailability() async {
     var data = CollectionData()

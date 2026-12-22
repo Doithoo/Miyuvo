@@ -69,6 +69,7 @@ struct Line: Identifiable, Equatable {
   let sync = LibrarySync()
   func resumeShared(_ position: SharedPosition) {
     guard position.track.valid else { return }
+    downloadsOnly = []
     queue = [position.track.song]
     order = PlaybackOrder()
     start(0, from: Double(position.elapsed))
@@ -142,13 +143,25 @@ struct Line: Identifiable, Equatable {
   var pulseStyle = PulseStyle.columns {
     didSet { if system { UserDefaults.standard.set(pulseStyle.rawValue, forKey: "pulseStyle") } }
   }
+  var showTonearm = true {
+    didSet { if system { UserDefaults.standard.set(showTonearm, forKey: "showTonearm") } }
+  }
   var showPulse = true {
     didSet {
       pulse.reset(enabled: showPulse && visualsVisible)
       if system { UserDefaults.standard.set(showPulse, forKey: "showPulse") }
     }
   }
-  var queue: [Song] = [] { didSet { invalidateNext() } }
+  private(set) var downloadsOnly = Set<String>()
+  var queue: [Song] = [] {
+    didSet {
+      invalidateNext()
+      if queue.count < oldValue.count && !downloadsOnly.isEmpty {
+        downloadsOnly.formIntersection(queue.map(\.id))
+      }
+      syncSkipCommands()
+    }
+  }
   @ObservationIgnored private var local: LocalAudio?
   @ObservationIgnored private var upcoming: (index: Int, order: PlaybackOrder)?
   @ObservationIgnored private var attempted = false
@@ -163,7 +176,18 @@ struct Line: Identifiable, Equatable {
     }
   }
   private(set) var canSuggestQueue = true
-  var index = 0
+  var index = 0 { didSet { syncSkipCommands() } }
+  var canSkip: Bool { current != nil && queue.count > 1 }
+  var playbackStatus: String {
+    if failure != nil { return "播放失败" }
+    return waiting ? "正在加载" : playing ? "正在播放" : "已暂停"
+  }
+  private func syncSkipCommands() {
+    guard system else { return }
+    let center = MPRemoteCommandCenter.shared()
+    center.nextTrackCommand.isEnabled = canSkip
+    center.previousTrackCommand.isEnabled = canSkip
+  }
   var current: Song? { queue.indices.contains(index) ? queue[index] : nil }
   var words = LyricOptions() {
     didSet {
@@ -275,8 +299,16 @@ struct Line: Identifiable, Equatable {
     didSet { hasLyrics = Line.hasLyrics(lyrics) }
   }
   private(set) var hasLyrics = false
-  var volume: Double = UserDefaults.standard.object(forKey: "volume") as? Double ?? 0.65 {
+  private var audibleVolume = 0.65
+  func toggleMute() {
+    volume = volume == 0 ? audibleVolume : 0
+  }
+  var volume: Double = 0.65 {
     didSet {
+      if volume > 0 {
+        audibleVolume = volume
+        if system { UserDefaults.standard.set(volume, forKey: "audibleVolume") }
+      }
       av.volume = Float(volume)
       local?.volume = Float(volume)
       if system { UserDefaults.standard.set(volume, forKey: "volume") }
@@ -309,9 +341,18 @@ struct Line: Identifiable, Equatable {
     self.library = library
     self.system = system
     if system {
+      let remembered = UserDefaults.standard.double(forKey: "audibleVolume")
+      if remembered > 0 && remembered <= 1 { audibleVolume = remembered }
+      if let saved = UserDefaults.standard.object(forKey: "volume") as? Double,
+        (0...1).contains(saved)
+      {
+        volume = saved
+        if saved > 0 { audibleVolume = saved }
+      }
       pulseStyle =
         UserDefaults.standard.string(forKey: "pulseStyle").flatMap(PulseStyle.init(rawValue:))
         ?? .columns
+      showTonearm = UserDefaults.standard.object(forKey: "showTonearm") as? Bool ?? true
       showPulse = UserDefaults.standard.object(forKey: "showPulse") as? Bool ?? true
       sound = Sound.load()
       prepareOnline = UserDefaults.standard.bool(forKey: "prepareOnline")
@@ -324,6 +365,7 @@ struct Line: Identifiable, Equatable {
     }
     if rememberQueue, let session = library.restoreSession() {
       queue = session.songs
+      downloadsOnly = session.downloadsOnly ?? []
       index = session.index
       order = session.order
       if shuffle != session.shuffle { order.resetShuffle() }
@@ -401,7 +443,7 @@ struct Line: Identifiable, Equatable {
       PlaybackSession(
         songs: queue, index: index,
         elapsed: accepted ? 0 : progress.elapsed, order: order, shuffle: shuffle,
-        countedPlay: countedPlay && !accepted))
+        countedPlay: countedPlay && !accepted, downloadsOnly: downloadsOnly))
   }
   private func observeTime() {
     periodic = av.addPeriodicTimeObserver(
@@ -429,7 +471,7 @@ struct Line: Identifiable, Equatable {
     if current != nil {
       previousQueue = PlaybackSession(
         songs: queue, index: index, elapsed: progress.elapsed, order: order, shuffle: shuffle,
-        countedPlay: countedPlay)
+        countedPlay: countedPlay, downloadsOnly: downloadsOnly)
     }
   }
   func restorePrevious() {
@@ -437,6 +479,7 @@ struct Line: Identifiable, Equatable {
     previousQueue = nil
     reset()
     queue = saved.songs
+    downloadsOnly = saved.downloadsOnly ?? []
     shuffle = saved.shuffle
     order = saved.order
     countedPlay = saved.countedPlay ?? false
@@ -469,7 +512,9 @@ struct Line: Identifiable, Equatable {
     }
     return positions
   }
-  func insert(_ songs: [Song], before target: Int, after: Bool = false) {
+  func insert(_ input: [Song], before target: Int, after: Bool = false, fromDownloads: Bool = false)
+  {
+    let songs = fromDownloads ? library.downloads.playable(input) : input
     let slots = nextPositions
     guard !songs.isEmpty, let position = slots.firstIndex(of: target) else { return }
     rememberPrevious()
@@ -492,6 +537,7 @@ struct Line: Identifiable, Equatable {
       }
       queue = items
     }
+    if fromDownloads { downloadsOnly.formUnion(songs.map(\.id)) }
   }
   func reorder(_ from: Int, before target: Int, after: Bool = false) {
     let slots = nextPositions
@@ -510,29 +556,57 @@ struct Line: Identifiable, Equatable {
     playlistID = nil
     rememberPrevious()
     canSuggestQueue = false
+    downloadsOnly = []
     queue = [moment.song]
     order = PlaybackOrder()
     start(0, from: moment.time)
   }
   @ObservationIgnored private var playlistID: String?
-  func play(_ songs: [Song], at position: Int = 0, playlistID: String? = nil) {
+  func playDownloads(_ songs: [Song], at position: Int? = nil) {
+    let playable = library.downloads.playable(songs)
+    let target = position.flatMap { songs.indices.contains($0) ? songs[$0].id : nil }
+    guard !playable.isEmpty,
+      let offset = position == nil ? 0 : playable.firstIndex(where: { $0.id == target })
+    else {
+      library.notice = "下载文件不可用，请在歌曲菜单中重新定位文件或重新下载。"
+      return
+    }
+    play(playable, at: offset, requireDownload: true)
+  }
+  func play(
+    _ songs: [Song], at position: Int = 0, playlistID: String? = nil, requireDownload: Bool = false
+  ) {
     guard songs.indices.contains(position) else { return }
     self.playlistID = playlistID
     canSuggestQueue = false
     if songs != queue { rememberPrevious() }
     queue = songs
+    downloadsOnly = requireDownload ? Set(songs.map(\.id)) : []
     order = PlaybackOrder()
     start(position)
   }
   func select(_ position: Int) {
     guard queue.indices.contains(position) else { return }
     if position == index {
-      toggle()
+      if !playing && !waiting { toggle() }
       return
     }
     canSuggestQueue = false
     order = PlaybackOrder()
     start(position)
+  }
+  func queueSelection(_ songs: [Song], next: Bool, fromDownloads: Bool) {
+    let items = fromDownloads ? library.downloads.playable(songs) : songs
+    guard !items.isEmpty else {
+      library.notice = "下载文件不可用，请重新定位文件或重新下载。"
+      return
+    }
+    if next && !queue.isEmpty {
+      for item in items { enqueue(item) }
+    } else {
+      append(items)
+    }
+    if fromDownloads { downloadsOnly.formUnion(items.map(\.id)) }
   }
   func enqueue(_ song: Song) {
     if queue.isEmpty {
@@ -549,8 +623,10 @@ struct Line: Identifiable, Equatable {
       return
     }
     let song = queue[position]
+    let savedOnly = downloadsOnly.contains(song.id)
     remove(at: position)
     enqueue(song)
+    if savedOnly { downloadsOnly.insert(song.id) }
   }
   func playAlternative(_ song: Song) {
     guard current != nil else { return }
@@ -698,7 +774,7 @@ struct Line: Identifiable, Equatable {
       current?.live == false, progress.duration > 12, progress.duration - progress.elapsed <= 10,
       let script = library.active, let i = nextPositions.first,
       !(loop == .one && priority.isEmpty), queue[i].needsSource,
-      library.downloads.file(queue[i]) == nil
+      !downloadsOnly.contains(queue[i].id), library.downloads.file(queue[i]) == nil
     else { return }
     let request = Resolution(
       source: script, song: queue[i], quality: library.quality, network: AppNetwork.shared.route,
@@ -794,8 +870,12 @@ struct Line: Identifiable, Equatable {
     playing = true
     work = Task {
       do {
+        try Task.checkCancellation()
         let urls: [URL]
         let offline = library.downloads.file(song)
+        if downloadsOnly.contains(song.id) && offline == nil {
+          throw Problem("下载文件不可用，请重新定位文件或重新下载。")
+        }
         if AppNetwork.shared.offline && offline == nil { throw Problem("当前为离线播放，这首歌尚未下载。") }
         if !song.local, let offline {
           route = "已下载"
@@ -812,9 +892,7 @@ struct Line: Identifiable, Equatable {
             return
           }
           primary = source
-          remaining = library.fallbackIDs.filter { $0 != source.id }.compactMap { id in
-            library.scripts.first { $0.id == id }
-          }
+          remaining = library.fallbackSources(after: source)
           let url = try await resolveAvailable(
             Resolution(
               source: source, song: song, quality: library.quality,
@@ -913,7 +991,11 @@ struct Line: Identifiable, Equatable {
         fail("音频加载失败。" + message)
         return
       }
-      fail(current?.local == true ? "无法播放文件，请确认文件仍在原位置且格式受支持。" : "这条音频暂时无法播放，请重试或切换音源。")
+      if route == "已下载" {
+        fail("无法播放下载文件，请检查文件或重新下载。")
+      } else {
+        fail(current?.local == true ? "无法播放文件，请确认文件仍在原位置且格式受支持。" : "这条音频暂时无法播放，请重试或切换音源。")
+      }
       return
     }
     let url = alternatives.removeFirst()
@@ -1268,7 +1350,7 @@ struct Line: Identifiable, Equatable {
     return nil
   }
   func next(automatic: Bool = false) {
-    guard !queue.isEmpty else { return }
+    guard automatic ? !queue.isEmpty : canSkip else { return }
     if !automatic, recorded, playing, progress.elapsed < 15, let current {
       library.markSkipped(current)
     }
@@ -1294,9 +1376,9 @@ struct Line: Identifiable, Equatable {
     }
   }
   func previous() {
-    guard !queue.isEmpty else { return }
+    guard canSkip else { return }
     let target = order.previous(from: index, count: queue.count, shuffle: shuffle)
-    start(target)
+    if target != index { start(target) }
   }
   var canSeek: Bool {
     current?.live == false && progress.duration.isFinite && progress.duration > 0
@@ -1338,6 +1420,7 @@ struct Line: Identifiable, Equatable {
     bind(cc.pauseCommand) { if $0.playing { $0.toggle() } }
     bind(cc.nextTrackCommand) { $0.next() }
     bind(cc.previousTrackCommand) { $0.previous() }
+    syncSkipCommands()
   }
   private func syncSystem() {
     guard system, let song = current else { return }

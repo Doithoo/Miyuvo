@@ -44,28 +44,14 @@ struct OfflineTrack: Codable, Identifiable {
   var group: String?
   var bytes: Int64
   var id: String { song.id }
-  var available: Bool { file.isFileURL && FileManager.default.isReadableFile(atPath: file.path) }
-}
-
-private final class Transfer: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
-  let report: @Sendable (Double) -> Void
-  init(_ report: @escaping @Sendable (Double) -> Void) { self.report = report }
-  func urlSession(
-    _ session: URLSession, downloadTask: URLSessionDownloadTask,
-    didFinishDownloadingTo location: URL
-  ) {}
-  func urlSession(
-    _ session: URLSession, downloadTask: URLSessionDownloadTask, didWriteData bytesWritten: Int64,
-    totalBytesWritten: Int64, totalBytesExpectedToWrite: Int64
-  ) {
-    if totalBytesWritten > 512 * 1024 * 1024 || totalBytesExpectedToWrite > 512 * 1024 * 1024 {
-      downloadTask.cancel()
-      return
-    }
-    if totalBytesExpectedToWrite > 0 {
-      report(min(0.99, Double(totalBytesWritten) / Double(totalBytesExpectedToWrite)))
-    }
+  var actualBytes: Int64 {
+    guard file.isFileURL, FileManager.default.isReadableFile(atPath: file.path),
+      let values = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+      values.isRegularFile == true
+    else { return 0 }
+    return Int64(values.fileSize ?? 0)
   }
+  var available: Bool { actualBytes > 0 }
 }
 
 enum DownloadFile {
@@ -73,36 +59,42 @@ enum DownloadFile {
     row["is_downloadable"] as? Bool == true && row["is_download_gated"] as? Bool == false
       && (row["access"] as? Fields)?["download"] as? Bool != false
   }
-  static func address(
-    _ song: Song, source: Script?, quality: String, route: NetworkRoute, session: URLSession
-  ) async throws -> (URL, Resolution?) {
-    if song.source == "audius", song.id.hasPrefix("au:") {
-      let key = String(song.id.dropFirst(3))
-      guard !key.isEmpty, key.allSatisfy({ $0.isLetter || $0.isNumber }) else {
-        throw Problem("曲目标识无效。")
-      }
-      let base = "https://api.audius.co/v1/tracks/" + key
-      let data = try await Catalog.request(base, ["app_name": "Miyuvo"], session: session)
-      guard let row = (try JSONSerialization.jsonObject(with: data) as? Fields)?["data"] as? Fields,
-        row.str("id") == key, audius(row), let url = URL(string: base + "/download?app_name=Miyuvo")
-      else { throw Problem("创作者未开放免费下载。") }
-      return (url, nil)
+  static func audiusAddress(_ song: Song, session: URLSession) async throws -> URL {
+    let key = String(song.id.dropFirst(3))
+    guard song.id.hasPrefix("au:"), !key.isEmpty, key.allSatisfy({ $0.isLetter || $0.isNumber })
+    else {
+      throw Problem("曲目标识无效。")
     }
-    guard song.needsSource, let source else { throw Problem("请先选择有权下载的自定义音源。") }
-    let stream = try await Resolution(
-      source: source, song: song, quality: quality, network: route, matchCatalogs: false
-    ).stream()
-    return (stream.url, stream.lyricProvider)
+    let base = "https://api.audius.co/v1/tracks/" + key
+    let data = try await Catalog.request(base, ["app_name": "Miyuvo"], session: session)
+    guard let row = (try JSONSerialization.jsonObject(with: data) as? Fields)?["data"] as? Fields,
+      row.str("id") == key, audius(row), let url = URL(string: base + "/download?app_name=Miyuvo")
+    else { throw Problem("创作者未开放免费下载。") }
+    return url
+  }
+
+  static func canRetry(_ error: Error) -> Bool {
+    if let failure = error as? URLError {
+      switch failure.code {
+      case .cancelled, .notConnectedToInternet, .userAuthenticationRequired,
+        .userCancelledAuthentication, .cannotCreateFile, .cannotOpenFile, .cannotCloseFile,
+        .cannotWriteToFile, .cannotRemoveFile, .cannotMoveFile, .noPermissionsToReadFile:
+        return false
+      default: return true
+      }
+    }
+    return error is Problem || error is DecodingError
   }
 
   static func validate(_ temp: URL, response: URLResponse, song: Song) throws -> (String, Int64) {
+    if (response as? HTTPURLResponse)?.statusCode == 407 { throw ProxyAuthenticationRequired() }
     guard let http = response as? HTTPURLResponse, [200, 206].contains(http.statusCode) else {
       throw Problem("下载失败（HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)）。")
     }
     let size = Int64(try temp.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
     let rangeTotal = http.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last
       .flatMap { Int64($0) }
-    guard size > 0, size <= 512 * 1024 * 1024,
+    guard size > 0, size <= ResumeTransfer.byteLimit,
       http.statusCode == 206
         ? rangeTotal == size
         : (response.expectedContentLength < 0 || response.expectedContentLength == size),
@@ -124,32 +116,26 @@ enum DownloadFile {
   }
 
   static func receive(
-    _ song: Song, source: Script?, quality: String, route: NetworkRoute, session: URLSession,
-    transfer: ResumeTransfer? = nil, progress: @escaping @Sendable (Double) -> Void
-  ) async throws -> (URL, String, Int64, Resolution?) {
-    let (url, provider) = try await address(
-      song, source: source, quality: quality, route: route, session: session)
+    _ song: Song, url: URL, sourceID: String?, quality: String, session: URLSession,
+    resume: ResumeTransfer, progress: @escaping @Sendable (Double) -> Void
+  ) async throws -> (URL, String, Int64) {
     try Task.checkCancellation()
-    let resume =
-      transfer
-      ?? ResumeTransfer(folder: FileManager.default.temporaryDirectory, id: UUID().uuidString)
-    let continued = FileManager.default.fileExists(atPath: resume.file.path)
     for attempt in 0...1 {
       do {
         let (temp, response) = try await resume.fetch(
-          session: session, url: url, quality: quality, delegate: Transfer(progress),
-          allowResume: attempt == 0)
+          session: session, url: url, quality: quality, allowResume: attempt == 0,
+          sourceID: sourceID, progress: progress)
         do {
           try Task.checkCancellation()
           let (ext, size) = try validate(temp, response: response, song: song)
-          return (temp, ext, size, provider)
+          return (temp, ext, size)
         } catch {
           try? FileManager.default.removeItem(at: temp)
           throw error
         }
       } catch {
         try Task.checkCancellation()
-        if !continued || attempt > 0 { throw error }
+        if !resume.usedResume || attempt > 0 || !canRetry(error) { throw error }
       }
     }
     throw URLError(.cannotDecodeContentData)
@@ -179,6 +165,10 @@ enum DownloadFile {
     var progress: Double?
     var error: String?
   }
+  @ObservationIgnored var resolveStream: (Resolution) async throws -> Resolution.Stream = {
+    try await $0.stream()
+  }
+  private(set) var backupLabels = [String: String]()
   @ObservationIgnored private var transfers = [String: ResumeTransfer]()
   let resumeFolder: URL
   private let tasksFile: URL
@@ -191,6 +181,7 @@ enum DownloadFile {
     guard let i = jobs.firstIndex(where: { $0.id == id }) else { return }
     transfers[id]?.stop(discard: false)
     running.removeValue(forKey: id)?.cancel()
+    backupLabels[id] = nil
     jobs[i].paused = true
     jobs[i].progress = nil
     jobs[i].error = nil
@@ -203,7 +194,8 @@ enum DownloadFile {
       task.cancel()
     }
     running.removeAll()
-    for i in jobs.indices {
+    backupLabels.removeAll()
+    for i in jobs.indices where jobs[i].error == nil {
       jobs[i].paused = true
       jobs[i].progress = nil
     }
@@ -303,6 +295,21 @@ enum DownloadFile {
   var skipped = 0
   var group: String?
   var saved: [Song] { records.map(\.song) }
+  func inventory(_ songs: [Song]) -> (songs: [Song], bytes: Int64) {
+    let ids = Set(songs.map(\.id))
+    var usable = Set<String>()
+    var seen = Set<URL>()
+    var bytes: Int64 = 0
+    for record in records where ids.contains(record.id) {
+      let size = record.actualBytes
+      guard size > 0 else { continue }
+      usable.insert(record.id)
+      if seen.insert(record.file).inserted { bytes += size }
+    }
+    return (songs.filter { usable.contains($0.id) }, bytes)
+  }
+  func playable(_ songs: [Song]) -> [Song] { inventory(songs).songs }
+
   var diskUsage: (audio: Int64, extras: Int64) {
     var seen = Set<URL>()
     func size(_ file: URL) -> Int64 {
@@ -310,7 +317,7 @@ enum DownloadFile {
       return Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
     }
     return (
-      records.reduce(0) { $0 + size($1.file) },
+      inventory(saved).bytes,
       records.flatMap(\.extra).reduce(0) { $0 + size($1) }
     )
   }
@@ -344,7 +351,7 @@ enum DownloadFile {
           $0.song.supportsDownload && seen.insert($0.id).inserted
         }.map { job in
           var saved = job
-          saved.paused = true
+          saved.paused = saved.error == nil
           saved.progress = nil
           return saved
         }
@@ -367,14 +374,24 @@ enum DownloadFile {
       library?.notice = "请先退出离线播放。"
       return
     }
+    let plan = candidates(songs)
     self.group = group
-    duplicates = []
+    duplicates = plan.duplicates
+    pending = plan.fresh
+    skipped = songs.count - pending.count - duplicates.count
+    if pending.isEmpty && duplicates.isEmpty { library?.notice = "所选歌曲已在本机或下载列表中，或不支持下载。" }
+  }
+  func candidates(_ songs: [Song]) -> (fresh: [Song], duplicates: [Song]) {
+    guard !AppNetwork.shared.offline, songs.contains(where: \.supportsDownload) else {
+      return ([], [])
+    }
+    var duplicates = [Song]()
     let local = library?.data.local ?? []
     let imported = Dictionary(grouping: local, by: Recording.init)
-    var known = Dictionary(
-      grouping: records.filter(\.available).map(\.song) + jobs.map(\.song), by: Recording.init)
-    var seen = Set(records.filter(\.available).map(\.id) + jobs.map(\.id))
-    pending = songs.filter {
+    let existing = records.filter(\.available).map(\.song) + jobs.map(\.song)
+    var known = Dictionary(grouping: existing, by: Recording.init)
+    var seen = Set(existing.map(\.id))
+    let fresh = songs.filter {
       guard $0.supportsDownload, seen.insert($0.id).inserted else { return false }
       let song = $0
       if let key = Recording(song) {
@@ -387,8 +404,7 @@ enum DownloadFile {
       }
       return true
     }
-    skipped = songs.count - pending.count - duplicates.count
-    if pending.isEmpty && duplicates.isEmpty { library?.notice = "所选歌曲已在本机或下载列表中，或不支持下载。" }
+    return (fresh, duplicates)
   }
   func enqueue(_ requested: [Song]? = nil) {
     let songs = requested ?? pending
@@ -401,6 +417,7 @@ enum DownloadFile {
     pump()
   }
   func cancel(_ id: String) {
+    backupLabels[id] = nil
     (transfers.removeValue(forKey: id) ?? ResumeTransfer(folder: resumeFolder, id: id)).stop(
       discard: true)
     running.removeValue(forKey: id)?.cancel()
@@ -429,6 +446,91 @@ enum DownloadFile {
     }
     try persist(records.filter { $0.id != item.id })
   }
+  private func trackProgress(_ id: String, transfer: ResumeTransfer) -> @Sendable (Double) -> Void {
+    { [weak self, weak transfer] value in
+      Task { @MainActor in
+        guard let self, let transfer, self.transfers[id] === transfer,
+          let i = self.jobs.firstIndex(where: { $0.id == id }),
+          !self.jobs[i].paused, self.jobs[i].error == nil
+        else { return }
+        if value - (self.jobs[i].progress ?? -1) >= 0.01 { self.jobs[i].progress = value }
+      }
+    }
+  }
+
+  // Each candidate owns resolution, transfer and validation. Saving the file and
+  // committing the index happen once, outside the source retry loop.
+  private func receive(
+    _ job: Job, library: Library, quality: String, route: NetworkRoute, session: URLSession
+  ) async throws -> (URL, String, Int64, Resolution?) {
+    let song = job.song
+    let id = job.id
+    let primary = song.source == "audius" ? nil : library.active
+    guard song.supportsDownload, song.source == "audius" || primary != nil else {
+      throw Problem("请先选择有权下载的自定义音源。")
+    }
+    let backups = primary.map { library.fallbackSources(after: $0) } ?? []
+    let candidates: [Script?] = [primary] + backups
+    var attempted = 0
+    var last = "请检查网络或更换音源。"
+    func checkSettings() throws {
+      try Task.checkCancellation()
+      guard !AppNetwork.shared.offline, AppNetwork.shared.session === session else {
+        throw Problem("网络设置已更改，请重试。")
+      }
+      if let primary, !library.allows(primary, primary: primary) {
+        throw Problem("主音源已更改，请重试。")
+      }
+    }
+
+    for source in candidates {
+      try checkSettings()
+      if let source, let primary, !library.allows(source, primary: primary) { continue }
+      let transfer = ResumeTransfer(folder: resumeFolder, id: id)
+      transfers[id]?.retire()
+      transfers[id] = transfer
+      if let index = jobs.firstIndex(where: { $0.id == id }) { jobs[index].progress = nil }
+      if let source, attempted > 0 { backupLabels[id] = library.sourceLabel(source) }
+      attempted += 1
+      do {
+        let url: URL
+        let provider: Resolution?
+        if let source, let primary {
+          let stream = try await resolveStream(
+            Resolution(
+              source: source, song: song, quality: quality, network: route, matchCatalogs: false))
+          try checkSettings()
+          guard library.allows(source, primary: primary) else { continue }
+          url = stream.url
+          provider = stream.lyricProvider
+        } else {
+          url = try await DownloadFile.audiusAddress(song, session: session)
+          try checkSettings()
+          provider = nil
+        }
+        let (temp, ext, bytes) = try await DownloadFile.receive(
+          song, url: url, sourceID: source?.id, quality: quality, session: session,
+          resume: transfer,
+          progress: trackProgress(id, transfer: transfer))
+        do { try checkSettings() } catch {
+          try? FileManager.default.removeItem(at: temp)
+          throw error
+        }
+        if let source, let primary, !library.allows(source, primary: primary) {
+          try? FileManager.default.removeItem(at: temp)
+          continue
+        }
+        return (temp, ext, bytes, provider)
+      } catch {
+        try checkSettings()
+        guard source != nil, DownloadFile.canRetry(error) else { throw error }
+        last = (error as? Problem)?.localizedDescription ?? PlaybackAttempt.reason(error)
+      }
+    }
+    if attempted > 1 { throw Problem("已尝试 \(attempted) 个音源，仍未能下载。\(last)") }
+    throw Problem(last)
+  }
+
   private func pump() {
     guard let library else { return }
     saveJobs()
@@ -436,30 +538,17 @@ enum DownloadFile {
     while running.count < min(4, max(1, options.limit)),
       let job = jobs.first(where: { !$0.paused && $0.error == nil && running[$0.id] == nil })
     {
-      let source = library.active
       let quality = options.quality.isEmpty ? library.quality : options.quality
       let options = self.options
       let route = AppNetwork.shared.route
       let session = AppNetwork.shared.session
       let id = job.id
-      let transfer = ResumeTransfer(folder: resumeFolder, id: id)
-      transfers[id] = transfer
       running[id] = Task { [weak self] in
         guard let self else { return }
         do {
           guard issue == nil else { throw Problem("下载索引不可用。") }
-          let (temp, ext, bytes, provider) = try await DownloadFile.receive(
-            job.song, source: source, quality: quality, route: route, session: session,
-            transfer: transfer
-          ) { [weak self] value in
-            Task { @MainActor in
-              guard let self, self.transfers[id] === transfer,
-                let i = self.jobs.firstIndex(where: { $0.id == id }),
-                !self.jobs[i].paused, self.jobs[i].error == nil
-              else { return }
-              if value - (self.jobs[i].progress ?? -1) >= 0.01 { self.jobs[i].progress = value }
-            }
-          }
+          let (temp, ext, bytes, provider) = try await receive(
+            job, library: library, quality: quality, route: route, session: session)
           defer { try? FileManager.default.removeItem(at: temp) }
           try Task.checkCancellation()
           let base = options.base(job.song, group: job.group)
@@ -471,6 +560,8 @@ enum DownloadFile {
             throw error
           }
           jobs.removeAll { $0.id == id }
+          transfers[id]?.stop(discard: true)
+          backupLabels[id] = nil
           transfers[id] = nil
           running[id] = nil
           pump()
@@ -489,8 +580,16 @@ enum DownloadFile {
         } catch {
           guard !Task.isCancelled else { return }
           if let i = jobs.firstIndex(where: { $0.id == id }) {
-            jobs[i].error = (error as? Problem)?.localizedDescription ?? "无法完成下载，请检查网络、保存目录和可用空间。"
+            jobs[i].progress = nil
+            if error is ProxyAuthenticationRequired || error is Problem {
+              jobs[i].error = error.localizedDescription
+            } else if (error as? URLError)?.code == .notConnectedToInternet {
+              jobs[i].error = "网络已断开，请在恢复连接后重试。"
+            } else {
+              jobs[i].error = "无法完成下载，请检查网络、保存目录和可用空间。"
+            }
           }
+          backupLabels[id] = nil
           transfers[id] = nil
           running[id] = nil
           pump()

@@ -22,25 +22,46 @@ struct TrackPages {
   }
 }
 
+struct PageIndicator: Equatable {
+  let index: Int
+  let total: Int?
+  let hasNext: Bool
+  var visible: Bool { total.map { $0 > 1 } ?? (index > 0 || hasNext) }
+  var label: String { total.map { "\(index + 1) / \($0)" } ?? "第 \(index + 1) 页" }
+  var spoken: String { total.map { "第 \(index + 1) 页，共 \($0) 页" } ?? label }
+  var reserve: String { total.map { "\($0) / \($0)" } ?? "第 999 页" }
+}
+
 struct TrackPager: View {
-  let pages: TrackPages
+  let page: PageIndicator
   let select: (Int) -> Void
 
+  init(pages: TrackPages, select: @escaping (Int) -> Void) {
+    self.init(
+      page: PageIndicator(
+        index: pages.index, total: pages.total, hasNext: pages.index + 1 < pages.total),
+      select: select)
+  }
+  init(page: PageIndicator, select: @escaping (Int) -> Void) {
+    self.page = page
+    self.select = select
+  }
+
   var body: some View {
-    HStack(spacing: 5) {
-      Glyph("chevron.left", "上一页", 11) { select(pages.index - 1) }
-        .disabled(pages.index == 0)
-      // Reserve the widest label so the arrows stay still from page 9 to 10.
-      ZStack {
-        Text("\(pages.total) / \(pages.total)").hidden()
-        Text("\(pages.index + 1) / \(pages.total)")
-      }.font(.system(size: 12, weight: .medium)).monospacedDigit()
-        .foregroundStyle(.secondary)
-        .accessibilityLabel("第 \(pages.index + 1) 页，共 \(pages.total) 页")
-      Glyph("chevron.right", "下一页", 11) { select(pages.index + 1) }
-        .disabled(pages.index + 1 == pages.total)
-    }.fixedSize().padding(.horizontal, 2)
-      .background(.primary.opacity(0.04), in: Capsule())
+    if page.visible {
+      HStack(spacing: 5) {
+        Glyph("chevron.left", "上一页", 11) { select(page.index - 1) }
+          .disabled(page.index == 0)
+        ZStack {
+          Text(page.reserve).hidden().accessibilityHidden(true)
+          Text(page.label)
+        }.font(.system(size: 12, weight: .medium)).monospacedDigit()
+          .foregroundStyle(.secondary).accessibilityLabel(page.spoken)
+        Glyph("chevron.right", "下一页", 11) { select(page.index + 1) }
+          .disabled(!page.hasNext)
+      }.fixedSize().padding(.horizontal, 2)
+        .background(.primary.opacity(0.04), in: Capsule())
+    }
   }
 }
 
@@ -164,7 +185,7 @@ struct TrackColumnHeader: View {
       }
       column(.liked, width: 28, alignment: .center)
       column(.duration, width: TrackColumns.timeWidth, alignment: .trailing)
-      Color.clear.frame(width: 24)
+      Color.clear.frame(width: MoreMenuLayout.side)
     }.font(.system(size: 12, weight: .medium)).lineLimit(1).frame(height: 30).padding(
       .horizontal, 7
     )

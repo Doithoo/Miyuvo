@@ -74,18 +74,15 @@ struct CollectionBrowser: View {
   let width: CGFloat
   @Environment(Library.self) var lib
   @State private var query = ""
-  struct GroupKey: Hashable {
-    let artist, album: String
-    var title: String { album.isEmpty ? artist : album }
-  }
   var body: some View {
-    let groups = Dictionary(grouping: lib.collectionSongs) {
-      GroupKey(artist: albums ? $0.albumOwner : $0.artist, album: albums ? $0.album : "")
-    }
+    let catalog = lib.collectionSongs
+    let playable =
+      AppNetwork.shared.offline ? catalog.filter { lib.downloads.file($0) != nil } : catalog
+    let groups = WorkKey.groups(playable, albums: albums)
     let keys = groups.keys.filter {
       !$0.title.isEmpty
         && (query.isEmpty || ($0.title + " " + $0.artist).localizedCaseInsensitiveContains(query))
-    }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }.sorted(by: WorkKey.ordered)
     ScrollView {
       VStack(alignment: .leading, spacing: 22) {
         HStack {
@@ -93,10 +90,6 @@ struct CollectionBrowser: View {
           Text(String(keys.count)).foregroundStyle(.secondary)
           Spacer()
           SearchBox(role: .collection, text: $query, width: 180)
-        }
-        if keys.isEmpty {
-          ContentUnavailableView(
-            "暂时没有匹配的作品", systemImage: "music.note", description: Text("收藏、导入或下载音乐后可在这里浏览。"))
         }
         LazyVGrid(
           columns: [
@@ -110,14 +103,25 @@ struct CollectionBrowser: View {
             Button {
               lib.go(.works(key.artist, key.album))
             } label: {
-              CaptionedCover(
-                art: songs.first?.art ?? "", title: key.title,
-                subtitle: (albums ? key.artist + " · " : "") + "\(songs.count) 首")
+              WorkCover(key: key, songs: songs, albums: albums)
             }.buttonStyle(ArtworkButton())
           }
         }
       }.padding(.horizontal, Layout.inset(width)).padding(.top, Design.pageTop).padding(
         .bottom, Layout.endSpace)
+    }.overlay {
+      if keys.isEmpty {
+        if catalog.isEmpty {
+          MusicEmptyState(
+            symbol: albums ? "square.stack" : "music.mic", title: albums ? "还没有专辑" : "还没有艺人",
+            hint: "收藏、导入或下载音乐后，可在这里浏览。")
+        } else if playable.isEmpty {
+          MusicEmptyState.offline
+        } else {
+          MusicEmptyState(
+            symbol: "magnifyingglass", title: "没有匹配的作品", hint: "", clear: { query = "" })
+        }
+      }
     }
   }
 }

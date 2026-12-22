@@ -4,6 +4,64 @@ import XCTest
 @testable import Miyuvo
 
 final class PlaybackPulseTests: XCTestCase {
+  func testRecordHoldsItsAngleWhilePausedAndWrapsSmoothly() {
+    var clock = VinylRotation()
+    XCTAssertEqual(clock.degrees(at: 10), 0)
+    clock.setSpinning(true, at: 10)
+    XCTAssertEqual(clock.degrees(at: 17.5), 90)
+    clock.setSpinning(false, at: 25)
+    XCTAssertEqual(clock.degrees(at: 900), 180)
+    clock.setSpinning(true, at: 900)
+    XCTAssertEqual(clock.degrees(at: 900), 180)
+    XCTAssertEqual(clock.degrees(at: 914), 348)
+    XCTAssertEqual(clock.degrees(at: 915), 0)
+    XCTAssertEqual(clock.degrees(at: 916), 12)
+  }
+
+  func testFullWidthSpectrumUsesBothChannelsWithoutDroppingBands() {
+    var sample = PulseFrame()
+    for i in 0..<32 { XCTAssertEqual(sample.column(i), 0) }
+    for band in 0..<16 {
+      sample.left[band] = Float(band + 1) / 32
+      sample.right[band] = Float(band + 17) / 32
+    }
+    for band in 0..<16 {
+      XCTAssertEqual(sample.column(15 - band), CGFloat(band + 1) / 32)
+      XCTAssertEqual(sample.column(16 + band), CGFloat(band + 17) / 32)
+    }
+  }
+
+  @MainActor func testRecordMotionAcrossStylesAndVisibility() {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let player = Player(Library(root: dir), system: false)
+    defer { player.shutdown() }
+    let radio = Catalog.stations[0]
+    var local = radio
+    local.source = "local"
+    player.queue = [local]
+    player.playing = true
+    for style in PulseStyle.allCases {
+      player.pulseStyle = style
+      XCTAssertTrue(player.motionActive(reduce: false))
+      XCTAssertFalse(player.motionActive(reduce: true))
+      player.waiting = true
+      XCTAssertFalse(player.motionActive(reduce: false))
+      player.waiting = false
+      player.visualsVisible = false
+      XCTAssertFalse(player.motionActive(reduce: false))
+      player.visualsVisible = true
+      player.playing = false
+      XCTAssertFalse(player.motionActive(reduce: false))
+      player.playing = true
+      player.showPulse = false
+      XCTAssertFalse(player.motionActive(reduce: false))
+      player.showPulse = true
+    }
+    player.queue = [radio]
+    XCTAssertFalse(player.motionActive(reduce: false))
+  }
+
   func testLevelsFollowAudioAndDropToSilence() throws {
     let pulse = PlaybackPulse()
     let format = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: 2))
@@ -150,7 +208,7 @@ final class PlaybackPulseTests: XCTestCase {
     }
     let meter = player.pulse
     XCTAssertEqual(player.pulseStyle, .columns)
-    for style in [PulseStyle.strings, .minimal, .columns] {
+    for style in [PulseStyle.strings, .spatial, .minimal, .columns] {
       let before = player.preciseTime
       player.pulseStyle = style
       try await Task.sleep(for: .milliseconds(150))

@@ -20,6 +20,7 @@ enum SearchRole {
   @ObservationIgnored weak var toolbar: NSTextField?
   @ObservationIgnored weak var settings: NSTextField?
   @ObservationIgnored weak var panel: NSView?
+  @ObservationIgnored weak var searchBounds: NSView?
   private(set) var active: SearchTarget?
 
   var showingPanel: Bool {
@@ -94,7 +95,7 @@ struct SearchBox: View {
     .frame(width: width, height: toolbar ? 34 : role == .settings ? 32 : 30)
     .background {
       if toolbar {
-        Color.clear.miyuvoGlass(radius)
+        Color.clear.miyuvoGlass(radius).background(SearchBounds(focus: focus))
       } else {
         shape.fill(.primary.opacity(focused ? 0.035 : hot ? 0.085 : 0.055))
       }
@@ -265,6 +266,46 @@ struct SearchScopes: View {
   }
 }
 
+private struct SearchBounds: NSViewRepresentable {
+  let focus: SearchFocus
+  func makeNSView(context: Context) -> NSView {
+    let view = NSView()
+    focus.searchBounds = view
+    return view
+  }
+  func updateNSView(_ view: NSView, context: Context) { focus.searchBounds = view }
+}
+
+// Toolbar items are laid out by AppKit independently of the sidebar and the queue.
+struct AnchoredSearchPanel: View {
+  @Environment(Library.self) private var lib
+  let windowWidth: CGFloat
+  let sidebarWidth: CGFloat
+  let queueOpen: Bool
+  @State private var field: CGRect?
+  static func leftEdge(field: CGRect, windowWidth: CGFloat) -> CGFloat {
+    min(max(8, field.minX), max(8, windowWidth - field.width - 8))
+  }
+  var body: some View {
+    let width = windowWidth < Layout.compactThreshold ? Layout.compactSearch : Layout.regularSearch
+    let fallback = CGRect(
+      x: (windowWidth + sidebarWidth - width) / 2, y: 0, width: width, height: 34)
+    let bounds = field ?? fallback
+    SearchPanel().frame(width: bounds.width)
+      .offset(x: Self.leftEdge(field: bounds, windowWidth: windowWidth))
+      .task(id: [windowWidth, sidebarWidth, queueOpen ? 1 : 0]) {
+        // Recheck after the toolbar finishes resizing or swaps between its two widths.
+        for delay in [0, 16, 80, 180] {
+          if delay > 0 { try? await Task.sleep(for: .milliseconds(delay)) }
+          guard !Task.isCancelled else { return }
+          if let view = lib.searchFocus.searchBounds, view.window != nil, view.bounds.width > 0 {
+            field = view.convert(view.bounds, to: nil)
+          }
+        }
+      }
+  }
+}
+
 struct SearchPanel: View {
   @Environment(Library.self) private var lib
   @State private var edited = false
@@ -317,7 +358,7 @@ struct SearchPanel: View {
         .hoverHint("仅在本机保留最近 \(Library.searchHistoryLimit) 条搜索，关闭后清空。")
       Spacer(minLength: 0)
       if !lib.rememberSearch {
-        Text("开启后仅存本机，最多 \(Library.searchHistoryLimit) 条")
+        Text("仅存本机，最多 \(Library.searchHistoryLimit) 条")
       } else if lib.history.isEmpty {
         Text("暂无记录")
       } else {

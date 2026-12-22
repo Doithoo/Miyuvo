@@ -26,24 +26,26 @@ struct DownloadSettings: View {
             panel.canCreateDirectories = true
             if panel.runModal() == .OK, let folder = panel.url { store.options.folder = folder }
           }
-        }
-        Toggle("按歌单名称创建子文件夹", isOn: $store.options.grouped)
+        }.setting(.folder)
+        Toggle("按歌单名称创建子文件夹", isOn: $store.options.grouped).setting(.grouped)
         Picker("文件命名", selection: $store.options.naming) {
           Text("歌曲名 - 艺人").tag(0)
           Text("艺人 - 歌曲名").tag(1)
           Text("歌曲名").tag(2)
-        }
+        }.setting(.naming)
       }
       Section("下载任务") {
         Picker("同时下载", selection: $store.options.limit) {
           ForEach(1...4, id: \.self) { Text("\($0) 首").tag($0) }
-        }
+        }.setting(.limit)
         Picker("自定义音源音质", selection: $store.options.quality) {
           Text("跟随播放设置").tag("")
-          ForEach(["128k", "320k", "flac", "flac24bit"], id: \.self) { Text($0) }
-        }
-        Toggle("一并保存同步歌词（LRC）", isOn: $store.options.lyrics)
-        Toggle("一并保存封面（JPG）", isOn: $store.options.artwork)
+          ForEach(QualityLabel.choices, id: \.self) { Text(QualityLabel.display($0)).tag($0) }
+        }.setting(.downloadQuality)
+        Text("下载失败时按「播放」中勾选的顺序尝试备用音源，仅请求原平台的曲目。")
+          .font(.callout).foregroundStyle(.secondary)
+        Toggle("一并保存同步歌词（LRC）", isOn: $store.options.lyrics).setting(.lrc)
+        Toggle("一并保存封面（JPG）", isOn: $store.options.artwork).setting(.art)
       }
       Section("储存空间") {
         LabeledContent("封面缓存", value: coverSize).task {
@@ -56,19 +58,21 @@ struct DownloadSettings: View {
                 $0 + Int64((try? $1.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
               }, countStyle: .file)
           }.value
-        }
+        }.setting(.storage)
         LabeledContent("音频 · \(store.records.filter(\.available).count) 首", value: store.size)
+          .setting(.audio)
         LabeledContent(
           "歌词与附带封面",
           value: ByteCountFormatter.string(fromByteCount: store.diskUsage.extras, countStyle: .file)
-        )
+        ).setting(.extras)
         LabeledContent(
           "网络响应缓存",
           value: ByteCountFormatter.string(
             fromByteCount: Int64(
               AppNetwork.shared.session.configuration.urlCache?.currentDiskUsage ?? 0),
-            countStyle: .file))
-        LabeledContent("下载目录可用空间", value: store.availableSpace)
+            countStyle: .file)
+        ).setting(.cache)
+        LabeledContent("下载目录可用空间", value: store.availableSpace).setting(.capacity)
         Text("仅保存可获取的歌词与封面。同名文件自动编号，更改目录不会移动已有文件。可在「已下载」中管理文件。").font(.callout).foregroundStyle(
           .secondary)
       }
@@ -79,6 +83,15 @@ struct DownloadSettings: View {
 struct DownloadQueueView: View {
   let store: Downloads
   @State private var expanded = false
+
+  private func retryHint(_ job: Downloads.Job) -> String {
+    let action = job.paused ? "继续下载" : "重试下载"
+    guard job.song.needsSource, job.song.source != "audius", let library = store.library,
+      let primary = library.active, !library.fallbackSources(after: primary).isEmpty
+    else { return action }
+    return action + "，主音源失败时自动尝试已勾选的备用音源"
+  }
+
   var body: some View {
     if let issue = store.issue { Text(issue).foregroundStyle(.red) }
     if !store.jobs.isEmpty {
@@ -98,8 +111,12 @@ struct DownloadQueueView: View {
             Cover(job.song.art, 7, seed: job.song.coverSeed).frame(width: 42, height: 42)
             VStack(alignment: .leading, spacing: 5) {
               HStack {
-                Text(job.song.name).lineLimit(1).fontWeight(.medium)
+                Text(job.song.name).lineLimit(1).fontWeight(.medium).layoutPriority(1)
                 Spacer()
+                if let label = store.backupLabels[job.id] {
+                  Text("备用音源 · \(label)").font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).truncationMode(.middle).hoverHint(label)
+                }
                 if let value = job.progress, job.error == nil {
                   Text(value, format: .percent).monospacedDigit()
                 }
@@ -115,7 +132,9 @@ struct DownloadQueueView: View {
             }
             if job.paused || job.error != nil {
               Button(job.paused ? "继续" : "重试") { store.retry(job.id) }.disabled(
-                AppNetwork.shared.offline)
+                AppNetwork.shared.offline
+              )
+              .hoverHint(retryHint(job))
             } else {
               Button("暂停") { store.pause(job.id) }
             }
@@ -262,7 +281,7 @@ struct TrackDownloadButton: View {
       case .idle, .missing:
         store.ask([song])
       }
-    }
+    }.disabled(AppNetwork.shared.offline && (state == .idle || state == .missing))
   }
 }
 
@@ -289,7 +308,7 @@ struct DownloadActions: View {
     } else {
       Button(store.record(song.id) == nil ? "下载到本机…" : "重新下载…") {
         store.ask([song], group: group)
-      }
+      }.disabled(AppNetwork.shared.offline)
       if let item = store.record(song.id) {
         Button("重新定位文件…") { store.locate(item) }
         Button("移除失效记录") { try? store.remove(item, trash: false) }
@@ -317,7 +336,9 @@ struct DownloadConfirmation: ViewModifier {
     ) { selection in
       let (songs, duplicates) = selection
       Button("取消", role: .cancel) {}
-      if (songs + duplicates).contains(where: \.needsSource) && lib.active == nil {
+      if (songs + duplicates).contains(where: { $0.needsSource && $0.source != "audius" })
+        && lib.active == nil
+      {
         Button("选择音源…") { lib.showSources = true }
       } else {
         if !songs.isEmpty { Button("下载 \(songs.count) 首新录音") { downloads.enqueue(songs) } }
@@ -327,11 +348,18 @@ struct DownloadConfirmation: ViewModifier {
           }
         }
       }
-    } message: { _ in
+    } message: { selection in
+      let custom = (selection.0 + selection.1).contains { $0.needsSource && $0.source != "audius" }
+      let backups = lib.active.map { lib.fallbackSources(after: $0).count } ?? 0
+      let notice =
+        backups == 0
+        ? "自定义音源会收到曲目信息。"
+        : "主音源失败时会依次尝试已勾选的 \(backups) 个备用音源。使用的音源会收到曲目信息。"
       Text(
         (downloads.duplicates.isEmpty ? downloads.estimate : "重复录音会另存副本，保留原文件。")
           + (downloads.skipped > 0 ? "已略过 \(downloads.skipped) 项已下载、重复或不支持的曲目。" : "")
-          + "仅下载有权保存的音乐。自定义音源会收到曲目信息。\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
+          + "仅下载有权保存的音乐。" + (custom ? notice : "")
+          + "\n保存到 \(downloads.options.folder.path)\n可在「已下载」查看进度。"
       )
     }
     .alert(
