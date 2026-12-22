@@ -60,7 +60,10 @@ struct Line: Identifiable, Equatable {
 }
 
 @MainActor @Observable final class Transport {
-  var elapsed: Double = 0
+  @ObservationIgnored var onTime: (() -> Void)?
+  var elapsed: Double = 0 {
+    didSet { if elapsed != oldValue { onTime?() } }
+  }
   var duration: Double = 0
 }
 
@@ -132,6 +135,7 @@ struct Line: Identifiable, Equatable {
   }
   let progress = Transport()
   private(set) var pulse = PlaybackPulse()
+  var mainWindowVisible = true
   var visualsVisible = true {
     didSet { if oldValue != visualsVisible { pulse.reset(enabled: showPulse && visualsVisible) } }
   }
@@ -159,6 +163,7 @@ struct Line: Identifiable, Equatable {
       if queue.count < oldValue.count && !downloadsOnly.isEmpty {
         downloadsOnly.formIntersection(queue.map(\.id))
       }
+      refreshActiveLine()
       syncSkipCommands()
     }
   }
@@ -176,7 +181,12 @@ struct Line: Identifiable, Equatable {
     }
   }
   private(set) var canSuggestQueue = true
-  var index = 0 { didSet { syncSkipCommands() } }
+  var index = 0 {
+    didSet {
+      refreshActiveLine()
+      syncSkipCommands()
+    }
+  }
   var canSkip: Bool { current != nil && queue.count > 1 }
   var playbackStatus: String {
     if failure != nil { return "播放失败" }
@@ -191,6 +201,7 @@ struct Line: Identifiable, Equatable {
   var current: Song? { queue.indices.contains(index) ? queue[index] : nil }
   var words = LyricOptions() {
     didSet {
+      refreshActiveLine()
       if system {
         UserDefaults.standard.set(try? JSONEncoder().encode(words), forKey: "lyricOptions")
       }
@@ -296,7 +307,16 @@ struct Line: Identifiable, Equatable {
   @ObservationIgnored private var lyricTask: Task<Void, Never>?
   @ObservationIgnored private var fallback: Resolution?
   var lyrics = [Line]() {
-    didSet { hasLyrics = Line.hasLyrics(lyrics) }
+    didSet {
+      hasLyrics = Line.hasLyrics(lyrics)
+      refreshActiveLine()
+    }
+  }
+
+  private(set) var activeLine: Int?
+  private func refreshActiveLine() {
+    let next = hasLyrics ? Line.active(lyrics, at: progress.elapsed - delay) : nil
+    if activeLine != next { activeLine = next }
   }
   private(set) var hasLyrics = false
   private var audibleVolume = 0.65
@@ -382,6 +402,8 @@ struct Line: Identifiable, Equatable {
     }
     av.volume = Float(volume)
     av.isMuted = !system
+    progress.onTime = { [weak self] in self?.refreshActiveLine() }
+    refreshActiveLine()
     observeTime()
     if system {
       skipErrors = UserDefaults.standard.object(forKey: "skipErrors") as? Bool ?? true
@@ -1223,8 +1245,12 @@ struct Line: Identifiable, Equatable {
       return
     }
     if seconds.isFinite { progress.elapsed = max(0, seconds) }
-    if !song.live && item.duration.seconds.isFinite { progress.duration = item.duration.seconds }
-    waiting = av.timeControlStatus == .waitingToPlayAtSpecifiedRate
+    if !song.live {
+      let duration = item.duration.seconds
+      if duration.isFinite, duration != progress.duration { progress.duration = duration }
+    }
+    let buffering = av.timeControlStatus == .waitingToPlayAtSpecifiedRate
+    if waiting != buffering { waiting = buffering }
     prepareAddress()
     if !recorded && av.timeControlStatus == .playing && seconds > 0 {
       record(song)

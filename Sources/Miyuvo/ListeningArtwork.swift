@@ -28,7 +28,9 @@ struct VinylRotation {
   private var accumulated = 0.0
   private var start: TimeInterval?
   private var brake: TimeInterval?
+  static let period = 30.0
   static let coastDuration = 0.32
+  static let coastDegrees = 180 * coastDuration / period
   var coasting: Bool { brake != nil }
 
   func degrees(at time: TimeInterval) -> Double {
@@ -38,7 +40,7 @@ struct VinylRotation {
       let t = min(Self.coastDuration, max(0, time - brake))
       elapsed = t * (1 - t / (2 * Self.coastDuration))
     }
-    return (accumulated + elapsed * 12).truncatingRemainder(dividingBy: 360)
+    return (accumulated + elapsed * 360 / Self.period).truncatingRemainder(dividingBy: 360)
   }
 
   mutating func setSpinning(_ spinning: Bool, at time: TimeInterval, coast: Bool = false) {
@@ -193,30 +195,103 @@ private struct RecordLabel: View {
   let seed: String
   let spinning: Bool
   let canCoast: Bool
-  @State private var rotation = VinylRotation()
+  @State private var print: (key: String, image: CGImage)?
 
   var body: some View {
-    // Change only the print, keeping the spindle, circular mask and clock
-    // in place even when the lyrics column also changes.
-    let label = ZStack {
-      Cover(art, 0, seed: seed, recordLabel: true)
-        .id([art, seed]).transition(.opacity)
-    }
-    TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !spinning && !rotation.coasting)) {
-      _ in
-      label.rotationEffect(.degrees(rotation.degrees(at: CACurrentMediaTime())))
-    }
+    RecordPrint(
+      image: print?.key == art ? print?.image : nil, name: seed.isEmpty ? art : seed,
+      spinning: spinning, canCoast: canCoast
+    )
     .clipShape(Circle())
-    .task(id: [spinning, canCoast]) {
-      rotation.setSpinning(spinning, at: CACurrentMediaTime(), coast: canCoast)
-      guard rotation.coasting else { return }
-      try? await Task.sleep(for: .seconds(VinylRotation.coastDuration))
+    .task(id: art) {
+      let cover = await Cover.load(art, pixels: 384)
       guard !Task.isCancelled else { return }
-      rotation.setSpinning(false, at: CACurrentMediaTime())
+      print = cover?.cgImage(forProposedRect: nil, context: nil, hints: nil).map { (art, $0) }
     }
     .overlay {
       Circle().strokeBorder(.white.opacity(0.24), lineWidth: 1)
       Circle().inset(by: 2).strokeBorder(.black.opacity(0.14), lineWidth: 0.5)
+    }
+    .accessibilityHidden(true)
+  }
+}
+
+// The compositor rotates just the printed label. No display-link updates are
+// necessary in the window's view graph for a constant angular velocity.
+private struct RecordPrint: NSViewRepresentable {
+  let image: CGImage?
+  let name: String
+  let spinning: Bool
+  let canCoast: Bool
+
+  func makeNSView(context: Context) -> Disc { Disc() }
+
+  func updateNSView(_ view: Disc, context: Context) {
+    view.update(image: image, name: name, spinning: spinning, canCoast: canCoast)
+  }
+
+  final class Disc: NSView {
+    private let label = CALayer()
+    private var rotation = VinylRotation()
+    private var spinning = false
+    private var image: CGImage?
+    private var name: String?
+
+    override init(frame: NSRect) {
+      super.init(frame: frame)
+      wantsLayer = true
+      label.contentsGravity = .resizeAspectFill
+      label.masksToBounds = true
+      layer?.addSublayer(label)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func layout() {
+      super.layout()
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      label.bounds = CGRect(origin: .zero, size: bounds.size)
+      label.position = CGPoint(x: bounds.midX, y: bounds.midY)
+      CATransaction.commit()
+    }
+
+    func update(image: CGImage?, name: String, spinning: Bool, canCoast: Bool) {
+      CATransaction.begin()
+      CATransaction.setDisableActions(true)
+      defer { CATransaction.commit() }
+      if self.image !== image || self.name != name {
+        self.name = name
+        self.image = image
+        if let image {
+          label.contents = image
+        } else {
+          let fallback = AlbumPrint(name: name, recordLabel: true).frame(width: 192, height: 192)
+          let renderer = ImageRenderer(content: fallback)
+          renderer.scale = 2
+          label.contents = renderer.cgImage
+        }
+      }
+      guard self.spinning != spinning || (!canCoast && rotation.coasting) else { return }
+      let now = CACurrentMediaTime()
+      self.spinning = spinning
+      rotation.setSpinning(spinning, at: now, coast: canCoast)
+      let from = -rotation.degrees(at: now) * .pi / 180
+      let braking = rotation.coasting
+      let to = from - (braking ? VinylRotation.coastDegrees * .pi / 180 : 2 * .pi)
+      label.removeAnimation(forKey: "spin")
+      label.transform = CATransform3DMakeRotation(braking ? to : from, 0, 0, 1)
+      guard spinning || braking else { return }
+      let spin = CABasicAnimation(keyPath: "transform.rotation.z")
+      spin.fromValue = from
+      spin.toValue = to
+      spin.duration = braking ? VinylRotation.coastDuration : VinylRotation.period
+      spin.timingFunction =
+        braking
+        ? CAMediaTimingFunction(controlPoints: 1 / 3, 2 / 3, 2 / 3, 1)
+        : CAMediaTimingFunction(name: .linear)
+      spin.repeatCount = braking ? 0 : .infinity
+      label.add(spin, forKey: "spin")
     }
   }
 }

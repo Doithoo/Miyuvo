@@ -44,8 +44,13 @@ struct VinylTonearm: View {
     TonearmAssembly(side: side, degrees: angle, lifted: lifted)
       .task(id: cue) { await move(to: cue) }
       .onChange(of: following ? groove : nil) { _, target in
-        guard let target else { return }
-        withAnimation(.easeOut(duration: 0.24)) { angle = target }
+        // A fractional-pixel change should not start a new animation on every clock tick.
+        guard let target, abs(target - angle) >= 0.1 else { return }
+        if abs(target - angle) > 0.75 {
+          withAnimation(.easeOut(duration: 0.24)) { angle = target }
+        } else {
+          angle = target
+        }
       }
   }
 

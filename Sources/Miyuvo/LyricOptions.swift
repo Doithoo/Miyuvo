@@ -77,7 +77,6 @@ extension Player {
     get { current.map { words[$0.id] } ?? 0 }
     set { if let song = current { words[song.id] = newValue } }
   }
-  var activeLine: Int? { hasLyrics ? Line.active(lyrics, at: progress.elapsed - delay) : nil }
 }
 extension LyricOptions {
   static func timingLabel(_ delay: Double) -> String {

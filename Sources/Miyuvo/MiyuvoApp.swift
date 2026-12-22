@@ -406,52 +406,116 @@ struct Glyph<Icon: View>: View {
 struct Cover: View {
   let key: String
   let seed: String
-  let recordLabel: Bool
   var radius: CGFloat = Design.coverRadius
+  @Environment(\.displayScale) private var displayScale
+  struct Request: Hashable {
+    let key: String
+    let pixels: Int
+    let session: ObjectIdentifier
+    let offline: Bool
+
+    @MainActor init(key: String, pixels: Int) {
+      self.key = key
+      self.pixels = pixels
+      session = ObjectIdentifier(AppNetwork.shared.session)
+      offline = AppNetwork.shared.offline
+    }
+    var cacheKey: String { "\(pixels):" + key }
+  }
+
+  // Quantize sizes so live resizing doesn't start a new decoder at every pixel.
+  nonisolated static func pixels(for side: CGFloat, scale: CGFloat) -> Int {
+    let size = side * scale
+    if size <= 96 { return 96 }
+    if size <= 192 { return 192 }
+    if size <= 384 { return 384 }
+    return 640
+  }
+
   private static let cache: NSCache<NSString, NSImage> = {
     let cache = NSCache<NSString, NSImage>()
-    cache.countLimit = 48
-    cache.totalCostLimit = 32 * 1024 * 1024
+    cache.countLimit = 160
+    cache.totalCostLimit = 16 * 1024 * 1024
     return cache
   }()
-  @State private var remote: (key: String, image: NSImage)?
+  @State private var remote: (key: String, pixels: Int, image: NSImage)?
   init(
-    _ key: String, _ radius: CGFloat = Design.coverRadius, seed: String = "",
-    recordLabel: Bool = false
+    _ key: String, _ radius: CGFloat = Design.coverRadius, seed: String = ""
   ) {
-    self.recordLabel = recordLabel
     self.seed = seed
     self.key = key
     self.radius = radius
   }
-  @MainActor private static var pending = [String: Task<NSImage?, Never>]()
-  nonisolated static func thumbnail(_ source: CGImageSource) -> CGImage? {
+  @MainActor static func cached(_ request: Request) -> NSImage? {
+    cache.object(forKey: request.cacheKey as NSString)
+  }
+
+  @MainActor private static var pending = [Request: Task<NSImage?, Never>]()
+  @MainActor private static var transfers = [Request: Task<Data?, Never>]()
+  // Retain only a few small compressed responses across row → player transitions.
+  private static let originals: NSCache<NSString, NSData> = {
+    let cache = NSCache<NSString, NSData>()
+    cache.countLimit = 6
+    cache.totalCostLimit = 2 * 1024 * 1024
+    return cache
+  }()
+
+  nonisolated static func thumbnail(_ source: CGImageSource, pixels: Int = 640) -> CGImage? {
+    // scaledToFill crops the long edge. Preserve detail for wide and portrait art.
+    var limit = pixels
+    if pixels < 640, let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+      let w = info[kCGImagePropertyPixelWidth] as? Int,
+      let h = info[kCGImagePropertyPixelHeight] as? Int, min(w, h) > 0
+    {
+      limit = Int(min(640, ceil(Double(pixels) * Double(max(w, h)) / Double(min(w, h)))))
+    }
     let options: [CFString: Any] = [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
-      kCGImageSourceThumbnailMaxPixelSize: 640,
+      kCGImageSourceThumbnailMaxPixelSize: limit,
       kCGImageSourceCreateThumbnailWithTransform: true,
       kCGImageSourceShouldCacheImmediately: true,
     ]
     return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
   }
-  @MainActor static func load(_ key: String) async -> NSImage? {
-    guard !key.isEmpty else { return nil }
-    if key.hasPrefix("https://") && AppNetwork.shared.offline {
-      return cache.object(forKey: key as NSString)
+
+  // Two sizes of the same cover (row and now playing) share the in-flight transfer.
+  @MainActor private static func download(_ key: String, session: URLSession) async -> Data? {
+    if let bytes = originals.object(forKey: key as NSString) { return bytes as Data }
+    let token = Request(key: key, pixels: 0)
+    if let job = transfers[token] { return await job.value }
+    let job = Task<Data?, Never> {
+      guard let url = URL(string: key),
+        let (bytes, response) = try? await session.data(from: url), bytes.count <= 10_000_000,
+        (response as? HTTPURLResponse)?.statusCode == 200
+      else { return nil }
+      return bytes
     }
-    if let cached = cache.object(forKey: key as NSString) { return cached }
+    transfers[token] = job
+    defer { transfers[token] = nil }
+    return await job.value
+  }
+
+  @MainActor static func load(_ key: String, pixels: Int = 640) async -> NSImage? {
+    guard !key.isEmpty, !Task.isCancelled else { return nil }
+    let token = Request(key: key, pixels: pixels)
+    if let cached = cached(token) { return cached }
+    let online = key.hasPrefix("https://")
+    if online && AppNetwork.shared.offline {
+      for size in [640, 384, 192, 96] {
+        if let image = cache.object(forKey: ("\(size):" + key) as NSString) { return image }
+      }
+      return nil
+    }
     let session = AppNetwork.shared.session
-    let token = String(ObjectIdentifier(session).hashValue) + ":" + key
     if let task = pending[token] { return await task.value }
     let job = Task { @MainActor () -> NSImage? in
+      let data = online ? await download(key, session: session) : nil
       let photo = await Task.detached(priority: .utility) { () -> CGImage? in
-        if key.hasPrefix("https://") {
-          guard let url = URL(string: key),
-            let (bytes, response) = try? await session.data(from: url), bytes.count <= 10_000_000,
-            (response as? HTTPURLResponse)?.statusCode == 200,
-            let source = CGImageSourceCreateWithData(bytes as CFData, nil)
-          else { return nil }
-          return thumbnail(source)
+        if online {
+          guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return nil
+          }
+          return thumbnail(source, pixels: pixels)
         }
         let file =
           key.hasPrefix("/")
@@ -459,36 +523,42 @@ struct Cover: View {
           : (Bundle.main.url(forResource: key, withExtension: "jpg")
             ?? URL(fileURLWithPath: "Resources/" + key + ".jpg"))
         guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
-        return thumbnail(source)
+        return thumbnail(source, pixels: pixels)
       }.value
       guard let photo else { return nil }
+      if let data, data.count <= 512 * 1024 {
+        originals.setObject(data as NSData, forKey: key as NSString, cost: data.count)
+      }
       let image = NSImage(cgImage: photo, size: .zero)
-      cache.setObject(image, forKey: key as NSString, cost: photo.bytesPerRow * photo.height)
+      cache.setObject(image, forKey: token.cacheKey as NSString, cost: photo.bytesPerRow * photo.height)
       return image
     }
     pending[token] = job
     defer { pending[token] = nil }
     return await job.value
   }
+
   var body: some View {
     GeometryReader { geo in
-      let cover = remote?.key == key ? remote?.image : Self.cache.object(forKey: key as NSString)
+      let side = max(geo.size.width, geo.size.height)
+      let pixels = Self.pixels(for: side, scale: displayScale)
+      let request = Request(key: key, pixels: pixels)
+      let image = remote?.key == key && remote?.pixels == pixels
+        ? remote?.image : Self.cached(request)
       ZStack {
-        if let cover {
+        if let cover = image ?? (remote?.key == key ? remote?.image : nil) {
           Image(nsImage: cover).resizable().scaledToFill()
         } else {
-          AlbumPrint(name: seed.isEmpty ? key : seed, recordLabel: recordLabel)
+          AlbumPrint(name: seed.isEmpty ? key : seed)
         }
       }.frame(width: geo.size.width, height: geo.size.height)
         .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .task(id: [
-          key, AppNetwork.shared.route.mode.rawValue, AppNetwork.shared.route.host,
-          String(AppNetwork.shared.route.port),
-        ]) {
-          remote = nil
-          if !key.isEmpty {
-            let result = await Self.load(key)
-            if !Task.isCancelled, let result { remote = (key, result) }
+        .task(id: request) {
+          if remote?.key != key, remote != nil { remote = nil }
+          guard !key.isEmpty else { return }
+          let result = await Self.load(key, pixels: pixels)
+          if !Task.isCancelled, let result, remote?.image !== result {
+            remote = (key, pixels, result)
           }
         }
     }
@@ -784,10 +854,12 @@ struct Shell: View {
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
           .overlay(alignment: .bottom) {
-            BottomBar().background(.background.opacity(0.32), in: Capsule()).frame(
-              maxWidth: Layout.playerWidth
-            )
-            .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
+            if !lib.listening {
+              BottomBar().background(.background.opacity(0.32), in: Capsule()).frame(
+                maxWidth: Layout.playerWidth
+              )
+              .padding(.horizontal, 24).padding(.bottom, Layout.playerBottom)
+            }
           }
           .opacity(lib.listening ? 0 : 1)
           .allowsHitTesting(!lib.listening)

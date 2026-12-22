@@ -20,6 +20,32 @@ final class SoundTests: XCTestCase {
       id: name, name: name, artist: "", album: "", art: "", duration: seconds, url: url,
       source: "local")
   }
+  @MainActor func testPauseSeekAndResumeLocalEngine() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let player = Player(Library(root: folder), system: false)
+    defer { player.shutdown() }
+    let song = try track("pause", 8, folder)
+    player.play([song])
+    try await Task.sleep(for: .milliseconds(650))
+    XCTAssertGreaterThan(player.progress.elapsed, 0)
+    player.toggle()
+    let paused = player.progress.elapsed
+    try await Task.sleep(for: .milliseconds(300))
+    XCTAssertEqual(player.progress.elapsed, paused)
+    player.toggle()
+    try await Task.sleep(for: .milliseconds(500))
+    XCTAssertGreaterThan(player.progress.elapsed, paused + 0.15)
+    player.toggle()
+    player.seek(5)
+    XCTAssertFalse(player.playing)
+    player.toggle()
+    try await Task.sleep(for: .milliseconds(550))
+    XCTAssertGreaterThan(player.progress.elapsed, 5.15)
+    XCTAssertLessThan(player.progress.elapsed, 6.1)
+    XCTAssertEqual(player.library.data.plays(song), 1)
+  }
+
   func testKeyConflicts() {
     XCTAssertTrue(KeyChord.valid(KeyChord.defaults))
     var keys = KeyChord.defaults

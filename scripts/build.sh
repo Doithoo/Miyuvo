@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-./scripts/swift-build.sh -c release
+./scripts/swift-build.sh -c release -Xswiftc -Osize -Xlinker -dead_strip
 bin="$(./scripts/swift-build.sh -c release --show-bin-path)"
 sdk="$(xcrun --sdk macosx --show-sdk-version)"
 for binary in Miyuvo MiyuvoSource; do
@@ -22,7 +22,7 @@ icons="$(mktemp -d "$PWD/.build/icons.XXXXXX")"
 trap 'rm -rf "$icons"' EXIT
 icon="$(plutil -extract CFBundleIconName raw Info.plist)"
 minimum="$(plutil -extract LSMinimumSystemVersion raw Info.plist)"
-xcrun actool "$PWD/Resources/$icon.icon" --compile "$icons" --app-icon "$icon" \
+xcrun actool "$PWD/Resources/$icon.icon" --compile "$icons" --optimization space --app-icon "$icon" \
   --output-partial-info-plist "$icons/Info.plist" --platform macosx --target-device mac \
   --minimum-deployment-target "$minimum" --output-format human-readable-text \
   --errors --warnings --notices

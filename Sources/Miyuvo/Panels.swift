@@ -99,7 +99,7 @@ struct BottomBar: View {
             Label("直播", systemImage: "waveform").font(.system(size: 10, weight: .medium))
               .foregroundStyle(.secondary).frame(height: 16)
           } else {
-            TimelineBar(compact: true)
+            TimelineBar(compact: true, inMainWindow: true)
           }
         }
       }
@@ -345,10 +345,11 @@ struct PlayButton: View {
 struct TimelineBar: View {
   @Environment(Player.self) var player
   var compact = false
+  var inMainWindow = false
   @State private var scrub: Double?
   var body: some View {
     let total = player.progress.duration
-    let time = scrub ?? player.progress.elapsed
+    let time = scrub ?? (inMainWindow && !player.mainWindowVisible ? 0 : player.progress.elapsed)
     return HStack(spacing: compact ? 6 : 10) {
       Text(clock(time)).fixedSize()
       GeometryReader { geo in

@@ -194,7 +194,7 @@ struct Sound: Codable, Equatable {
     origin = -first
     schedule(file, from: first)
     node.volume = volume * options.envelope(seconds, duration)
-    if playing { resume() } else { clockTask?.cancel() }
+    if playing { resume() } else { pause() }
   }
   func append(_ next: AVAudioFile, crossfade: Bool = false) -> Bool {
     guard queued == nil, next.processingFormat == file.processingFormat else { return false }
@@ -261,16 +261,22 @@ struct Sound: Codable, Equatable {
           return
         }
         let time = self.elapsed
+        let remaining = self.duration - time
+        let interval: Int
         if self.overlap > 0 {
           let fraction = Float(min(1, max(0, (self.duration - time) / self.overlap)))
           self.node.volume = self.volume * fraction
           self.incoming.volume = self.volume * (1 - fraction)
+          interval = 20
         } else {
-          self.node.volume = self.volume * self.options.envelope(time, self.duration)
+          let gain = self.volume * self.options.envelope(time, self.duration)
+          if self.node.volume != gain { self.node.volume = gain }
+          let fading = self.options.transition == .fade
+            && min(time, remaining) <= self.options.seconds + 0.4
+          interval = fading ? 40 : 140
         }
         self.onTick?(time)
-        try? await Task.sleep(
-          for: .milliseconds(self.overlap > 0 ? 20 : self.options.transition == .fade ? 40 : 140))
+        try? await Task.sleep(for: .milliseconds(interval))
       }
     }
   }
@@ -278,6 +284,7 @@ struct Sound: Codable, Equatable {
     clockTask?.cancel()
     node.pause()
     if overlap > 0 { incoming.pause() }
+    engine.pause()
   }
   func stop() {
     generation += 1

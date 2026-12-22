@@ -195,7 +195,7 @@ struct ListeningView<Feedback: View>: View {
       ).opacity(0)
     }.task(id: [player.current?.art, player.current?.coverSeed]) {
       guard let song = player.current else { return }
-      let image = await Cover.load(song.art)
+      let image = await Cover.load(song.art, pixels: 384)
       guard !Task.isCancelled else { return }
       let seed = song.coverSeed.isEmpty ? song.art : song.coverSeed
       let color = CoverPalette(image, fallback: seed)
@@ -229,7 +229,7 @@ struct ListeningView<Feedback: View>: View {
       if song.live {
         Label("直播", systemImage: "waveform").font(.callout).foregroundStyle(.secondary)
       } else {
-        TimelineBar()
+        TimelineBar(inMainWindow: true)
       }
       HStack(spacing: max(8, min(34, (layout.controls - 192) / 4))) {
         Glyph("shuffle", player.shuffleAction, 16) { player.shuffle.toggle() }
@@ -319,7 +319,7 @@ private struct Lyrics: View {
   @Environment(\.accessibilityReduceMotion) var reduce
   var body: some View {
     let lines = player.lyrics
-    let active = player.activeLine
+    let active = player.mainWindowVisible ? player.activeLine : nil
     let browsing = scrollActivity.browsing
     let canReturn = player.playing && !player.waiting && player.failure == nil && selected.isEmpty
     let gutter = min(20, width * 0.045)
@@ -381,11 +381,11 @@ private struct Lyrics: View {
         .onChange(of: player.words.translation) {
           if !browsing { proxy.scrollTo(active ?? 0, anchor: .center) }
         }
-        .onChange(of: browsing ? nil : (active ?? 0), initial: true) { old, target in
+        .onChange(of: browsing || !player.mainWindowVisible ? nil : (active ?? 0), initial: true) { old, target in
           // Resuming the same lyric also changes the target from nil to its row ID.
           guard let target else { return }
           let motion: Animation = old == nil ? .easeOut(duration: 0.22) : .easeInOut(duration: 0.3)
-          withAnimation(reduce || old == target ? nil : motion) {
+          withAnimation(reduce || !player.visualsVisible || old == target ? nil : motion) {
             proxy.scrollTo(target, anchor: .center)
           }
         }

@@ -338,8 +338,10 @@ struct Content: View {
         } else if grid && !tracks.isEmpty {
           Albums(songs: tracks, selection: $selectedAlbum)
         } else if !tracks.isEmpty {
-          LazyVStack(spacing: 0) {
-            ForEach(pages.visible, id: \.self) { i in
+          // Avoid constructing complex menu/drag targets mid-scroll on bounded pages.
+          let rows = ForEach(pages.visible, id: \.self) { i in
+            // One child per track lets the lazy stack skip off-screen rows, including disc headers.
+            VStack(alignment: .leading, spacing: 0) {
               if let list = playlist, editing {
                 editable(tracks[i], i, list)
               } else {
@@ -390,7 +392,14 @@ struct Content: View {
                 ) { Text(tracks[i].name).padding(8).background(.regularMaterial, in: Capsule()) }
               }
             }
-          }.scrollTargetLayout()
+          }
+          Group {
+            if paginated {
+              VStack(spacing: 0) { rows }.scrollTargetLayout()
+            } else {
+              LazyVStack(spacing: 0) { rows }.scrollTargetLayout()
+            }
+          }
             .focusable().focusEffectDisabled().focused($rowsFocused)
             .onKeyPress(keys: [.upArrow, .downArrow, .return]) { key in
               guard !tracks.isEmpty, !editing, !lib.listening else { return .ignored }
@@ -1101,6 +1110,43 @@ extension View {
   }
 }
 
+// The page has at most 50 rows. Keep their geometry stable while filling in
+// only artwork that has reached the viewport (plus a few rows of look-ahead).
+private struct TrackArtwork: View {
+  let song: Song
+  @State private var nearby = false
+  @State private var result: (key: String, image: NSImage?)?
+
+  var body: some View {
+    let key = song.art
+    let request = Cover.Request(key: key, pixels: 96)
+    let loaded = result?.key == key
+    let cover = loaded ? result?.image : Cover.cached(request)
+    ZStack {
+      if let cover {
+        Image(nsImage: cover).resizable().scaledToFill()
+      } else if key.isEmpty || loaded {
+        AlbumPrint(name: song.coverSeed.isEmpty ? key : song.coverSeed)
+      } else {
+        Color.primary.opacity(0.04)
+      }
+    }
+    .frame(width: 40, height: 40)
+    .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+    .onGeometryChange(for: Bool.self) { proxy in
+      guard let visible = proxy.bounds(of: .scrollView) else { return true }
+      return visible.insetBy(dx: 0, dy: -140)
+        .intersects(CGRect(origin: .zero, size: proxy.size))
+    } action: { nearby = $0 }
+    .task(id: nearby ? request : nil) {
+      guard nearby, !key.isEmpty, !loaded || result?.image == nil else { return }
+      let image = await Cover.load(key, pixels: request.pixels)
+      guard !Task.isCancelled else { return }
+      result = (key, image)
+    }
+  }
+}
+
 struct SongRow: View {
   @Environment(\.activeAccent) private var accent
   @Environment(Library.self) private var lib
@@ -1160,8 +1206,7 @@ struct SongRow: View {
           page.requiresSavedFile && lib.downloads.file(song) == nil && !(active && player.playing))
       HStack(spacing: 13) {
         if columns?.cover != false {
-          Cover(song.art, 6, seed: song.coverSeed).frame(
-            width: 40, height: 40)
+          TrackArtwork(song: song)
         }
         VStack(alignment: .leading, spacing: 3) {
           HStack(spacing: 6) {

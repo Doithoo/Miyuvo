@@ -104,14 +104,32 @@ struct LyricText: View {
   let line: Line
   let active: Bool
   @Environment(Player.self) var player
+  @State private var sung = 0
+
+  private struct Timing: Equatable {
+    let cues: [WordCue]
+    let elapsed, delay, rate: Double
+  }
+
   var body: some View {
     if active && !line.cues.isEmpty {
-      TimelineView(
-        .animation(minimumInterval: 0.04, paused: !player.playing || !player.visualsVisible)
-      ) { _ in
-        let time = player.preciseTime - player.delay
-        line.cues.reduce(Text("")) {
-          $0 + Text($1.text).foregroundColor(time >= $1.time ? .primary : .secondary)
+      // Resynchronize on transport updates (including a seek within this line).
+      // Between updates, sleep until a word changes instead of redrawing at 25 Hz.
+      let running = player.playing && player.visualsVisible && !player.waiting
+      let timing = Timing(
+        cues: line.cues, elapsed: player.progress.elapsed, delay: player.delay,
+        rate: running ? player.speed : 0)
+      line.cues.indices.reduce(Text("")) { text, i in
+        text + Text(line.cues[i].text).foregroundColor(i < sung ? .primary : .secondary)
+      }
+      .task(id: timing) {
+        while !Task.isCancelled {
+          let time = (running ? player.preciseTime : timing.elapsed) - timing.delay
+          let count = timing.cues.firstIndex { $0.time > time } ?? timing.cues.count
+          if count != sung { sung = count }
+          guard count < timing.cues.count, timing.rate > 0 else { return }
+          let wait = (timing.cues[count].time - time) / timing.rate
+          try? await Task.sleep(for: .seconds(min(1, max(0.016, wait))))
         }
       }
     } else {

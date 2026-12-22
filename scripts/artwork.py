@@ -23,7 +23,7 @@ def disc(x,y,r,c):
 def grain(size,name,amount=15):
     pic=im.resize(size,Image.Resampling.LANCZOS)
     noise=Image.effect_noise(size,amount).convert('RGB')
-    ImageChops.add(pic,noise,offset=-128).save(out/(name+'.jpg'),quality=89,optimize=True)
+    ImageChops.add(pic,noise,offset=-128).save(out/(name+'.jpg'),quality=81,optimize=True)
 def ridge(y,slope,c,amp,seed):
     w,h=im.size
     path=[]
@@ -67,7 +67,7 @@ birds(1750,238,8,1.32)
 d.polygon([(2301,655),(2347,655),(2338,663),(2310,663)],'#352838')
 d.polygon([(2322,601),(2322,651),(2301,651)],'#fff1cf')
 d.polygon([(2326,614),(2342,651),(2326,651)],'#472d38')
-grain((2200,682),'sunset',10)
+grain((960,298),'sunset',6)
 # Moss and fog
 sky(950,950,'abcbbd','fff4c6','749a92')
 disc(358,337,122,'fff9d3')

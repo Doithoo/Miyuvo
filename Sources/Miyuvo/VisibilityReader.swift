@@ -14,13 +14,18 @@ struct VisibilityReader: NSViewRepresentable {
           self, selector: #selector(refresh), name: NSWindow.didChangeOcclusionStateNotification,
           object: window)
       }
-      if window == nil { player?.visualsVisible = false }
+      if window == nil {
+        player?.mainWindowVisible = false
+        player?.visualsVisible = false
+      }
       refresh()
     }
     @objc func refresh() {
       DispatchQueue.main.async { [weak self] in
         guard let self, let window = self.window else { return }
-        self.player?.visualsVisible = !self.reduce && window.occlusionState.contains(.visible)
+        let visible = window.occlusionState.contains(.visible)
+        self.player?.mainWindowVisible = visible
+        self.player?.visualsVisible = !self.reduce && visible
       }
     }
   }
