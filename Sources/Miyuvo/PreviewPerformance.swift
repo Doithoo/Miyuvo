@@ -55,8 +55,14 @@
       guard let window = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 800 }),
         let content = window.contentView
       else { throw Problem("找不到基准测试窗口") }
-      library.data.recent = rows
-      library.go(.recent)
+      library.go(.local)
+      library.data.recent = CollectionData.recentTracks(rows)
+      library.data.likes = rows.enumerated().filter { $0.offset % 7 == 0 }.map(\.element)
+      library.data.lists = [Playlist(name: "基准歌单", songs: rows)]
+      let records = rows.enumerated().filter { $0.offset % 11 == 0 }.map {
+        OfflineTrack(song: $0.element, file: file, bytes: 4_000_000)
+      }
+      try library.downloads.persist(records)
       player.play(rows)
       try await Task.sleep(for: .milliseconds(1300))
       guard player.playing, player.progress.elapsed > 0, player.visualsVisible else {
@@ -66,29 +72,72 @@
         Line(id: $0, time: Double($0) * 2.4, text: "风吹过这片海岸，天边浮起白云 \($0)")
       }
       stamp("START \(getpid())")
+      // Include the first construction, revisits and transitions through unrelated pages.
+      player.toggle()
+      try await Task.sleep(for: .milliseconds(450))
+      for target in [
+        Page.recent, .likes, .recent, .local, .recent, .downloads, .recent, .local, .recent,
+      ] {
+        let previous = library.page
+        let start = CACurrentMediaTime()
+        library.go(target)
+        var times = [Int]()
+        for _ in 0..<5 {
+          await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
+          window.displayIfNeeded()
+          times.append(Int((CACurrentMediaTime() - start) * 1000))
+          try await Task.sleep(for: .milliseconds(3))
+        }
+        stamp("SWITCH \(previous.title) → \(target.title) displayMs=\(times)")
+        try await Task.sleep(for: .milliseconds(230))
+      }
+      player.toggle()
       try await stats("recent", seconds: 3)
       guard let scroll = largest(content), let document = scroll.documentView else {
         throw Problem("找不到歌曲列表")
       }
       let clip = scroll.contentView
       let span = min(1800, document.bounds.height - clip.bounds.height)
-      guard span > 1100 else { throw Problem("歌曲列表高度不足") }
-      for pass in 0..<2 {
+      guard span > 100 else { throw Problem("歌曲列表高度不足") }
+      let origin = clip.bounds.minY
+      for pass in 0..<3 {
         var samples = [Double]()
+        var gaps = [Double]()
         let start = cpu()
+        var previous = CACurrentMediaTime()
         for i in 0..<200 {
           let t = CACurrentMediaTime()
-          clip.scroll(to: NSPoint(x: 0, y: CGFloat(i < 100 ? i + 1 : 199 - i) * span / 100))
-          scroll.reflectScrolledClipView(clip)
+          if i > 0 { gaps.append((t - previous) * 1000) }
+          previous = t
+          if pass == 2 {
+            // Changing the clip directly misses scroll-position binding updates.
+            guard
+              let wheel = CGEvent(
+                scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1,
+                wheel1: (i < 100 ? -1 : 1) * Int32(span / 100), wheel2: 0, wheel3: 0),
+              let event = NSEvent(cgEvent: wheel)
+            else { throw Problem("无法创建滚轮测试事件") }
+            scroll.scrollWheel(with: event)
+          } else {
+            let y = origin + CGFloat(i < 100 ? i + 1 : 199 - i) * span / 100
+            clip.scroll(to: NSPoint(x: 0, y: y))
+            scroll.reflectScrolledClipView(clip)
+          }
           await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
           window.displayIfNeeded()
           let ms = (CACurrentMediaTime() - t) * 1000
+          if i == 99 && clip.bounds.minY - origin < span * 0.65 {
+            throw Problem("测试未能滚动歌曲列表")
+          }
           samples.append(ms)
           if ms < 16.5 { try await Task.sleep(for: .seconds((16.5 - ms) / 1000)) }
         }
         samples.sort()
         let slow = samples.filter { $0 > 16.67 }.count
-        stamp("SCROLLED \(pass) p95=\(samples[189]) slow=\(slow) cpuMs=\(Int((cpu()-start)*1000))")
+        let gap95 = gaps.sorted()[189]
+        stamp(
+          "SCROLLED \(pass) p95=\(samples[189]) slow=\(slow) cpuMs=\(Int((cpu()-start)*1000)) gap95=\(gap95)"
+        )
       }
       try await Task.sleep(for: .milliseconds(550))
       library.listening = true

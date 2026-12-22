@@ -28,12 +28,22 @@ struct Content: View {
   @State private var retryMissing = false
   @State private var fetched = [Song]()
   @State private var shelfTotal = 0
-  @State private var loading = true
+  @State private var loading: Bool
+
+  init(page: Page, paneWidth: CGFloat) {
+    self.page = page
+    self.paneWidth = paneWidth
+    _loading = State(initialValue: page.needsFetch)
+  }
   @State private var error: String?
   @State private var retry = 0
   @AppStorage("showAlbums") private var showAlbums = false
   @State private var selectedAlbum: WorkKey?
-  @State private var anchor: Int?
+  @State private var position = TrackPosition()
+  private var anchor: Int? {
+    get { position.anchor }
+    nonmutating set { position.anchor = newValue }
+  }
   @AppStorage("rememberScroll") private var rememberScroll = true
   @State private var filter = ""
   @State private var confirmingClear = false
@@ -400,24 +410,26 @@ struct Content: View {
               LazyVStack(spacing: 0) { rows }.scrollTargetLayout()
             }
           }
-            .focusable().focusEffectDisabled().focused($rowsFocused)
-            .onKeyPress(keys: [.upArrow, .downArrow, .return]) { key in
-              guard !tracks.isEmpty, !editing, !lib.listening else { return .ignored }
-              let i = highlighted?.resolved(in: tracks, queue: page == .queue)?.position
-              if key.key == .return {
-                guard let i else { return .ignored }
-                play(tracks, at: i)
-              } else {
-                let j =
-                  i.map { min(tracks.count - 1, max(0, $0 + (key.key == .upArrow ? -1 : 1))) }
-                  ?? pages.visible.lowerBound
-                if paginated { trackPage = TrackPages.page(containing: j) }
-                selected = []
-                highlighted = TrackSelection(id: tracks[j].id, position: j)
-                anchor = j
-              }
-              return .handled
+          .focusable().focusEffectDisabled().focused($rowsFocused)
+          .onKeyPress(keys: [.upArrow, .downArrow, .return]) { key in
+            guard lib.page == page, !tracks.isEmpty, !editing, !lib.listening else {
+              return .ignored
             }
+            let i = highlighted?.resolved(in: tracks, queue: page == .queue)?.position
+            if key.key == .return {
+              guard let i else { return .ignored }
+              play(tracks, at: i)
+            } else {
+              let j =
+                i.map { min(tracks.count - 1, max(0, $0 + (key.key == .upArrow ? -1 : 1))) }
+                ?? pages.visible.lowerBound
+              if paginated { trackPage = TrackPages.page(containing: j) }
+              selected = []
+              highlighted = TrackSelection(id: tracks[j].id, position: j)
+              anchor = j
+            }
+            return .handled
+          }
           if pages.total > 1 {
             TrackPager(pages: pages, select: turnPage)
               .frame(maxWidth: .infinity).padding(.top, 16)
@@ -435,7 +447,7 @@ struct Content: View {
           maxWidth: .infinity, alignment: .leading
         ).id("trackListTop")
     }
-    let scrolled = list.scrollPosition(id: $anchor, anchor: .top)
+    let scrolled = list.modifier(TrackScroll(position: position))
       .onChange(of: lib.sortChange?.token) {
         restoreSort()
       }
@@ -448,7 +460,10 @@ struct Content: View {
         }
       }
     let positioned = scrolled.onAppear {
-      if paginated, rememberScroll, let previous = lib.lastPosition(page) {
+      if paginated, rememberScroll, let previous = lib.lastPosition(page),
+        previous.id != nil || previous.pageIndex > 0 || !previous.filter.isEmpty
+          || previous.scope != .all || previous.order != TrackOrder()
+      {
         filter = previous.filter
         scope = previous.scope
         order = previous.order
@@ -476,22 +491,17 @@ struct Content: View {
     .onChange(of: pages.total) {
       if !loading && restoring == nil && trackPage >= pages.total { turnPage(pages.total - 1) }
     }
-    .onChange(of: lib.page) {
-      if (page == .likes || page == .recent) && lib.page != page {
-        rowsFocused = false
-        highlighted = nil
-        selected = []
+    .modifier(
+      ListExit(page: page) {
+        if rememberScroll && (page == .recent || page == .likes) { storePosition(tracks, pages) }
+        if rowsFocused { rowsFocused = false }
+        if highlighted != nil { highlighted = nil }
+        if !selected.isEmpty { selected = [] }
       }
-    }
+    )
     .onDisappear {
       if lib.page == page { lib.selectedSongs = [] }
-      if paginated, restoring == nil {
-        lib.storePosition(
-          rememberScroll
-            ? ListPosition(
-              id: anchor.flatMap { pages.visible.contains($0) ? tracks[$0].id : nil },
-              filter: filter, scope: scope, order: order, pageIndex: pages.index) : nil, on: page)
-      }
+      storePosition(tracks, pages)
     }
     return positioned.overlay {
       if let emptyLibrary, !lib.importing, !loading, error == nil {
@@ -553,8 +563,18 @@ struct Content: View {
       let sizes = await TrackOrder.localSizes(lib.data.local.compactMap(\.url))
       if !Task.isCancelled { localSizes = sizes }
     }
-    .task(id: retry) { await fetch() }
+    .task(id: retry) { if page.needsFetch { await fetch() } }
     .onChange(of: AppNetwork.shared.route) { _, _ in retry += 1 }
+  }
+
+  private func storePosition(_ tracks: [Song], _ pages: TrackPages) {
+    if paginated, restoring == nil {
+      lib.storePosition(
+        rememberScroll
+          ? ListPosition(
+            id: anchor.flatMap { pages.visible.contains($0) ? tracks[$0].id : nil },
+            filter: filter, scope: scope, order: order, pageIndex: pages.index) : nil, on: page)
+    }
   }
 
   private func turnPage(_ index: Int) {
@@ -1122,6 +1142,7 @@ private struct TrackArtwork: View {
     let request = Cover.Request(key: key, pixels: 96)
     let loaded = result?.key == key
     let cover = loaded ? result?.image : Cover.cached(request)
+    let needsImage = cover == nil && !key.isEmpty
     ZStack {
       if let cover {
         Image(nsImage: cover).resizable().scaledToFill()
@@ -1134,12 +1155,16 @@ private struct TrackArtwork: View {
     .frame(width: 40, height: 40)
     .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
     .onGeometryChange(for: Bool.self) { proxy in
+      // A loaded image stays with this row. Only misses need viewport tracking.
+      guard needsImage else { return false }
       guard let visible = proxy.bounds(of: .scrollView) else { return true }
       return visible.insetBy(dx: 0, dy: -140)
         .intersects(CGRect(origin: .zero, size: proxy.size))
-    } action: { nearby = $0 }
+    } action: {
+      nearby = $0
+    }
     .task(id: nearby ? request : nil) {
-      guard nearby, !key.isEmpty, !loaded || result?.image == nil else { return }
+      guard nearby, needsImage else { return }
       let image = await Cover.load(key, pixels: request.pixels)
       guard !Task.isCancelled else { return }
       result = (key, image)
@@ -1191,7 +1216,7 @@ struct SongRow: View {
           if active && player.waiting && !hover {
             CancelLoadingMark(size: 17)
           } else if active && player.playing && !hover {
-            PlayingMark(tint: accent).frame(width: 16, height: 16)
+            ListPlayingMark(page: page, tint: accent)
           } else if active || hover {
             Image(systemName: active ? player.playIcon : "play.fill")
               .foregroundStyle(active ? accent : Color.primary)
@@ -1398,5 +1423,47 @@ struct SongRow: View {
       Divider()
       Button("从资料库移除") { lib.data.local.removeAll { $0.id == song.id } }
     }
+  }
+}
+
+private struct ListExit: ViewModifier {
+  @Environment(Library.self) private var library
+  let page: Page
+  let leave: () -> Void
+  func body(content: Self.Content) -> some View {
+    content.onChange(of: library.page) { previous, _ in
+      if previous == page { leave() }
+    }
+  }
+}
+
+extension Page {
+  fileprivate var needsFetch: Bool {
+    switch self {
+    case .selection, .mix, .shelf, .search: true
+    default: false
+    }
+  }
+}
+
+// Scrolling writes a new anchor for each row crossed. Only the scroll modifier
+// reads that binding during layout. Selection and restoration use it on demand.
+@MainActor @Observable private final class TrackPosition {
+  var anchor: Int?
+}
+
+private struct TrackScroll: ViewModifier {
+  @Bindable var position: TrackPosition
+  func body(content: Self.Content) -> some View {
+    content.scrollPosition(id: $position.anchor, anchor: .top)
+  }
+}
+
+private struct ListPlayingMark: View {
+  @Environment(Library.self) private var library
+  let page: Page
+  let tint: Color
+  var body: some View {
+    if library.page == page { PlayingMark(tint: tint).frame(width: 16, height: 16) }
   }
 }

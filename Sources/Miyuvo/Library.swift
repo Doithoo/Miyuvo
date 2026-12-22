@@ -46,6 +46,22 @@ enum Page: Hashable {
 }
 
 struct CollectionData: Codable {
+  static let recentLimit = 30
+  // Newest first. A replay replaces the old metadata without using another slot.
+  static func recentTracks(_ history: [Song], playing: Song? = nil) -> [Song] {
+    var seen = Set<String>()
+    var tracks = [Song]()
+    if let playing {
+      tracks.append(playing)
+      seen.insert(playing.id)
+    }
+    for song in history where seen.insert(song.id).inserted {
+      tracks.append(song)
+      if tracks.count == recentLimit { break }
+    }
+    return tracks
+  }
+
   var local = [Song]()
   var likes = [Song]()
   var recent = [Song]()
@@ -103,7 +119,18 @@ struct CollectionData: Codable {
 }
 
 @Observable @MainActor final class Library {
-  private(set) var page = Page.discover
+  // Commands and the window toolbar only need these transitions, not the
+  // destination or every mutation of the back and forward stacks.
+  private(set) var page = Page.discover {
+    didSet {
+      let queue = page == .queue
+      if onQueuePage != queue { onQueuePage = queue }
+      let browse = [.discover, .browse, .charts].contains(page)
+      if exploring != browse { exploring = browse }
+    }
+  }
+  private var onQueuePage = false
+  private(set) var exploring = true
   // Listening leaves the browsed page and its navigation stacks intact.
   var listening = false {
     didSet {
@@ -162,7 +189,7 @@ struct CollectionData: Codable {
     draggedFromDownloads = page.requiresSavedFile
     return dragKey
   }
-  var showingQueue: Bool { queuePanel || (page == .queue && !listening) }
+  var showingQueue: Bool { queuePanel || (onQueuePage && !listening) }
   var queueAction: String { showingQueue ? "收起播放队列" : "查看播放队列" }
   func toggleQueue() {
     if queuePanel || (wide && page != .queue) {
@@ -188,11 +215,17 @@ struct CollectionData: Codable {
       queueFromListening = restore
     }
   }
-  var canGoBack: Bool { listening || !past.isEmpty }
+  var canGoBack: Bool { listening || hasPast }
   let downloads: Downloads
   let discovery = Discovery()
-  private(set) var past = [Page]()
-  private(set) var future = [Page]()
+  private(set) var hasPast = false
+  private(set) var hasFuture = false
+  @ObservationIgnored private(set) var past = [Page]() {
+    didSet { if hasPast != !past.isEmpty { hasPast = !past.isEmpty } }
+  }
+  @ObservationIgnored private(set) var future = [Page]() {
+    didSet { if hasFuture != !future.isEmpty { hasFuture = !future.isEmpty } }
+  }
   func back() {
     if listening {
       listening = false
@@ -218,15 +251,15 @@ struct CollectionData: Codable {
     return true
   }
   private func show(_ target: Page) {
-    selectedSongs = []
+    if !selectedSongs.isEmpty { selectedSongs = [] }
     queueFromListening = false
     listeningOverQueue = false
-    listening = false
+    if listening { listening = false }
     page = target
     if case .search(let term, let catalog) = target {
       query = searchDefaults?.bool(forKey: "clearSearch") == true ? "" : term
       if !AppNetwork.shared.offline { provider = catalog }
-    } else {
+    } else if !query.isEmpty {
       query = ""
     }
   }
@@ -465,7 +498,7 @@ struct CollectionData: Codable {
     }
     if let recent = edit.recent {
       inverse.recent = copy.recent
-      copy.recent = recent
+      copy.recent = CollectionData.recentTracks(recent)
     }
     if let (target, value) = edit.sort {
       inverse.sort = (target, sorts[target] ?? TrackOrder())
@@ -552,7 +585,12 @@ struct CollectionData: Codable {
       }
       try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
       if FileManager.default.fileExists(atPath: file.path) {
-        data = try JSONDecoder().decode(CollectionData.self, from: Data(contentsOf: file))
+        var saved = try JSONDecoder().decode(CollectionData.self, from: Data(contentsOf: file))
+        let retained = CollectionData.recentTracks(saved.recent)
+        let trimmed = retained.count != saved.recent.count
+        if trimmed { saved.recent = retained }
+        data = saved
+        if trimmed { save() }
       }
     } catch {
       canSave = false
@@ -594,7 +632,8 @@ struct CollectionData: Codable {
   func restore(_ archive: LibraryArchive, replace: Bool) throws {
     flush()
     try snapshot()
-    let updated = replace ? archive.collection : archive.merging(into: data)
+    var updated = replace ? archive.collection : archive.merging(into: data)
+    updated.recent = CollectionData.recentTracks(updated.recent)
     try JSONEncoder().encode(updated).write(to: file, options: .atomic)
     data = updated
     undoStack = []
@@ -628,11 +667,11 @@ struct CollectionData: Codable {
     }
   }
   func go(_ dest: Page) {
-    listening = false
+    if listening { listening = false }
     guard dest != page else { return }
     if valid(page) { past.append(page) }
     if past.count > 50 { past.removeFirst() }
-    future.removeAll()
+    if !future.isEmpty { future.removeAll() }
     show(dest)
   }
   @ObservationIgnored private var finderURLs = [URL]()
@@ -698,9 +737,7 @@ struct CollectionData: Codable {
   }
   func record(_ song: Song, newPlay: Bool = true, playlistID: String? = nil) {
     var copy = data
-    copy.recent.removeAll { $0.id == song.id }
-    copy.recent.insert(song, at: 0)
-    copy.recent = Array(copy.recent.prefix(100))
+    copy.recent = CollectionData.recentTracks(copy.recent, playing: song)
     copy.last = song
     if newPlay {
       copy.countPlay(song)
@@ -714,12 +751,10 @@ struct CollectionData: Codable {
     }
     // A newly played track must survive undoing an earlier history edit.
     for i in undoStack.indices where undoStack[i].recent != nil {
-      undoStack[i].recent = Array(
-        ([song] + (undoStack[i].recent ?? []).filter { $0.id != song.id }).prefix(100))
+      undoStack[i].recent = CollectionData.recentTracks(undoStack[i].recent ?? [], playing: song)
     }
     for i in redoStack.indices where redoStack[i].recent != nil {
-      redoStack[i].recent = Array(
-        ([song] + (redoStack[i].recent ?? []).filter { $0.id != song.id }).prefix(100))
+      redoStack[i].recent = CollectionData.recentTracks(redoStack[i].recent ?? [], playing: song)
     }
     applying = true
     data = copy

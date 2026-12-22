@@ -34,6 +34,77 @@ final class TrackListTests: XCTestCase {
     XCTAssertEqual(long.visible, 10_000..<10_001)
   }
 
+  private func history(_ count: Int) -> [Song] {
+    (0..<count).map { index in
+      var song = rows[index % rows.count]
+      song.id = "history-\(index)"
+      return song
+    }
+  }
+
+  @MainActor func testRecentReplayAndUndoStayWithinOnePage() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let lib = Library(root: dir)
+    defer {
+      lib.flush()
+      try? FileManager.default.removeItem(at: dir)
+    }
+    let tracks = history(34)
+    for song in tracks.prefix(32) { lib.record(song) }
+    XCTAssertEqual(lib.data.recent, Array(tracks[2..<32].reversed()))
+    XCTAssertEqual(lib.data.listens?.count, 32)
+    XCTAssertEqual(lib.data.plays(tracks[0]), 1)
+    var replay = tracks[7]
+    replay.name = "Updated"
+    lib.record(replay)
+    XCTAssertEqual(lib.data.recent.first, replay)
+    XCTAssertEqual(lib.data.recent.count, 30)
+    XCTAssertEqual(Set(lib.data.recent.map(\.id)).count, 30)
+    XCTAssertEqual(lib.data.plays(replay), 2)
+    lib.data.recent.removeAll()
+    lib.record(tracks[32])
+    lib.restoreLists()
+    XCTAssertEqual(lib.data.recent.count, 30)
+    XCTAssertEqual(lib.data.recent.first, tracks[32])
+    lib.record(tracks[33])
+    lib.restoreLists(redo: true)
+    XCTAssertEqual(lib.data.recent, [tracks[33], tracks[32]])
+    lib.restoreLists()
+    XCTAssertEqual(lib.data.recent.count, 30)
+    XCTAssertEqual(lib.data.recent.prefix(2), [tracks[33], tracks[32]])
+    XCTAssertEqual(lib.data.listens?.count, 35)
+    XCTAssertEqual(TrackPages(count: lib.data.recent.count, requested: 1).total, 1)
+  }
+
+  @MainActor func testLegacyHistoryAndArchiveKeepNewestUniqueTracksOnly() throws {
+    let dir = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    let tracks = history(52)
+    let old = CollectionData(
+      likes: tracks, recent: [tracks[0]] + tracks, lists: [Playlist(name: "Full", songs: tracks)],
+      last: tracks.last, playCounts: [tracks[51].id: 100])
+    let file = dir.appending(path: "Library.json")
+    try JSONEncoder().encode(old).write(to: file)
+    let lib = Library(root: dir)
+    let expected = Array(tracks.prefix(30))
+    XCTAssertEqual(lib.data.recent, expected)
+    XCTAssertNil(lib.undoLabel)
+    lib.flush()
+    XCTAssertEqual(
+      try JSONDecoder().decode(CollectionData.self, from: Data(contentsOf: file)).recent, expected)
+    lib.data.recent = []
+    try lib.restore(LibraryArchive(collection: old), replace: true)
+    lib.flush()
+    let copy = Library(root: dir)
+    XCTAssertEqual(copy.data.recent, expected)
+    XCTAssertEqual(copy.data.likes, tracks)
+    XCTAssertEqual(copy.data.lists, old.lists)
+    XCTAssertEqual(copy.data.last, old.last)
+    XCTAssertEqual(copy.data.playCounts, old.playCounts)
+    XCTAssertNil(copy.undoLabel)
+  }
+
   func testTrackPagesKeepQueueIndicesAfterFilteringAndSorting() {
     let songs = (0..<214).map { index in
       var song = rows[0]

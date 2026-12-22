@@ -15,8 +15,9 @@ mkdir -p "$out"
 stage="$(mktemp -d "$PWD/.build/package.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 ./scripts/dmg.sh "$stage/Miyuvo-$version-$arch.dmg"
-ditto -c -k --norsrc --keepParent dist/Miyuvo.app "$stage/Miyuvo-$version-$arch.zip"
-zip -q "$stage/Miyuvo-$version-source.zip" .gitignore Info.plist Package.swift LICENSE README.md \
+# Avoid copying local UID/GID and extended metadata into distribution ZIPs.
+(cd dist && zip -Xqry "$stage/Miyuvo-$version-$arch.zip" Miyuvo.app)
+zip -Xq "$stage/Miyuvo-$version-source.zip" .gitignore Info.plist Package.swift LICENSE README.md CHANGELOG.md \
   Resources/Miyuvo.icon/icon.json Resources/Miyuvo.icon/Assets/*.svg \
   Resources/*.jpg Resources/*.png Resources/release.pub Sources/*/*.swift Tests/*/*.swift \
   scripts/*.sh scripts/*.swift scripts/*.py scripts/Source.plist

@@ -15,6 +15,7 @@ cp Info.plist "$app/"
 cp Resources/*.jpg "$app/Resources/"
 plutil -replace CFBundleIdentifier -string org.miyuvo-player.benchmark "$app/Info.plist"
 codesign --force --sign - "$stage/Benchmark.app"
+# The last sample hides the window. Do not restore that state on the next run.
 MIYUVO_MEASURE_START=0 MIYUVO_MEASURE_PLAYBACK=1 MIYUVO_SNAPSHOT="$stage/preview" \
-  MIYUVO_ACTIVE_PREVIEW=1 MIYUVO_PAGE=recent MIYUVO_THEME=light MIYUVO_WIDTH=1180 \
-  "$app/MacOS/Miyuvo"
+  MIYUVO_ACTIVE_PREVIEW=1 MIYUVO_PAGE=local MIYUVO_THEME=light MIYUVO_WIDTH=1368 \
+  "$app/MacOS/Miyuvo" -ApplePersistenceIgnoreState YES

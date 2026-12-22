@@ -5,6 +5,47 @@ import XCTest
 @testable import Miyuvo
 
 final class PlaybackEfficiencyTests: XCTestCase {
+  @MainActor func testSidebarUpdatesCommandsOnlyAtNavigationBoundaries() async {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let lib = Library(root: root)
+    defer {
+      lib.flush()
+      try? FileManager.default.removeItem(at: root)
+    }
+    XCTAssertTrue(lib.exploring)
+    XCTAssertFalse(lib.canGoBack)
+    lib.go(.recent)
+    XCTAssertFalse(lib.exploring)
+    XCTAssertTrue(lib.canGoBack)
+    let changed = expectation(description: "Switching lists leaves window commands unchanged")
+    changed.isInverted = true
+    withObservationTracking {
+      _ = (lib.canGoBack, lib.hasFuture, lib.queueAction, lib.exploring)
+    } onChange: {
+      changed.fulfill()
+    }
+    for page in [Page.likes, .recent, .downloads, .local, .recent] {
+      lib.go(page)
+      XCTAssertEqual(lib.page, page)
+    }
+    await fulfillment(of: [changed], timeout: 0.03)
+    lib.go(.queue)
+    XCTAssertTrue(lib.showingQueue)
+    lib.back()
+    XCTAssertFalse(lib.showingQueue)
+    XCTAssertTrue(lib.hasFuture)
+    lib.forward()
+    XCTAssertTrue(lib.showingQueue)
+    XCTAssertFalse(lib.hasFuture)
+    lib.back()
+    lib.go(.charts)
+    XCTAssertTrue(lib.exploring)
+    XCTAssertFalse(lib.hasFuture)
+    while !lib.past.isEmpty { lib.back() }
+    XCTAssertFalse(lib.canGoBack)
+    XCTAssertEqual(lib.page, .discover)
+  }
+
   func testThumbnailSizeAndCrop() throws {
     XCTAssertEqual(Cover.pixels(for: 40, scale: 2), 96)
     XCTAssertEqual(Cover.pixels(for: 90, scale: 2), 192)

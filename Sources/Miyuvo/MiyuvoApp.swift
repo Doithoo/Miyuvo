@@ -292,7 +292,7 @@ import SwiftUI
         }.keyboardShortcut("f")
         Divider()
         Button("返回") { library.back() }.keyboardShortcut("[").disabled(!library.canGoBack)
-        Button("前进") { library.forward() }.keyboardShortcut("]").disabled(library.future.isEmpty)
+        Button("前进") { library.forward() }.keyboardShortcut("]").disabled(!library.hasFuture)
         Divider()
         Button("主页") { library.go(.discover) }.keyboardShortcut("1")
         Button("歌单广场") { library.go(.browse) }.keyboardShortcut("2")
@@ -803,7 +803,6 @@ struct Shell: View {
     min(max(182, CGFloat(savedWidth)), min(288, width - 682 - (lib.queuePanel ? 269 : 0)))
   }
   let width: CGFloat
-  var exploring: Bool { [.discover, .browse, .charts].contains(lib.page) }
   @Environment(\.openSettings) private var openSettings
   @AppStorage("settingsTab") private var settingsTab = SettingsTab.general
   @Environment(Library.self) var lib
@@ -824,32 +823,7 @@ struct Shell: View {
             }.onEnded { _ in dragStart = nil })
       }
       VStack(spacing: 0) {
-        Group {
-          if lib.page == .memories {
-            MusicJournal(paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
-          } else if AppNetwork.shared.offline && lib.page.requiresNetwork {
-            ContentUnavailableView {
-              Label("离线播放", systemImage: "wifi.slash")
-            } description: {
-              Text("可收听本地和已下载的音乐。")
-            } actions: {
-              Button("已下载") { lib.go(.downloads) }
-              Button("本地音乐") { lib.go(.local) }
-              Button("恢复在线") { AppNetwork.shared.offline = false }
-            }
-          } else if case .directories(let albums) = lib.page {
-            CollectionBrowser(
-              albums: albums, width: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
-          } else if exploring {
-            ExploreView(page: lib.page)
-          } else if lib.page == .likes || lib.page == .recent {
-            FrequentPages(
-              page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
-          } else {
-            Content(
-              page: lib.page, paneWidth: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
-          }
-        }.id(lib.page == .recent ? Page.likes : lib.page)
+        LibraryPane(width: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
           .contentMargins(.bottom, Layout.indicatorBottom, for: .scrollIndicators)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())
@@ -957,7 +931,6 @@ struct Shell: View {
       .sheet(isPresented: $lib.showSources) { SourcePanel() }
       .sheet(item: $lib.ruleDraft) { RuleEditor(list: $0) }
       .onChange(of: player.current?.id) { _, id in if id == nil { lib.listening = false } }
-      .onChange(of: lib.page) { lib.searchFocus.dismiss() }
       .onChange(of: lib.listening) { _, shown in
         if shown { lib.searchFocus.dismiss() }
       }
@@ -1196,9 +1169,9 @@ struct Shell: View {
           .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
         HStack(spacing: 0) {
-          Glyph("chevron.left", "返回", 14, shortcut: "⌘[") { lib.back() }.disabled(lib.past.isEmpty)
+          Glyph("chevron.left", "返回", 14, shortcut: "⌘[") { lib.back() }.disabled(!lib.hasPast)
           Glyph("chevron.right", "前进", 14, shortcut: "⌘]") { lib.forward() }.disabled(
-            lib.future.isEmpty)
+            !lib.hasFuture)
         }.padding(.horizontal, 6).frame(height: 34).miyuvoGlass(18)
       }
     }
@@ -1208,7 +1181,7 @@ struct Shell: View {
       alignment: .leading)
   }
   @ViewBuilder var tools: some View {
-    if exploring {
+    if lib.exploring {
       Color.clear.frame(height: 1).allowsHitTesting(false)
     } else {
       Button {
