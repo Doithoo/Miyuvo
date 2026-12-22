@@ -1,10 +1,12 @@
 # Miyuvo · 觅悠
 
-读作 Mi–yu–vo，当前版本为 4.2.9。
+读作 Mi–yu–vo，当前版本为 4.3.1。
 
 一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。播放器源码和原创插画采用 MIT 许可。
 
-## 4.2 使用指南
+## 4.3 使用指南
+
+- **独奏图标** 应用图标、菜单栏和听歌月报共用 M 形单音符。菜单栏只显示单色轮廓，随系统背景自动调整。开启菜单栏歌词后，播放时有同步歌词就会显示当前句。
 
 - **播放控制** 底栏和沉浸页共用静音前的音量。滚轮或滑块调到零后，取消静音会恢复上一次非零音量。歌曲旁的操作按「喜欢、下载、队列」排列。点加载圆环里的方块可取消加载。点沉浸页顶部的状态可查看播放信息与诊断。
 - **下载自动换源** 自定义音源取不到地址、传输失败或音频校验未通过时，按「设置 → 播放 → 备用音源」中勾选的顺序尝试。下载队列显示当前备用音源，默认音源保持不变。旧任务在「已下载」点「重试」即可。
@@ -156,7 +158,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 - `PlaybackPulse.swift` 从播放器自身的音频缓冲区计算短时音量，只保留最近的强度值供界面绘制，不使用麦克风，不保存音频。
 - `Library.swift` 管理喜欢、最近播放、文件引用、歌单和用户主动导入的脚本。数据位于 `~/Library/Application Support/Miyuvo/`，缩略图位于 `~/Library/Caches/Miyuvo/Artwork/`。音量、音质、曲库和音源选择存入用户偏好。
 - `LX.swift` 负责只读迁移和兼容曲目元数据。`SourceRunner.swift` 和 `Sources/MiyuvoSource/main.swift` 分别负责调度和执行脚本。LX 原程序、用户脚本和私人歌单不包含在仓库中。
-- `Resources/` 中的原创插画和图标可用 Python 和 Pillow 分别运行 `scripts/artwork.py` 和 `scripts/icon.py` 重新生成。正常构建直接使用已有图像。
+- 主图标由 `Resources/Miyuvo.icon` 编译为分层资源和兼容旧系统的 ICNS。菜单栏和听歌月报直接复用其中的 `Assets/Solo.svg`。用 Icon Composer 编辑后可用 Python 和 Pillow 运行 `scripts/icon.py` 刷新 PNG 预览，`scripts/artwork.py` 可重新生成原创插画。
 - `LICENSE` 仅涵盖本项目提供的代码和原创素材。在线音频、专辑封面、歌词及外部脚本的权利归各自权利人所有。
 
 ## 正在播放

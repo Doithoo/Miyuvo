@@ -206,8 +206,6 @@ final class InteractionTests: XCTestCase {
     hook.removeFromSuperview()
     XCTAssertTrue(button.target === originalTarget)
     XCTAssertEqual(button.action, originalAction)
-    XCTAssertTrue(StatusLyric.monogram.isTemplate)
-    XCTAssertEqual(StatusLyric.monogram.size, NSSize(width: 18, height: 18))
   }
 
   @MainActor func testDownloadShortcutMatchesConfirmation() {

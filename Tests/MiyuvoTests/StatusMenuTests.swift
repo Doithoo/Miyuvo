@@ -1,9 +1,34 @@
-import AppKit
+import SwiftUI
 import XCTest
 
 @testable import Miyuvo
 
 @MainActor final class StatusMenuTests: XCTestCase {
+  func testSoloTemplateHasOneHeadAndNoTile() async throws {
+    let image = SoloMark.monogram
+    XCTAssertTrue(image.isTemplate)
+    XCTAssertEqual(image.size, NSSize(width: 18, height: 18))
+    for scale: CGFloat in [1, 2] {
+      let renderer = ImageRenderer(content: SoloMark().foregroundStyle(.white))
+      renderer.scale = scale
+      let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+      let side = Int(18 * scale)
+      XCTAssertEqual(bitmap.pixelsWide, side)
+      XCTAssertEqual(bitmap.pixelsHigh, side)
+      func alpha(_ x: Int, _ y: Int) throws -> CGFloat {
+        try XCTUnwrap(bitmap.colorAt(x: Int(CGFloat(x) * scale), y: Int(CGFloat(y) * scale)))
+          .alphaComponent
+      }
+      // The left note and both peaks of the M remain legible at menu bar sizes.
+      for (x, y) in [(4, 14), (7, 3), (14, 3)] {
+        XCTAssertGreaterThan(try alpha(x, y), 0.6)
+      }
+      for (x, y) in [(1, 1), (10, 2), (12, 12), (14, 14), (16, 16)] {
+        XCTAssertLessThan(try alpha(x, y), 0.1)
+      }
+    }
+  }
+
   func testMenuFollowsSystemAndRespectsExplicitAppearance() async throws {
     let light = try XCTUnwrap(NSAppearance(named: .aqua))
     let dark = try XCTUnwrap(NSAppearance(named: .darkAqua))

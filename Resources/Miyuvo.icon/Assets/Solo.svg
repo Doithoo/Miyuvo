@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="ink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000000"/><stop offset="0.333333" stop-color="#000000"/><stop offset="0.666667" stop-color="#010101"/><stop offset="1" stop-color="#343435"/></linearGradient>
+  </defs>
+  <path fill="url(#ink)" fill-rule="evenodd" d="M 400 557
+ V 231
+ C 400 169 449 151 493 195
+ L 553 254
+ C 591 292 626 289 660 247
+ L 724 166
+ C 763 117 819 124 819 189
+ V 419
+ C 819 463 794 493 744 504
+ Q 705 514 705 474
+ V 352
+ Q 705 330 690 347
+ L 654 390
+ Q 597 457 535 395
+ L 487 346
+ Q 472 331 472 353
+ V 687
+ C 472 794 391 867 285 867
+ C 225 867 184 828 184 765
+ C 184 693 238 635 324 615
+ L 373 604
+ Q 400 598 400 570
+ Z"/>
+</svg>

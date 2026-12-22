@@ -12,25 +12,25 @@ for binary in Miyuvo MiyuvoSource; do
   fi
 done
 app="$PWD/dist/Miyuvo.app"
-icons="$PWD/.build/Miyuvo.iconset"
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Miyuvo" "$app/Contents/MacOS/"
 strip -x "$app/Contents/MacOS/Miyuvo"
 cp Resources/*.jpg Resources/release.pub LICENSE "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/Info.plist"
-render_icon() {
-  local size="$1" target="$2"
-  if [[ -f "Resources/Icon-$size.png" ]]; then
-    cp "Resources/Icon-$size.png" "$target"
-  else
-    sips -z "$size" "$size" Resources/Icon.png --out "$target" >/dev/null
-  fi
-}
-for n in 16 32 128 256 512; do
-  render_icon "$n" "$icons/icon_${n}x${n}.png"
-  render_icon "$((n*2))" "$icons/icon_${n}x${n}@2x.png"
+# Compile both the layered icon and the legacy macOS fallback from the same SVG.
+icons="$(mktemp -d "$PWD/.build/icons.XXXXXX")"
+trap 'rm -rf "$icons"' EXIT
+icon="$(plutil -extract CFBundleIconName raw Info.plist)"
+minimum="$(plutil -extract LSMinimumSystemVersion raw Info.plist)"
+xcrun actool "$PWD/Resources/$icon.icon" --compile "$icons" --app-icon "$icon" \
+  --output-partial-info-plist "$icons/Info.plist" --platform macosx --target-device mac \
+  --minimum-deployment-target "$minimum" --output-format human-readable-text \
+  --errors --warnings --notices
+for key in CFBundleIconName CFBundleIconFile; do
+  [[ "$(plutil -extract "$key" raw "$icons/Info.plist")" == "$(plutil -extract "$key" raw Info.plist)" ]]
 done
-iconutil -c icns "$icons" -o "$app/Contents/Resources/Miyuvo.icns"
+cp "$icons/Assets.car" "$icons/$icon.icns" "$app/Contents/Resources/"
+cp "Resources/$icon.icon/Assets/Solo.svg" "$app/Contents/Resources/"
 helper="$app/Contents/Helpers/MiyuvoSource.app"
 mkdir -p "$helper/Contents/MacOS"
 cp "$bin/MiyuvoSource" "$helper/Contents/MacOS/"
@@ -39,4 +39,7 @@ cp scripts/Source.plist "$helper/Contents/Info.plist"
 codesign --force --sign - "$helper"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict "$app"
+# Packaging preserves the bundle timestamp. Refresh it when rebuilding in place
+# so Launch Services notices changed icons when an older copy is replaced.
+touch "$app"
 du -sh "$app"

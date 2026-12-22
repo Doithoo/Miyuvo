@@ -65,7 +65,10 @@ enum MonthlyCard {
       HStack {
         Text(stats.month.formatted(.dateTime.year().month(.wide)))
         Spacer()
-        Label("Miyuvo", systemImage: "waveform")
+        HStack(spacing: 5) {
+          Color.secondary.frame(width: 18, height: 18).mask { SoloMark() }
+          Text("Miyuvo")
+        }
       }.font(Design.cardTitle).foregroundStyle(.secondary)
       MonthHighlights(stats: stats, width: 540).frame(height: 184)
     }
@@ -225,6 +228,32 @@ private struct JournalCalendar: View {
   }
 }
 
+enum JournalTab: String, CaseIterable {
+  case month = "月度回顾"
+  case moments = "音乐时刻"
+  case lyrics = "歌词收藏"
+
+  func items(in moments: [Moment]) -> [Moment] {
+    switch self {
+    case .month: []
+    case .moments: moments.filter { $0.text == nil }
+    case .lyrics: moments.filter { $0.text != nil }
+    }
+  }
+
+  @MainActor var emptyState: MusicEmptyState? {
+    switch self {
+    case .month: nil
+    case .moments:
+      MusicEmptyState(
+        symbol: "bookmark", title: "还没有收藏的音乐时刻", hint: "听歌时按 ⌘B，收藏当前时刻。")
+    case .lyrics:
+      MusicEmptyState(
+        symbol: Design.lyricsSymbol, title: "还没有收藏的歌词", hint: "右键点击歌词，选择「收藏这句歌词」。")
+    }
+  }
+}
+
 struct MusicJournal: View {
   let paneWidth: CGFloat
   @Environment(\.colorScheme) private var scheme
@@ -233,22 +262,21 @@ struct MusicJournal: View {
   @State private var date = Date()
   @State private var day: Int?
   @State private var highlighted: UUID?
-  @State private var tab = 0
+  @State private var tab = JournalTab.month
   @State private var clear = false
   @AppStorage("keepJournal") var keep = true
   var body: some View {
+    let items = tab.items(in: lib.data.moments ?? [])
     ScrollView {
       VStack(alignment: .leading, spacing: 18) {
         HStack {
           Text("音乐足迹").font(Design.pageTitle)
           Spacer()
           Picker("查看", selection: $tab) {
-            Text("月度回顾").tag(0)
-            Text("音乐时刻").tag(1)
-            Text("歌词收藏").tag(2)
+            ForEach(JournalTab.allCases, id: \.self) { Text($0.rawValue).tag($0) }
           }.labelsHidden().pickerStyle(.segmented).fixedSize()
         }
-        if tab == 0 {
+        if tab == .month {
           let stats = ListeningMonth(date: date, all: lib.data.listens ?? [])
           let width = paneWidth - 60
           let calendarWidth = min(302, max(245, width * 0.32))
@@ -311,12 +339,7 @@ struct MusicJournal: View {
                   play: { player.play([event.song]) })
             }
           }
-        } else {
-          let items = (lib.data.moments ?? []).filter { ($0.text == nil) == (tab == 1) }
-          if items.isEmpty {
-            ContentUnavailableView(
-              tab == 1 ? "按 ⌘B 收藏正在听的片段" : "右键点击歌词即可收藏", systemImage: "bookmark")
-          }
+        } else if !items.isEmpty {
           LazyVStack(spacing: 12) {
             ForEach(items) { moment in
               HStack {
@@ -339,6 +362,8 @@ struct MusicJournal: View {
         }
       }.padding(.horizontal, Layout.inset(paneWidth)).padding(.top, Design.pageTop).padding(
         .bottom, Layout.endSpace)
+    }.overlay {
+      if items.isEmpty { tab.emptyState?.allowsHitTesting(false) }
     }.alert("清空所有音乐足迹？", isPresented: $clear) {
       Button("取消", role: .cancel) {}
       Button("清空", role: .destructive) {

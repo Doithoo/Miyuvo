@@ -4,6 +4,22 @@ import XCTest
 @testable import Miyuvo
 
 final class LayoutTests: XCTestCase {
+  @MainActor func testJournalSeparatesBookmarksAndKeepsMonthFreeOfOverlays() throws {
+    let moment = Moment(song: Catalog.stations[0], time: 30)
+    let lyric = Moment(song: moment.song, time: 30, text: "一句歌词")
+    XCTAssertNil(JournalTab.month.emptyState)
+    XCTAssertEqual(JournalTab.moments.items(in: [lyric, moment]).map(\.id), [moment.id])
+    XCTAssertEqual(JournalTab.lyrics.items(in: [lyric, moment]).map(\.id), [lyric.id])
+    XCTAssertTrue(JournalTab.moments.items(in: [lyric]).isEmpty)
+    XCTAssertTrue(JournalTab.lyrics.items(in: [moment]).isEmpty)
+    let moments = try XCTUnwrap(JournalTab.moments.emptyState)
+    let lyrics = try XCTUnwrap(JournalTab.lyrics.emptyState)
+    XCTAssertEqual(moments.symbol, "bookmark")
+    XCTAssertTrue(moments.hint.contains("⌘B"))
+    XCTAssertEqual(lyrics.symbol, Design.lyricsSymbol)
+    XCTAssertTrue(lyrics.hint.contains("收藏这句歌词"))
+  }
+
   func testListeningCalendarRespectsFirstWeekdayAndMonthBoundaries() throws {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
