@@ -182,4 +182,101 @@ final class PlaybackEfficiencyTests: XCTestCase {
     player.lyrics = []
     XCTAssertNil(player.activeLine)
   }
+
+  @MainActor func testClockLabelsOnlyObserveSecondChanges() async {
+    let clock = Transport()
+    clock.elapsed = 1.01
+    let invalidated = expectation(description: "fractional updates stay inside the track")
+    invalidated.isInverted = true
+    withObservationTracking {
+      XCTAssertEqual(clock.displaySecond, 1)
+    } onChange: {
+      invalidated.fulfill()
+    }
+    clock.elapsed = 1.14
+    clock.elapsed = 1.999
+    XCTAssertEqual(clock.elapsed, 1.999)
+    await fulfillment(of: [invalidated], timeout: 0.03)
+    clock.elapsed = 2.01
+    XCTAssertEqual(clock.displaySecond, 2)
+    clock.elapsed = 0.7
+    XCTAssertEqual(clock.displaySecond, 0)
+    clock.elapsed = .infinity
+    XCTAssertEqual(clock.displaySecond, 0)
+  }
+
+  @MainActor func testListCanReuseSmallArtworkWithoutRetainingLargeCovers() async throws {
+    Cover.setPressure(true)
+    Cover.setPressure(false)
+    let small = await Cover.load("mist", pixels: 192)
+    XCTAssertNotNil(small)
+    let row = await Cover.load("mist", pixels: 96)
+    XCTAssertTrue(row === small)
+    let large = await Cover.load("sunset", pixels: 640)
+    XCTAssertNotNil(large)
+    XCTAssertNil(Cover.cached(Cover.Request(key: "sunset", pixels: 96)))
+  }
+
+  func testWaterQualityKeepsFullSizeAndRespondsToPressure() {
+    func choice(_ width: CGFloat, _ power: Bool, _ heat: ProcessInfo.ThermalState, _ busy: Bool)
+      -> WaterQuality
+    {
+      WaterQuality.choose(width: width, lowPower: power, thermal: heat, busy: busy)
+    }
+    let normal = WaterQuality(scale: 2, fps: 30)
+    let reduced = WaterQuality(scale: 1.5, fps: 20)
+    XCTAssertEqual(choice(560, false, .nominal, false), normal)
+    XCTAssertEqual(choice(420, false, .nominal, false), WaterQuality(scale: 1.75, fps: 24))
+    XCTAssertEqual(choice(560, true, .fair, false), reduced)
+    XCTAssertEqual(choice(560, false, .serious, false), reduced)
+    XCTAssertEqual(choice(560, false, .nominal, true), reduced)
+    XCTAssertEqual(choice(560, true, .critical, true), WaterQuality(scale: 1, fps: 15))
+  }
+
+  func testWaterLoadRejectsJitterAndRecoversWithHysteresis() {
+    var load = WaterFrameLoad()
+    XCTAssertFalse(load.record(at: 1, fps: 30))
+    XCTAssertFalse(load.record(at: 10, fps: 30))
+    for frame in 1...5 {
+      XCTAssertFalse(load.record(at: 10 + Double(frame) * 0.06, fps: 30))
+    }
+    XCTAssertTrue(load.record(at: 10.36, fps: 30))
+    XCTAssertTrue(load.busy)
+    for frame in 1...230 {
+      XCTAssertFalse(load.record(at: 10.36 + Double(frame) / 20, fps: 20))
+    }
+    XCTAssertTrue(load.busy)
+    for frame in 231...242 {
+      _ = load.record(at: 10.36 + Double(frame) / 20, fps: 20)
+    }
+    XCTAssertFalse(load.busy)
+  }
+
+  @MainActor func testImmersiveReopensPreserveTheDeferredBrowserUntilDismissal() {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let library = Library(root: folder)
+    let player = Player(library, system: false)
+    defer {
+      player.shutdown()
+      try? FileManager.default.removeItem(at: folder)
+    }
+    library.go(.recent)
+    library.listening = true
+    player.setMainWindowClosed(true)
+    library.windowOffset = (.recent, 480)
+    player.releaseClosedWindow()
+    XCTAssertTrue(library.deferredBrowser)
+    player.setMainWindowClosed(false)
+    player.setMainWindowClosed(true)
+    player.setMainWindowClosed(false)
+    XCTAssertTrue(library.deferredBrowser)
+    if UserDefaults.standard.object(forKey: "rememberScroll") as? Bool != false {
+      XCTAssertEqual(library.windowOffset?.y, 480)
+    }
+    library.cancelListening()
+    XCTAssertFalse(library.deferredBrowser)
+    XCTAssertEqual(library.page, .recent)
+    library.listening = true
+    XCTAssertFalse(library.deferredBrowser)
+  }
 }

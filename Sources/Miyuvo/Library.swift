@@ -132,9 +132,15 @@ struct CollectionData: Codable {
   private var onQueuePage = false
   private(set) var exploring = true
   // Listening leaves the browsed page and its navigation stacks intact.
+  // After eviction, rebuild only the visible immersive page. Keep the saved
+  // browser state intact until the user actually returns to that page.
+  var deferredBrowser = false
   var listening = false {
     didSet {
-      if !listening { listeningPanel = nil }
+      if !listening {
+        listeningPanel = nil
+        deferredBrowser = false
+      }
       wakeControls()
     }
   }

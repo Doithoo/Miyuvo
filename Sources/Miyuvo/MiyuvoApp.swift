@@ -479,7 +479,13 @@ struct Cover: View {
     self.radius = radius
   }
   @MainActor static func cached(_ request: Request) -> NSImage? {
-    cache.object(forKey: request.cacheKey as NSString)
+    if let hit = cache.object(forKey: request.cacheKey as NSString) { return hit }
+    // A compact player's thumbnail already fits a row. Never pin a large
+    // album cover to a list, and never upscale a row for a larger surface.
+    if request.pixels == 96 {
+      return cache.object(forKey: ("192:" + request.key) as NSString)
+    }
+    return nil
   }
 
   @MainActor private static var pending = [Request: Task<NSImage?, Never>]()
@@ -902,7 +908,13 @@ struct Shell: View {
             }.onEnded { _ in dragStart = nil })
       }
       VStack(spacing: 0) {
-        LibraryPane(width: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
+        Group {
+          if lib.deferredBrowser {
+            Color.clear
+          } else {
+            LibraryPane(width: width - sidebarWidth - (lib.queuePanel ? 269 : 0))
+          }
+        }
           .contentMargins(.bottom, Layout.indicatorBottom, for: .scrollIndicators)
           .frame(maxWidth: .infinity, maxHeight: .infinity)
           .background(Color(nsColor: .textBackgroundColor).ignoresSafeArea())

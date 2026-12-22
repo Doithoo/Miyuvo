@@ -61,8 +61,16 @@ struct Line: Identifiable, Equatable {
 
 @MainActor @Observable final class Transport {
   @ObservationIgnored var onTime: (() -> Void)?
+  // Clock labels observe integer boundaries. Seeking, lyrics and the track
+  // continue to use the original subsecond position.
+  private(set) var displaySecond = 0.0
   var elapsed: Double = 0 {
-    didSet { if elapsed != oldValue { onTime?() } }
+    didSet {
+      guard elapsed != oldValue else { return }
+      let second = elapsed.isFinite ? max(0, elapsed.rounded(.down)) : 0
+      if second != displaySecond { displaySecond = second }
+      onTime?()
+    }
   }
   var duration: Double = 0
 }
@@ -134,7 +142,24 @@ struct Line: Identifiable, Equatable {
     if system { UserDefaults.standard.set(shortcuts.enabled, forKey: "globalKeys") }
   }
   let progress = Transport()
-  private(set) var pulse = PlaybackPulse()
+  private(set) var pulse = PlaybackPulse(demand: .off)
+  @ObservationIgnored private var pulseReaders = [UUID: PlaybackPulse.Demand]()
+
+  func requestPulse(_ demand: PlaybackPulse.Demand, id: UUID) {
+    pulseReaders[id] = demand == .off ? nil : demand
+    updatePulseDemand()
+  }
+
+  private var pulseDemand: PlaybackPulse.Demand {
+    guard motionActive(reduce: false) else { return .off }
+    if pulseReaders.values.contains(.spectrum) { return .spectrum }
+    return pulseReaders.isEmpty ? .off : .meter
+  }
+
+  private func updatePulseDemand() {
+    pulse.setDemand(pulseDemand)
+  }
+
   private(set) var mainWindowClosed = false
   private(set) var contentReleased = false
   @ObservationIgnored private var releaseContent: Task<Void, Never>?
@@ -158,7 +183,7 @@ struct Line: Identifiable, Equatable {
       visualsVisible = false
       library.closePresentation()
     } else {
-      if !contentReleased
+      if (!contentReleased && !library.deferredBrowser)
         || UserDefaults.standard.object(forKey: "rememberScroll") as? Bool == false
       {
         library.clearWindowPosition()
@@ -175,6 +200,7 @@ struct Line: Identifiable, Equatable {
     releaseContent?.cancel()
     releaseContent = nil
     contentReleased = true
+    library.deferredBrowser = library.listening
     library.releaseIndexes()
     WaterRenderer.discardCache()
     Cover.setBackground(true, artwork: current?.art)
@@ -214,7 +240,7 @@ struct Line: Identifiable, Equatable {
   }
 
   var visualsVisible = true {
-    didSet { if oldValue != visualsVisible { pulse.reset(enabled: showPulse && visualsVisible) } }
+    didSet { if oldValue != visualsVisible { updatePulseDemand() } }
   }
   var preciseTime: Double {
     if let local { return local.elapsed }
@@ -229,7 +255,7 @@ struct Line: Identifiable, Equatable {
   }
   var showPulse = true {
     didSet {
-      pulse.reset(enabled: showPulse && visualsVisible)
+      updatePulseDemand()
       if system { UserDefaults.standard.set(showPulse, forKey: "showPulse") }
     }
   }
@@ -291,12 +317,15 @@ struct Line: Identifiable, Equatable {
   var playing = false {
     didSet {
       if playing != oldValue {
+        updatePulseDemand()
         panels.refresh(self)
         updateAudioActivity()
       }
     }
   }
-  var waiting = false
+  var waiting = false {
+    didSet { if waiting != oldValue { updatePulseDemand() } }
+  }
   var loop = LoopMode(rawValue: UserDefaults.standard.integer(forKey: "loop")) ?? .off {
     didSet {
       invalidateNext()
@@ -360,7 +389,9 @@ struct Line: Identifiable, Equatable {
     info.append("输出 · " + (outputs.selected?.name ?? device.map { "跟随系统 · " + $0 } ?? "跟随系统"))
     return info
   }
-  var failure: String?
+  var failure: String? {
+    didSet { if failure != oldValue { updatePulseDemand() } }
+  }
   private struct Unverified {
     let url: URL
     let duration: Double
@@ -1121,7 +1152,7 @@ struct Line: Identifiable, Equatable {
     loader = nil
     radioStream?.stop()
     radioStream = nil
-    pulse = PlaybackPulse(enabled: showPulse && visualsVisible)
+    pulse = PlaybackPulse(demand: pulseDemand)
     if url.isFileURL, let song = current, !song.live, let file = LocalAudio.read(url),
       !song.needsSource
         || Self.matchesDuration(
@@ -1224,7 +1255,7 @@ struct Line: Identifiable, Equatable {
     upcoming = (i, plan)
   }
   private func didJoin(_ position: Int, order next: PlaybackOrder, audio: LocalAudio) {
-    pulse.reset(enabled: showPulse && visualsVisible)
+    pulse.reset()
     work?.cancel()
     coverTask?.cancel()
     artwork = nil
@@ -1516,7 +1547,7 @@ struct Line: Identifiable, Equatable {
   }
   func seek(_ value: Double) {
     guard canSeek, value.isFinite else { return }
-    pulse.reset(enabled: showPulse && visualsVisible)
+    pulse.reset()
     canSuggestQueue = false
     clearPrefetch()
     progress.elapsed = min(progress.duration, max(0, value))

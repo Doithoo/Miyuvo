@@ -91,10 +91,10 @@ final class PlaybackPulseTests: XCTestCase {
     XCTAssertLessThan(pulse.levels().max(), 0.02)
     _ = sample(0.5)
     XCTAssertEqual(pulse.levels(at: CACurrentMediaTime() + 1).max(), 0)
-    pulse.reset(enabled: false)
+    pulse.setDemand(.off)
     XCTAssertEqual(pulse.frame().travel, 0)
     XCTAssertEqual(sample(0.5), 0)
-    pulse.reset()
+    pulse.setDemand(.spectrum)
     XCTAssertGreaterThan(sample(0.5), 0)
   }
 
@@ -122,7 +122,7 @@ final class PlaybackPulseTests: XCTestCase {
       XCTAssertLessThan(sample.right[2], 0.1)
       XCTAssertLessThan(sample.left[12], 0.1)
       XCTAssertEqual(pulse.frame(at: CACurrentMediaTime() + 1).left, .zero)
-      pulse.reset(enabled: false)
+      pulse.setDemand(.off)
       pulse.measure(buffer.audioBufferList, frames: 1024, rate: 48000)
       XCTAssertEqual(pulse.frame(smooth: false).right, .zero)
     }
@@ -168,6 +168,7 @@ final class PlaybackPulseTests: XCTestCase {
     defer { player.shutdown() }
     let url = dir.appending(path: "pulse.wav")
     try tone(url)
+    player.requestPulse(.spectrum, id: UUID())
     player.volume = 0.65
     let song = Song(
       id: "test", name: "test", artist: "", album: "", art: "", duration: 5, url: url,
@@ -251,5 +252,79 @@ final class PlaybackPulseTests: XCTestCase {
     XCTAssertGreaterThan(player.currentTime().seconds, 0.3)
     XCTAssertGreaterThan(maximum, 0.1)
     XCTAssertGreaterThan(bandPeak, 0.1)
+  }
+
+  @MainActor func testDemandFollowsConsumersAcrossPlaybackAndVisibility() {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    let player = Player(Library(root: root), system: false)
+    defer {
+      player.shutdown()
+      try? FileManager.default.removeItem(at: root)
+    }
+    var track = Catalog.stations[0]
+    track.source = "local"
+    player.queue = [track]
+    player.playing = true
+    let row = UUID(), overlay = UUID(), otherRow = UUID()
+    XCTAssertEqual(player.pulse.demand, .off)
+    player.requestPulse(.meter, id: row)
+    XCTAssertEqual(player.pulse.demand, .meter)
+    player.requestPulse(.spectrum, id: overlay)
+    player.requestPulse(.off, id: row)
+    XCTAssertEqual(player.pulse.demand, .spectrum)
+    player.requestPulse(.meter, id: otherRow)
+    player.requestPulse(.off, id: overlay)
+    XCTAssertEqual(player.pulse.demand, .meter)
+    player.visualsVisible = false
+    XCTAssertEqual(player.pulse.demand, .off)
+    player.visualsVisible = true
+    XCTAssertEqual(player.pulse.demand, .meter)
+    player.waiting = true
+    XCTAssertEqual(player.pulse.demand, .off)
+    player.waiting = false
+    player.showPulse = false
+    XCTAssertEqual(player.pulse.demand, .off)
+    player.showPulse = true
+    player.playing = false
+    XCTAssertEqual(player.pulse.demand, .off)
+    player.playing = true
+    XCTAssertEqual(player.pulse.demand, .meter)
+    player.requestPulse(.off, id: otherRow)
+    XCTAssertEqual(player.pulse.demand, .off)
+  }
+
+  func testRowAnalysisUsesFourBandsAndClearsHistoryAcrossTransitions() throws {
+    for interleaved in [false, true] {
+      let format = try XCTUnwrap(AVAudioFormat(
+        commonFormat: .pcmFormatFloat32, sampleRate: 48000, channels: 2, interleaved: interleaved))
+      let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
+      buffer.frameLength = 1024
+      let channels = try XCTUnwrap(buffer.floatChannelData)
+      for i in 0..<1024 {
+        let phase = Float(i) * 2 * .pi / 48000
+        channels[0][i * buffer.stride] = 0.1 * sin(phase * 100)
+        channels[1][i * buffer.stride] = 0.1 * sin(phase * 5600)
+      }
+      let pulse = PlaybackPulse(demand: .meter)
+      func sample() -> PulseFrame {
+        pulse.measure(buffer.audioBufferList, frames: 1024, rate: 48000)
+        return pulse.frame(smooth: false)
+      }
+      let frame = sample()
+      XCTAssertGreaterThan(frame.bars[0], 0.1)
+      XCTAssertGreaterThan(frame.bars[3], 0.1)
+      XCTAssertEqual(frame.left, .zero)
+      XCTAssertEqual(frame.right, .zero)
+      XCTAssertEqual(frame.levels, .zero)
+      pulse.reset()
+      XCTAssertEqual(pulse.frame().bars, .zero)
+      XCTAssertGreaterThan(sample().bars.max(), 0)
+      pulse.setDemand(.spectrum)
+      XCTAssertEqual(pulse.frame().bars, .zero)
+      XCTAssertGreaterThan(sample().left.max(), 0)
+      pulse.setDemand(.off)
+      XCTAssertEqual(sample().bars, .zero)
+      XCTAssertEqual(pulse.frame().right, .zero)
+    }
   }
 }

@@ -1,6 +1,7 @@
 #if DEBUG
   import AppKit
   import AVFoundation
+  import MetalKit
 
   @MainActor enum PreviewPerformance {
     static var reopen: (() -> Void)?
@@ -71,12 +72,48 @@
         Line(id: $0, time: Double($0) * 2.4, text: "风吹过这片海岸，天边浮起白云 \($0)")
       }
       stamp("START \(getpid())")
+      if ProcessInfo.processInfo.environment["MIYUVO_MEASURE_LIST"] == "1" {
+        library.go(.recent)
+        try await Task.sleep(for: .seconds(1))
+        guard let view = NSApp.windows.first(where: { $0.isVisible && $0.frame.width > 800 })?.contentView,
+          let scroll = largest(view), let doc = scroll.documentView,
+          library.data.recent.first?.id == player.current?.id
+        else { throw Problem("请检查最近播放测试列表") }
+        let clip = scroll.contentView
+        let top = clip.bounds.minY
+        let bottom = doc.bounds.height - clip.bounds.height
+        guard bottom > 400 else { throw Problem("列表高度不足") }
+        for pass in 0..<8 {
+          let onScreen = pass.isMultiple(of: 2)
+          clip.scroll(to: NSPoint(x: 0, y: onScreen ? top : bottom))
+          scroll.reflectScrolledClipView(clip)
+          try await Task.sleep(for: .milliseconds(720))
+          let before = player.progress.elapsed
+          try await stats(onScreen ? "inside" : "outside", seconds: 2.8)
+          let frame = player.pulse.frame(smooth: false)
+          guard player.pulse.demand == (onScreen ? .meter : .off),
+            onScreen ? frame.bars.max() > 0 : frame.bars == .zero,
+            frame.left == .zero, frame.right == .zero
+          else { throw Problem("播放标记与可见区域不一致") }
+          guard player.mainWindowVisible, player.playing, player.progress.elapsed > before,
+            abs(clip.bounds.minY - (onScreen ? top : bottom)) < 4
+          else { throw Problem("滚动位置或播放进度异常") }
+        }
+        return
+      }
       if ProcessInfo.processInfo.environment["MIYUVO_MEASURE_BACKGROUND"] == "1" {
         func mainWindow() -> NSWindow? {
           NSApp.windows.first { $0.isVisible && $0.frame.width > 800 }
         }
         func list() -> NSScrollView? { mainWindow()?.contentView.flatMap(largest) }
-        func offset() -> Int { Int(list()?.contentView.bounds.minY ?? -999) }
+        func offset() -> Int {
+          if library.deferredBrowser { return Int(library.windowOffset?.y ?? -999) }
+          return Int(list()?.contentView.bounds.minY ?? -999)
+        }
+        func hasWater(_ view: NSView) -> Bool {
+          if let surface = view as? MTKView { return surface.drawableSize.width > 0 }
+          return view.subviews.contains { hasWater($0) }
+        }
         func sample(_ stage: String) async throws {
           stamp("MEMORY \(stage)")
           try await stats(stage, seconds: 1.6)
@@ -129,7 +166,11 @@
           for _ in 0..<200 {
             await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
             mainWindow()?.displayIfNeeded()
-            if player.mainWindowVisible && list() != nil { break }
+            if player.mainWindowVisible, let view = mainWindow()?.contentView {
+              if immersive == .spatial {
+                if hasWater(view) { break }
+              } else if library.deferredBrowser || list() != nil { break }
+            }
             try await Task.sleep(for: .milliseconds(10))
           }
           let ms = Int((CACurrentMediaTime() - start) * 1000)
@@ -139,10 +180,21 @@
             library.listening == (immersive != nil), player.current?.id == rows.first?.id,
             !player.playing, player.progress.elapsed == paused
           else { throw Problem("未恢复播放状态或原页面") }
+          if immersive == .spatial, let view = mainWindow()?.contentView, !hasWater(view) {
+            throw Problem("未恢复立体水面")
+          }
           if abs(offset() - original) > 3 { throw Problem("未恢复浏览位置") }
           player.toggle()
           try await Task.sleep(for: .milliseconds(550))
           guard player.playing, player.progress.elapsed > paused else { throw Problem("恢复播放失败") }
+        }
+        if immersive != nil {
+          library.listening = false
+          try await Task.sleep(for: .seconds(1))
+          stamp("RESTORE LIST y=\(offset()) expected=\(original)")
+          guard !library.deferredBrowser, list() != nil, abs(offset() - original) <= 3,
+            player.playing, player.pulse.demand == .off
+          else { throw Problem("退出沉浸播放后列表没有恢复") }
         }
         if env["MIYUVO_MEASURE_IDLE"] == "1" {
           guard let window = mainWindow() else { throw Problem("找不到主窗口") }
@@ -237,9 +289,12 @@
       library.listening = true
       try await Task.sleep(for: .milliseconds(1450))
       try await stats("columns", seconds: 5)
+      guard player.pulse.demand == .spectrum, player.pulse.frame().left.max() > 0
+      else { throw Problem("光柱没有收到频谱") }
       player.pulseStyle = .minimal
       try await Task.sleep(for: .milliseconds(700))
       try await stats("vinyl", seconds: 2.5)
+      guard player.pulse.demand == .off else { throw Problem("极简模式仍在分析频谱") }
       player.pulseStyle = .columns
       player.toggle()
       try await Task.sleep(for: .seconds(1))

@@ -118,6 +118,7 @@ struct ListeningArtwork: View {
         .padding(.top, metrics.top)
       }
     }
+    .modifier(PulseConsumer(demand: spinning && !hideSpectrum ? .spectrum : .off))
     .frame(width: layout.controls, height: metrics.height, alignment: .top)
     .animation(reduce ? nil : .easeInOut(duration: 0.26), value: style)
     .animation(reduce ? nil : .easeInOut(duration: 0.26), value: player.showPulse)

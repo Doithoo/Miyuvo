@@ -41,26 +41,22 @@ struct PlayingMark: View {
       Image(systemName: "speaker.wave.2.fill").foregroundStyle(tint)
     } else {
       AudioMotion { pulse in PulseMeter(style: .mark(tint), pulse: pulse) }
+        .modifier(PulseConsumer(demand: .meter))
     }
   }
 }
 
-struct PlayingCover: View {
-  @Environment(\.displayScale) private var scale
-  let art: String
-  let side: CGFloat
-  var seed = ""
-  @State private var palette = CoverPalette()
-  var body: some View {
-    Cover(art, side / 6, seed: seed).frame(width: side, height: side)
-      .background {
-        AudioMotion { pulse in
-          PulseMeter(style: .halo(palette.ink, palette.light, side), pulse: pulse)
-        }.frame(width: side + 30, height: side + 30)
-      }.task(id: art) {
-        let image = await Cover.load(art, pixels: Cover.pixels(for: side, scale: scale))
-        if !Task.isCancelled { palette = CoverPalette(image) }
-      }
+// Registration follows the view lifetime, including overlapping transitions.
+// A late disappearance must never turn off another visible consumer.
+struct PulseConsumer: ViewModifier {
+  @Environment(Player.self) private var player
+  @State private var id = UUID()
+  let demand: PlaybackPulse.Demand
+
+  func body(content: Self.Content) -> some View {
+    content
+      .onChange(of: demand, initial: true) { _, value in player.requestPulse(value, id: id) }
+      .onDisappear { player.requestPulse(.off, id: id) }
   }
 }
 
@@ -69,7 +65,6 @@ struct PlayingCover: View {
 private struct PulseMeter: NSViewRepresentable {
   enum Style: Equatable {
     case mark(Color)
-    case halo(Color, Color, CGFloat)
     case columns(Color, Bool)
   }
   let style: Style
@@ -91,8 +86,13 @@ private struct PulseMeter: NSViewRepresentable {
     override func viewDidMoveToWindow() {
       super.viewDidMoveToWindow()
       stop()
-      guard window != nil else { return }
-      let timer = Timer(timeInterval: 1.0 / 24, repeats: true) { [weak self] _ in
+      start()
+    }
+
+    private func start() {
+      guard window != nil, let style, timer == nil else { return }
+      let fps: Double = if case .mark = style { 15 } else { 24 }
+      let timer = Timer(timeInterval: 1.0 / fps, repeats: true) { [weak self] _ in
         MainActor.assumeIsolated { self?.tick() }
       }
       timer.tolerance = 0.003
@@ -114,6 +114,8 @@ private struct PulseMeter: NSViewRepresentable {
       self.pulse = pulse
       guard style != self.style else { return }
       self.style = style
+      stop()
+      start()
       wantsLayer = true
       parts.forEach { $0.removeFromSuperlayer() }
       parts.removeAll(keepingCapacity: true)
@@ -136,13 +138,6 @@ private struct PulseMeter: NSViewRepresentable {
       case .mark(let tint):
         let ink = NSColor(tint).cgColor
         for _ in 0..<4 { add([ink, ink]).cornerRadius = 1.2 }
-      case .halo(let a, let b, let side):
-        let inner = side * 0.23 / (side * 0.51 + 3)
-        for color in [a, b] {
-          let stops = [1.0, 0.72, 0.24, 0].map { NSColor(color).withAlphaComponent($0).cgColor }
-          let pool = add(stops, radial: true)
-          pool.locations = (0...3).map { NSNumber(value: inner + (1 - inner) * Double($0) / 3) }
-        }
       case .columns(let color, let dark):
         let ink = NSColor(color)
         func tint(_ alpha: CGFloat) -> CGColor { ink.withAlphaComponent(alpha).cgColor }
@@ -165,25 +160,9 @@ private struct PulseMeter: NSViewRepresentable {
       switch style {
       case .mark:
         for i in 0..<4 {
-          var peak: Float = 0
-          for band in (4 * i)..<(4 * i + 4) {
-            peak = max(peak, frame.left[band], frame.right[band])
-          }
-          let h = 3 + CGFloat(peak) * 13
+          let h = 3 + CGFloat(frame.bars[i]) * 13
           parts[i].frame = CGRect(
             x: 1 + 4 * CGFloat(i), y: bounds.midY - h / 2, width: 2.4, height: h)
-        }
-      case .halo(_, _, let side):
-        let energy = CGFloat(frame.levels.sum()) / 32
-        let radius = side * 0.51 + 3
-        let drift = CGFloat(frame.travel * 1.85)
-        for (i, pool) in parts.enumerated() {
-          let sign: CGFloat = i == 0 ? -1 : 1
-          pool.opacity = Float(0.67 * min(1, energy * 5) * (0.54 + 0.60 * energy))
-          pool.frame = CGRect(
-            x: bounds.midX + sign * side * 0.24 * cos(drift) - radius,
-            y: bounds.midY - sign * side * 0.22 * sin(drift) - radius,
-            width: 2 * radius, height: 2 * radius)
         }
       case .columns(_, let dark):
         updateColumns(frame, dark: dark)

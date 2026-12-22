@@ -110,7 +110,8 @@ struct CompactPlayer: View {
     let song = player.current
     VStack(spacing: 12) {
       HStack(spacing: 12) {
-        PlayingCover(art: song?.art ?? "", side: 56, seed: song?.coverSeed ?? "")
+        Cover(song?.art ?? "", 56.0 / 6, seed: song?.coverSeed ?? "")
+          .frame(width: 56, height: 56)
         VStack(alignment: .leading, spacing: 5) {
           HStack(spacing: 6) {
             Text(song?.name ?? "Miyuvo").font(.headline).lineLimit(1)

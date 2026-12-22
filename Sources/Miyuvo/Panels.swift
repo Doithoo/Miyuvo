@@ -57,7 +57,7 @@ struct BottomBar: View {
         Button {
           lib.listening = true
         } label: {
-          PlayingCover(art: song.art, side: 36, seed: song.coverSeed)
+          Cover(song.art, 6, seed: song.coverSeed).frame(width: 36, height: 36)
             .overlay {
               RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.37))
                 .overlay {
@@ -349,31 +349,45 @@ struct TimelineBar: View {
   @State private var scrub: Double?
   var body: some View {
     let total = player.progress.duration
-    let time = scrub ?? (inMainWindow && !player.mainWindowVisible ? 0 : player.progress.elapsed)
+    let hidden = inMainWindow && !player.mainWindowVisible
     return HStack(spacing: compact ? 6 : 10) {
-      Text(clock(time)).fixedSize()
-      GeometryReader { geo in
-        let fraction = total > 0 ? max(0, min(1, time / total)) : 0
-        let played = fraction * geo.size.width
-        ZStack(alignment: .leading) {
-          Capsule().fill(.primary.opacity(0.15)).frame(height: compact ? 3 : 4)
-          Capsule().fill(.primary.opacity(0.8)).frame(width: played, height: compact ? 3 : 4)
-          if scrub != nil {
-            Circle().fill(.primary).frame(width: 10, height: 10).offset(x: played - 5)
-          }
-        }.frame(height: 16).contentShape(Rectangle())
-          .gesture(
-            DragGesture(minimumDistance: 0).onChanged {
-              scrub = max(0, min(1, $0.location.x / geo.size.width)) * total
-            }.onEnded { _ in
-              player.seek(scrub ?? time)
-              scrub = nil
-            }
-          )
-          .allowsHitTesting(player.canSeek)
-      }.frame(height: 16)
+      Text(clock(scrub ?? (hidden ? 0 : player.progress.displaySecond))).fixedSize()
+      TimelineTrack(compact: compact, hidden: hidden, total: total, scrub: $scrub)
       Text(player.current?.live == true ? "直播" : clock(total)).fixedSize()
     }.font(.system(size: compact ? 10 : 11)).monospacedDigit().foregroundStyle(.secondary)
+  }
+}
+
+private struct TimelineTrack: View {
+  @Environment(Player.self) private var player
+  let compact: Bool
+  let hidden: Bool
+  let total: Double
+  @Binding var scrub: Double?
+
+  var body: some View {
+    let time = scrub ?? (hidden ? 0 : player.progress.elapsed)
+    return GeometryReader { geo in
+      let fraction = total > 0 ? max(0, min(1, time / total)) : 0
+      let played = fraction * geo.size.width
+      ZStack(alignment: .leading) {
+        Capsule().fill(.primary.opacity(0.15)).frame(height: compact ? 3 : 4)
+        Capsule().fill(.primary.opacity(0.8)).frame(width: played, height: compact ? 3 : 4)
+        if scrub != nil {
+          Circle().fill(.primary).frame(width: 10, height: 10).offset(x: played - 5)
+        }
+      }.frame(height: 16).contentShape(Rectangle())
+        .gesture(
+          DragGesture(minimumDistance: 0).onChanged {
+            guard geo.size.width > 0 else { return }
+            scrub = max(0, min(1, $0.location.x / geo.size.width)) * total
+          }.onEnded { _ in
+            player.seek(scrub ?? time)
+            scrub = nil
+          }
+        )
+        .allowsHitTesting(player.canSeek)
+    }.frame(height: 16)
   }
 }
 

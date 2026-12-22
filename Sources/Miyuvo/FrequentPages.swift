@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Keep the short recent list across sidebar visits. The favorites page can
+// Keep the recent list warm during quick sidebar changes. The favorites page can
 // contain a full page of rows, so retain it only while alternating between
 // these two lists. No network, search or arbitrary playlist pages are cached.
 struct LibraryPane: View {
@@ -33,6 +33,14 @@ struct LibraryPane: View {
       } else if loaded.contains(.likes) {
         loaded.remove(.likes)
       }
+    }
+    .task(id: page) {
+      // Drop hidden rows, menus and image references after a navigation burst.
+      // ListExit has already saved the anchor, sort order, filter and page.
+      guard rememberScroll, loaded.contains(where: { $0 != page }) else { return }
+      do { try await Task.sleep(for: .seconds(12)) } catch { return }
+      guard !Task.isCancelled, lib.page == page else { return }
+      loaded = loaded.filter { $0 == page }
     }
   }
 

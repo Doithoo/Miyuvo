@@ -1542,7 +1542,18 @@ private struct ListPlayingMark: View {
   @Environment(Library.self) private var library
   let page: Page
   let tint: Color
+  @State private var onScreen = false
+
   var body: some View {
-    if library.page == page { PlayingMark(tint: tint).frame(width: 16, height: 16) }
+    // AppKit's visibleRect can be nonempty outside a SwiftUI scroll viewport.
+    // Observe only the playing row, and only crossings of the viewport edge.
+    if library.page == page && !library.listening {
+      Color.clear.frame(width: 16, height: 16)
+        .overlay { if onScreen { PlayingMark(tint: tint) } }
+        .onGeometryChange(for: Bool.self) { proxy in
+          guard let visible = proxy.bounds(of: .scrollView) else { return true }
+          return visible.intersects(CGRect(origin: .zero, size: proxy.size))
+        } action: { onScreen = $0 }
+    }
   }
 }

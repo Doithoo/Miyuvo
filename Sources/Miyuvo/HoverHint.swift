@@ -167,14 +167,14 @@ extension View {
 enum MoreMenuLayout { static let side: CGFloat = 26 }
 struct MoreActions<Actions: View>: View {
   let title: String
-  let actions: Actions
-  init(_ title: String, @ViewBuilder actions: () -> Actions) {
+  private let actions: () -> Actions
+  init(_ title: String, @ViewBuilder actions: @escaping () -> Actions) {
     self.title = title
-    self.actions = actions()
+    self.actions = actions
   }
   var body: some View {
     Menu {
-      actions
+      DeferredActions(build: actions)
     } label: {
       Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium))
         .frame(width: MoreMenuLayout.side, height: MoreMenuLayout.side).contentShape(Rectangle())
@@ -182,4 +182,11 @@ struct MoreActions<Actions: View>: View {
       .frame(width: MoreMenuLayout.side, height: MoreMenuLayout.side).tint(.secondary)
       .modifier(ControlHover()).controlHint(title)
   }
+}
+
+// Let the menu request its content. Merely drawing an ellipsis never needs
+// to enumerate playlists, evaluate download actions or construct submenus.
+private struct DeferredActions<Actions: View>: View {
+  let build: () -> Actions
+  var body: some View { build() }
 }

@@ -4,10 +4,9 @@ import MediaToolbox
 import SwiftUI
 import os
 
-// Sixteen parallel constant-Q bandpass filters. Keep only filter state and
-// envelopes between callbacks, never a copy of the playback buffers.
-private struct FrequencyBands {
-  typealias Bands = SIMD16<Float>
+// Four broad bands for the small row meter, sixteen per channel for immersive
+// visuals. Only filter state and envelopes survive an audio callback.
+private struct FrequencyBands<Bands: SIMD & Sendable> where Bands.Scalar == Float {
   private var rate = 0.0
   private var gain = Bands.zero
   private var a1 = Bands.zero
@@ -20,13 +19,15 @@ private struct FrequencyBands {
     -> Bands
   {
     if rate != self.rate {
-      self = FrequencyBands()
+      self = Self()
       self.rate = rate
-      let top = min(11000, rate * 0.42)
-      for i in 0..<16 {
-        let frequency = 55 * pow(top / 55, Double(i) / 15)
+      let compact = Bands.scalarCount == 4
+      let top = min(compact ? 5600 : 11000, rate * 0.42)
+      let bottom = compact ? 100.0 : 55.0
+      for i in 0..<Bands.scalarCount {
+        let frequency = bottom * pow(top / bottom, Double(i) / Double(Bands.scalarCount - 1))
         let angle = 2 * Double.pi * frequency / rate
-        let alpha = sin(angle) / (2 * 4.5)
+        let alpha = sin(angle) / (compact ? 1.5 : 9)
         gain[i] = Float(alpha / (1 + alpha))
         a1[i] = Float(-2 * cos(angle) / (1 + alpha))
         a2[i] = Float((1 - alpha) / (1 + alpha))
@@ -44,9 +45,9 @@ private struct FrequencyBands {
     let seconds = Float(Double(count) / rate)
     let attack = 1 - exp(-seconds / 0.013)
     let release = 1 - exp(-seconds / 0.092)
-    for i in 0..<16 {
+    for i in 0..<Bands.scalarCount {
       let rms = sqrt(power[i] / Float(count))
-      let level = min(1, max(0, sqrt(rms) * (2.55 + Float(i) * 0.115) - 0.045))
+      let level = min(1, max(0, sqrt(rms) * (2.55 + Float(i) * (Bands.scalarCount == 4 ? 0.45 : 0.115)) - 0.045))
       envelope[i] += (level - envelope[i]) * (level > envelope[i] ? attack : release)
     }
     return envelope
@@ -54,6 +55,7 @@ private struct FrequencyBands {
 }
 
 struct PulseFrame {
+  var bars = SIMD4<Float>.zero
   var levels = SIMD32<Float>.zero
   var travel = 0.0
   var left = SIMD16<Float>.zero
@@ -62,37 +64,50 @@ struct PulseFrame {
 
 // Each playback source owns its history, so late callbacks cannot affect the next song.
 final class PlaybackPulse: Sendable {
+  enum Demand: Int, Sendable { case off, meter, spectrum }
+
   private struct History: Sendable {
     var current = PulseFrame()
     var previous = PulseFrame()
-    var left = FrequencyBands()
-    var right = FrequencyBands()
+    var left = FrequencyBands<SIMD16<Float>>()
+    var right = FrequencyBands<SIMD16<Float>>()
+    var smallLeft = FrequencyBands<SIMD4<Float>>()
+    var smallRight = FrequencyBands<SIMD4<Float>>()
     var last = 0.0
     var interval = 0.0
-    var enabled = true
+    var demand: Demand = .spectrum
   }
   private let history: OSAllocatedUnfairLock<History>
-  init(enabled: Bool = true) {
-    history = OSAllocatedUnfairLock(initialState: History(enabled: enabled))
+  init(demand: Demand = .spectrum) {
+    history = OSAllocatedUnfairLock(initialState: History(demand: demand))
   }
 
-  func reset(enabled: Bool = true) {
-    history.withLock { $0 = History(enabled: enabled) }
+  var demand: Demand { history.withLock { $0.demand } }
+
+  func setDemand(_ demand: Demand) {
+    history.withLock {
+      if $0.demand != demand { $0 = History(demand: demand) }
+    }
+  }
+
+  func reset() {
+    history.withLock { $0 = History(demand: $0.demand) }
   }
 
   // Called from the audio callback. Never wait for the UI or retain PCM buffers.
   func measure(_ buffers: UnsafePointer<AudioBufferList>, frames: Int, rate: Double) {
     guard frames > 0, (8000...384000).contains(rate) else { return }
     let audio = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: buffers))
-    let windows = max(1, Int((Double(frames) / rate / 0.023).rounded()))
-    let step = (frames + windows - 1) / windows
     _ = history.withLockIfAvailable { state in
-      guard state.enabled else { return }
+      guard state.demand != .off else { return }
+      let windows = max(1, Int((Double(frames) / rate / 0.023).rounded()))
+      let step = (frames + windows - 1) / windows
       state.previous = state.current
       state.interval = min(0.1, Double(frames) / rate)
       for start in stride(from: 0, to: frames, by: step) {
         let length = min(step, frames - start)
         var rms: Float = 0
+        var bars = SIMD4<Float>.zero
         var measured = 0
         for buffer in audio {
           let channels = Int(buffer.mNumberChannels)
@@ -100,11 +115,22 @@ final class PlaybackPulse: Sendable {
             (start + length) * channels <= Int(buffer.mDataByteSize) / MemoryLayout<Float>.size
           else { continue }
           let samples = data.assumingMemoryBound(to: Float.self) + start * channels
-          var level: Float = 0
-          vDSP_rmsqv(samples, 1, &level, vDSP_Length(length * channels))
-          if level.isFinite { rms = max(rms, level) }
+          if state.demand == .spectrum {
+            var level: Float = 0
+            vDSP_rmsqv(samples, 1, &level, vDSP_Length(length * channels))
+            if level.isFinite { rms = max(rms, level) }
+          }
           for channel in 0..<min(2 - measured, channels) {
-            if measured == 0 {
+            if state.demand == .meter {
+              if measured == 0 {
+                bars = state.smallLeft.measure(
+                  samples + channel, stride: channels, count: length, rate: rate)
+              } else {
+                let right = state.smallRight.measure(
+                  samples + channel, stride: channels, count: length, rate: rate)
+                for i in 0..<4 { bars[i] = max(bars[i], right[i]) }
+              }
+            } else if measured == 0 {
               state.current.left = state.left.measure(
                 samples + channel, stride: channels, count: length, rate: rate)
             } else {
@@ -114,8 +140,17 @@ final class PlaybackPulse: Sendable {
             measured += 1
           }
         }
+        if state.demand == .meter {
+          state.current.bars = bars
+          continue
+        }
         if measured == 0 { state.current.left = .zero }
         if measured < 2 { state.current.right = state.current.left }
+        // During a transition both the list and spectrum can be on screen.
+        for i in 0..<16 {
+          bars[i / 4] = max(bars[i / 4], state.current.left[i], state.current.right[i])
+        }
+        state.current.bars = bars
         // Compress peaks, keep silence flat, soften the falling edge.
         let value = min(1, max(0, sqrt(rms) * 1.85 - 0.025))
         let previous = state.current.levels[0]
@@ -143,6 +178,7 @@ final class PlaybackPulse: Sendable {
     if smooth, age < interval {
       let t = Float(age / interval)
       return PulseFrame(
+        bars: previous.bars + (current.bars - previous.bars) * t,
         levels: previous.levels + (current.levels - previous.levels) * t,
         travel: previous.travel + (current.travel - previous.travel) * Double(t),
         left: previous.left + (current.left - previous.left) * t,
@@ -150,7 +186,7 @@ final class PlaybackPulse: Sendable {
     }
     let fade = Float(max(0, min(1, (0.4 - age) / 0.22)))
     return PulseFrame(
-      levels: current.levels * fade, travel: current.travel,
+      bars: current.bars * fade, levels: current.levels * fade, travel: current.travel,
       left: current.left * fade, right: current.right * fade)
   }
 

@@ -228,7 +228,7 @@ struct PersonalRow: View {
 private struct ContinueTime: View {
   @Environment(Player.self) var player
   var body: some View {
-    Text(clock(player.progress.elapsed) + " / " + clock(player.progress.duration))
+    Text(clock(player.progress.displaySecond) + " / " + clock(player.progress.duration))
       .monospacedDigit().foregroundStyle(.secondary)
   }
 }

@@ -1,6 +1,51 @@
 import MetalKit
 import SwiftUI
 
+// Budget only the rendering surface. Physics and audio retain their own clocks.
+struct WaterQuality: Equatable {
+  let scale: CGFloat
+  let fps: Int
+
+  static func choose(
+    width: CGFloat, lowPower: Bool, thermal: ProcessInfo.ThermalState, busy: Bool
+  ) -> Self {
+    if thermal == .critical { return Self(scale: 1, fps: 15) }
+    if thermal == .serious || lowPower || busy { return Self(scale: 1.5, fps: 20) }
+    if width < 430 { return Self(scale: 1.75, fps: 24) }
+    return Self(scale: 2, fps: 30)
+  }
+}
+
+struct WaterFrameLoad {
+  private var last = 0.0
+  private var debt = 0
+  private var recoverAfter = 0.0
+  private(set) var busy = false
+
+  // A single late frame or a pause must not trigger a texture resize.
+  mutating func record(at now: Double, fps: Int) -> Bool {
+    defer { last = now }
+    let interval = now - last
+    guard last > 0, interval > 0, interval < 0.5 else {
+      debt = 0
+      return false
+    }
+    let late = interval * Double(fps) > 1.5
+    debt = min(12, max(0, debt + (late ? 2 : -1)))
+    if debt >= 12 {
+      recoverAfter = now + 12
+      if !busy {
+        busy = true
+        return true
+      }
+    } else if busy && debt == 0 && now >= recoverAfter {
+      busy = false
+      return true
+    }
+    return false
+  }
+}
+
 struct WaterSpectrum: View {
   @Environment(Player.self) private var player
   @Environment(\.colorScheme) private var scheme
@@ -46,12 +91,44 @@ private struct WaterSurface: NSViewRepresentable {
 
   func makeCoordinator() -> Painter { Painter() }
 
-  // Supersample at 1x so the narrow bevels and prism edges stay smooth.
   final class SurfaceView: MTKView {
+    var load = WaterFrameLoad()
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      let center = NotificationCenter.default
+      center.removeObserver(self, name: .NSProcessInfoPowerStateDidChange, object: nil)
+      center.removeObserver(self, name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+      guard window != nil else { return }
+      for name in [Notification.Name.NSProcessInfoPowerStateDidChange,
+                   ProcessInfo.thermalStateDidChangeNotification] {
+        center.addObserver(self, selector: #selector(systemChanged), name: name, object: nil)
+      }
+      applyBudget()
+    }
+
+    @objc nonisolated private func systemChanged() {
+      DispatchQueue.main.async { [weak self] in self?.applyBudget() }
+    }
+
     override func layout() {
       super.layout()
-      let size = CGSize(width: ceil(bounds.width * 2), height: ceil(bounds.height * 2))
-      if size != drawableSize, size.width > 0, size.height > 0 { drawableSize = size }
+      applyBudget()
+    }
+
+    func applyBudget() {
+      guard bounds.width > 0, bounds.height > 0 else { return }
+      let info = ProcessInfo.processInfo
+      let budget = WaterQuality.choose(
+        width: bounds.width, lowPower: info.isLowPowerModeEnabled,
+        thermal: info.thermalState, busy: load.busy)
+      if preferredFramesPerSecond != budget.fps { preferredFramesPerSecond = budget.fps }
+      let size = CGSize(
+        width: ceil(bounds.width * budget.scale), height: ceil(bounds.height * budget.scale))
+      if size != drawableSize {
+        drawableSize = size
+        if isPaused { needsDisplay = true }
+      }
     }
   }
 
@@ -104,8 +181,14 @@ private struct WaterSurface: NSViewRepresentable {
     func mtkView(_ view: MTKView, drawableSizeWillChange size: CGSize) {}
 
     func draw(in view: MTKView) {
-      guard let scene = surface,
-        let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
+      guard let scene = surface else { return }
+      if scene.active, let target = view as? SurfaceView {
+        let fps = max(1, target.preferredFramesPerSecond)
+        if target.load.record(at: CACurrentMediaTime(), fps: fps) {
+          target.needsLayout = true
+        }
+      }
+      guard let pass = view.currentRenderPassDescriptor, let drawable = view.currentDrawable,
         let buffer = scene.renderer.queue.makeCommandBuffer()
       else { return }
       let width = drawable.texture.width
@@ -121,9 +204,13 @@ private struct WaterSurface: NSViewRepresentable {
         ink: ink, light: light, dark: scene.dark)
       buffer.present(drawable)
       buffer.commit()
-      if !scene.active && !motion.settling && !view.isPaused {
-        view.isPaused = true
-        view.enableSetNeedsDisplay = true
+      if !scene.active && !motion.settling {
+        if !view.isPaused {
+          view.isPaused = true
+          view.enableSetNeedsDisplay = true
+        }
+        // The committed command buffer retains the texture until it finishes.
+        self.reflection = nil
       }
     }
   }
