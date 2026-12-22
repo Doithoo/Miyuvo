@@ -118,6 +118,21 @@ struct CollectionData: Codable {
   }
 }
 
+enum FallbackMove {
+  case up, down, first, last
+
+  func destination(from index: Int, count: Int) -> Int? {
+    guard (0..<count).contains(index) else { return nil }
+    let target = switch self {
+    case .up: index - 1
+    case .down: index + 1
+    case .first: 0
+    case .last: count - 1
+    }
+    return target != index && (0..<count).contains(target) ? target : nil
+  }
+}
+
 @Observable @MainActor final class Library {
   // Commands and the window toolbar only need these transitions, not the
   // destination or every mutation of the back and forward stacks.
@@ -443,13 +458,32 @@ struct CollectionData: Codable {
       successes[id].map { " · 上次成功 " + $0.formatted(date: .abbreviated, time: .shortened) } ?? ""
     return (sourceStatus[id] ?? "尚未验证") + when + (capabilities[id] ?? "")
   }
-  /// Snapshot the configured order. Recheck consent before using each script.
-  func fallbackSources(after primary: Script) -> [Script] {
-    var seen: Set<String> = [primary.id]
+  private var selectedFallbacks: [Script] {
+    var seen = Set<String>()
     return fallbackIDs.compactMap { id in
       guard seen.insert(id).inserted else { return nil }
       return scripts.first { $0.id == id }
     }
+  }
+
+  /// Snapshot the configured order. Recheck consent before using each script.
+  func fallbackSources(after primary: Script) -> [Script] {
+    selectedFallbacks.filter { $0.id != primary.id }
+  }
+
+  func moveFallback(_ id: String, _ move: FallbackMove) {
+    guard let primary = active else { return }
+    var order = selectedFallbacks.map(\.id)
+    // A previous backup can temporarily be the primary. Keep its saved slot.
+    let hidden = order.firstIndex(of: primary.id)
+    if let hidden { order.remove(at: hidden) }
+    guard let index = order.firstIndex(of: id),
+      let target = move.destination(from: index, count: order.count)
+    else { return }
+    order.remove(at: index)
+    order.insert(id, at: target)
+    if let hidden { order.insert(primary.id, at: hidden) }
+    fallbackIDs = order
   }
 
   func allows(_ script: Script, primary: Script) -> Bool {

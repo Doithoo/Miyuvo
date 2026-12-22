@@ -105,7 +105,7 @@ enum Setting: CaseIterable {
     case .blocks: (.playback, "自动跳过的歌曲与艺人", "屏蔽 解除屏蔽")
     case .sourceImport: (.playback, "自定义音源", "选择脚本 从链接导入 在线导入 从LX迁移 导入LX歌单 读取LX音源")
     case .source: (.playback, "播放音源", "自定义音源 停用 主音源")
-    case .manage: (.playback, "管理已导入的音源", "备用音源 查看来源 移除当前音源 置顶 移除脚本")
+    case .manage: (.playback, "管理已导入的音源", "备用音源排序 音源顺序 音源优先级 上移 下移 置顶 置底 查看来源 移除当前音源 移除脚本")
     case .quality: (.playback, "首选音质", "播放音质 128kbps 320kbps FLAC")
     case .match: (.playback, "原平台失败时匹配其他曲库的同一版本", "跨平台")
     case .output: (.sound, "音频设备", "播放输出 输出设备 跟随系统")

@@ -16,6 +16,8 @@ enum QualityLabel {
 
 struct SourceSettings: View {
   @Environment(Library.self) private var lib
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.settingSpotlight) private var spotlight
   @State private var link = false
   @State private var importing = false
   @State private var status = ""
@@ -85,30 +87,7 @@ struct SourceSettings: View {
           Text("在「设置 → 网络」测试取址，再双击一首歌。实际起播后这里会显示成功时间。").font(.callout).foregroundStyle(.secondary)
         }
       }
-      if !otherSources.isEmpty {
-        let heading = lib.active == nil ? "管理已导入的音源" : "备用音源 · \(enabledIDs.count)"
-        Button {
-          expanded.toggle()
-        } label: {
-          HStack(spacing: 6) {
-            Image(systemName: expanded ? "chevron.down" : "chevron.right")
-              .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
-              .frame(width: 10).accessibilityHidden(true)
-            Text(heading)
-            Spacer(minLength: 0)
-          }.frame(minHeight: 24).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityLabel(heading)
-          .accessibilityValue(expanded ? "已展开" : "已收起")
-        if expanded {
-          if lib.active != nil {
-            Text("播放或下载失败时，会按顺序向已勾选的备用音源发送歌曲信息。只勾选你信任的音源，取消勾选会保留音源。")
-              .font(.callout).foregroundStyle(.secondary)
-          }
-          ForEach(otherSources) { script in
-            sourceRow(script)
-          }
-        }
-      }
+      backupList
       Picker("首选音质", selection: $lib.quality) {
         ForEach(QualityLabel.choices, id: \.self) { Text(QualityLabel.display($0)).tag($0) }
       }.setting(.quality)
@@ -119,6 +98,9 @@ struct SourceSettings: View {
     }
     .onChange(of: lib.scripts, initial: true) {
       duplicates = Script.duplicateIDs(in: lib.scripts)
+    }
+    .onChange(of: spotlight, initial: true) {
+      if spotlight == .manage { expanded = true }
     }
     .sheet(item: $inspecting) { source in
       SourceDetails(source: source) { report($0) }
@@ -149,21 +131,49 @@ struct SourceSettings: View {
     } catch { report(error.localizedDescription, failed: true) }
   }
 
-  private var enabledIDs: [String] {
-    lib.fallbackIDs.filter { $0 != lib.activeID }
-  }
-
-  private var otherSources: [Script] {
-    let order = enabledIDs
-    let primary = lib.active?.id
-    return lib.scripts.filter { $0.id != primary }.sorted {
-      (order.firstIndex(of: $0.id) ?? Int.max) < (order.firstIndex(of: $1.id) ?? Int.max)
+  @ViewBuilder private var backupList: some View {
+    let primary = lib.active
+    let enabled = primary.map { lib.fallbackSources(after: $0) } ?? []
+    let ranks = Dictionary(uniqueKeysWithValues: enabled.enumerated().map { ($1.id, $0) })
+    let others = lib.scripts.filter { $0.id != primary?.id && ranks[$0.id] == nil }
+    if !enabled.isEmpty || !others.isEmpty {
+      let heading = primary == nil ? "管理已导入的音源" : "备用音源 · \(enabled.count)"
+      Button {
+        expanded.toggle()
+      } label: {
+        HStack(spacing: 6) {
+          Image(systemName: expanded ? "chevron.down" : "chevron.right")
+            .font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            .frame(width: 10).accessibilityHidden(true)
+          Text(heading)
+          Spacer(minLength: 0)
+        }.frame(minHeight: 24).contentShape(Rectangle())
+      }.buttonStyle(.plain).accessibilityLabel(heading)
+        .accessibilityValue(expanded ? "已展开" : "已收起")
+      if expanded {
+        if primary != nil {
+          Text("播放或下载失败时，会依次向已勾选的音源发送歌曲信息。请只勾选可信音源。\n点击箭头调整顺序，或右键点按音源置顶、置底。")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        ForEach(enabled + others) { script in
+          sourceRow(script, rank: ranks[script.id], count: enabled.count)
+        }
+      }
     }
   }
 
-  private func sourceRow(_ script: Script) -> some View {
+  private func move(_ script: Script, _ direction: FallbackMove) {
+    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+      lib.moveFallback(script.id, direction)
+    }
+  }
+
+  private func sourceRow(_ script: Script, rank: Int?, count: Int) -> some View {
     let label = lib.sourceLabel(script)
     let health = lib.health(script.id)
+    let canMoveUp = rank.flatMap { FallbackMove.up.destination(from: $0, count: count) } != nil
+    let canMoveDown = rank.flatMap { FallbackMove.down.destination(from: $0, count: count) } != nil
+    let buttonSize: CGFloat = 26
     return HStack(spacing: 8) {
       if lib.active != nil {
         Toggle(
@@ -171,8 +181,11 @@ struct SourceSettings: View {
           isOn: Binding(
             get: { lib.fallbackIDs.contains(script.id) },
             set: { enabled in
-              lib.fallbackIDs.removeAll { $0 == script.id }
-              if enabled { lib.fallbackIDs.append(script.id) }
+              if enabled {
+                if !lib.fallbackIDs.contains(script.id) { lib.fallbackIDs.append(script.id) }
+              } else {
+                lib.fallbackIDs.removeAll { $0 == script.id }
+              }
             })
         ).toggleStyle(.checkbox).lineLimit(2).layoutPriority(1).hoverHint(label)
       } else {
@@ -183,17 +196,37 @@ struct SourceSettings: View {
         Image(systemName: "square.on.square").foregroundStyle(.secondary)
           .accessibilityLabel("脚本内容重复").hoverHint("脚本内容重复，可在来源详情中核对")
       }
-      Text(health).font(.caption).foregroundStyle(.secondary).lineLimit(1).hoverHint(health)
-      if lib.active != nil, lib.fallbackIDs.contains(script.id), enabledIDs.first != script.id {
-        Button("置顶") {
-          lib.fallbackIDs.removeAll { $0 == script.id }
-          lib.fallbackIDs.insert(script.id, at: 0)
-        }.fixedSize()
+      Text(lib.sourceStatus[script.id] ?? "尚未验证")
+        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+        .accessibilityLabel(health).hoverHint(health)
+      if count > 1 {
+        if let rank {
+          HStack(spacing: 0) {
+            Glyph("chevron.up", "上移「\(label)」", 11, diameter: buttonSize) { move(script, .up) }
+              .disabled(!canMoveUp)
+            Glyph("chevron.down", "下移「\(label)」", 11, diameter: buttonSize) { move(script, .down) }
+              .disabled(!canMoveDown)
+          }.foregroundStyle(.secondary).fixedSize()
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("第 \(rank + 1) 位，共 \(count) 个备用音源")
+        } else {
+          Color.clear.frame(width: buttonSize * 2, height: buttonSize).accessibilityHidden(true)
+        }
       }
       Glyph("info.circle", "查看来源「\(label)」", 13) { inspecting = script }
         .foregroundStyle(.secondary).fixedSize()
       Glyph("trash", "移除音源「\(label)」", 12) { removing = script }
         .foregroundStyle(.secondary).fixedSize()
+    }
+    .contentShape(Rectangle())
+    .contextMenu {
+      if rank != nil, count > 1 {
+        Button("上移", systemImage: "chevron.up") { move(script, .up) }.disabled(!canMoveUp)
+        Button("下移", systemImage: "chevron.down") { move(script, .down) }.disabled(!canMoveDown)
+        Divider()
+        Button("置顶", systemImage: "arrow.up.to.line") { move(script, .first) }.disabled(!canMoveUp)
+        Button("置底", systemImage: "arrow.down.to.line") { move(script, .last) }.disabled(!canMoveDown)
+      }
     }
   }
 }

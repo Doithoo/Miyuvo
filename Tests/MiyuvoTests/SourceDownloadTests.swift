@@ -104,6 +104,35 @@ final class SourceDownloadTests: XCTestCase {
     XCTAssertEqual(library.active?.script, changed[0].script)
   }
 
+  @MainActor func testMovingSameNamedBackupsPersistsOnlyTheirPriority() throws {
+    let suite = "MiyuvoTests." + UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    let dir = FileManager.default.temporaryDirectory.appending(path: suite)
+    defer {
+      defaults.removePersistentDomain(forName: suite)
+      try? FileManager.default.removeItem(at: dir)
+    }
+    let library = Library(root: dir, searchDefaults: defaults)
+    let sources = ["主音源", "山谷", "海岸", "山谷", "远方"].enumerated().map {
+      Script(id: String($0.offset), name: $0.element, script: "// sample \($0.offset)")
+    }
+    try library.mergeSources(sources)
+    library.activeID = "0"
+    library.fallbackIDs = ["1", "2", "3"]
+    library.sourceStatus = ["3": "最近播放成功"]
+    library.moveFallback("3", .first)
+    library.moveFallback("1", .down)
+    let restored = Library(root: dir, searchDefaults: defaults)
+    XCTAssertEqual(restored.fallbackIDs, ["3", "2", "1"])
+    XCTAssertEqual(defaults.string(forKey: "source"), "0")
+    XCTAssertEqual(restored.scripts, sources)
+    XCTAssertEqual(restored.sourceLabel(sources[3]), "山谷（2）")
+    XCTAssertEqual(restored.sourceStatus["3"], "最近播放成功")
+    for term in ["备用音源", "音源排序", "上移", "下移", "置顶", "置底"] {
+      XCTAssertTrue(Setting.results(term).contains(.manage))
+    }
+  }
+
   @MainActor func testRemoveIndividualSourcesAndKeepFallbackOrder() throws {
     let suite = "MiyuvoTests." + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

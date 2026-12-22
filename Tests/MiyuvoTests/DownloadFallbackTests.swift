@@ -36,6 +36,68 @@ import XCTest
     try await waitFor { store.jobs.isEmpty || store.jobs.first?.error != nil }
   }
 
+  func testFallbackMovesMatchPlaybackAndDownloadOrder() async throws {
+    let lib = fixture()
+    let player = Player(lib, system: false)
+    defer {
+      player.shutdown()
+      try? FileManager.default.removeItem(at: lib.root)
+    }
+    lib.fallbackIDs = ["b", "c", "d", "e"]
+    lib.moveFallback("d", .up)
+    XCTAssertEqual(lib.fallbackIDs, ["b", "d", "c", "e"])
+    lib.moveFallback("b", .down)
+    XCTAssertEqual(lib.fallbackIDs, ["d", "b", "c", "e"])
+    lib.moveFallback("e", .first)
+    XCTAssertEqual(lib.fallbackIDs, ["e", "d", "b", "c"])
+    lib.moveFallback("b", .last)
+    XCTAssertEqual(lib.fallbackIDs, ["e", "d", "c", "b"])
+
+    var plays = [String]()
+    var downloads = [String]()
+    player.resolveStream = { request in
+      plays.append(request.source.id)
+      throw Problem("取址失败")
+    }
+    lib.downloads.resolveStream = { request in
+      downloads.append(request.source.id)
+      throw Problem("取址失败")
+    }
+    player.play([song])
+    try await waitFor { player.failure != nil }
+    lib.downloads.enqueue([song])
+    try await finish(lib.downloads)
+    XCTAssertEqual(plays, ["a", "e", "d", "c", "b"])
+    XCTAssertEqual(downloads, plays)
+    XCTAssertEqual(lib.activeID, "a")
+  }
+
+  func testFallbackMovesRespectBoundariesAndHiddenPrimary() throws {
+    let lib = fixture()
+    defer { try? FileManager.default.removeItem(at: lib.root) }
+    let previous = lib.fallbackIDs
+    lib.moveFallback("a", .down)
+    lib.moveFallback("off", .first)
+    lib.moveFallback("missing", .up)
+    lib.moveFallback("c", .up)
+    lib.moveFallback("b", .down)
+    XCTAssertEqual(lib.fallbackIDs, previous)
+    lib.moveFallback("c", .down)
+    XCTAssertEqual(lib.fallbackSources(after: try XCTUnwrap(lib.active)).map(\.id), ["b", "c"])
+    lib.fallbackIDs = ["c", "a", "d", "b"]
+    lib.moveFallback("d", .up)
+    XCTAssertEqual(lib.fallbackIDs, ["d", "a", "c", "b"])
+    lib.activeID = "d"
+    XCTAssertEqual(lib.fallbackSources(after: try XCTUnwrap(lib.active)).map(\.id), ["a", "c", "b"])
+    lib.activeID = ""
+    lib.moveFallback("b", .first)
+    XCTAssertEqual(lib.fallbackIDs, ["d", "a", "c", "b"])
+    lib.activeID = "a"
+    lib.fallbackIDs = ["b"]
+    for action in [FallbackMove.up, .down, .first, .last] { lib.moveFallback("b", action) }
+    XCTAssertEqual(lib.fallbackIDs, ["b"])
+  }
+
   func testOrderedFailureAndManualRetryAfterRelaunch() async throws {
     let lib = fixture()
     let root = lib.root
