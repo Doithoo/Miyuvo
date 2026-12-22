@@ -95,7 +95,7 @@ struct SearchBox: View {
     .frame(width: width, height: toolbar ? 34 : role == .settings ? 32 : 30)
     .background {
       if toolbar {
-        Color.clear.miyuvoGlass(radius).background(SearchBounds(focus: focus))
+        Color.clear.miyuvoGlass(in: shape).background(SearchBounds(focus: focus))
       } else {
         shape.fill(.primary.opacity(focused ? 0.035 : hot ? 0.085 : 0.055))
       }
@@ -261,8 +261,8 @@ struct SearchScopes: View {
         .foregroundStyle(active ? accent : Color(nsColor: .labelColor))
         .frame(maxWidth: .infinity).frame(height: 29)
         .background(active ? accent.opacity(0.13) : .clear, in: Capsule())
-        .contentShape(Capsule())
-    }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    }.buttonStyle(ControlButtonStyle(shape: Capsule(), tint: active ? accent : .primary))
+      .accessibilityAddTraits(active ? .isSelected : [])
   }
 }
 

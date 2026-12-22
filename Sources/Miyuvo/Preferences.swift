@@ -84,8 +84,8 @@ struct Preferences: View {
                     Text(item.tab.item.0 + " ›").font(.caption).foregroundStyle(.secondary)
                     Text(item.title).font(.system(size: 13)).lineLimit(2)
                   }.frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 6).padding(.horizontal, 8).contentShape(Rectangle())
-                }.buttonStyle(.plain).modifier(ControlHover())
+                    .padding(.vertical, 6).padding(.horizontal, 8)
+                }.buttonStyle(ControlButtonStyle(shape: RoundedRectangle(cornerRadius: 7)))
                   .accessibilityLabel(item.tab.item.0 + " › " + item.title)
               }
             } else {

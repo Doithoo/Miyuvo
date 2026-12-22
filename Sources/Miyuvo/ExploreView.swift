@@ -1,15 +1,18 @@
 import SwiftUI
 
 extension View {
-  @ViewBuilder func miyuvoGlass(_ radius: CGFloat, backingOpacity: Double = 0.18) -> some View {
-    let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+  func miyuvoGlass(_ radius: CGFloat) -> some View {
+    miyuvoGlass(in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+  }
+
+  @ViewBuilder func miyuvoGlass(in shape: some InsettableShape, backingOpacity: Double = 0.18) -> some View {
     if #available(macOS 26.0, *) {
       self.foregroundStyle(Color(nsColor: .labelColor), Color(nsColor: .secondaryLabelColor))
         .background(Color(nsColor: .windowBackgroundColor).opacity(backingOpacity), in: shape)
         .glassEffect(.regular, in: shape)
     } else {
       self.background(.regularMaterial, in: shape)
-        .overlay(shape.strokeBorder(.primary.opacity(0.08)))
+        .overlay(shape.strokeBorder(.primary.opacity(0.08)).allowsHitTesting(false))
     }
   }
 }
@@ -241,7 +244,8 @@ struct ExploreView: View {
       }.menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize().tint(.primary)
         .font(.system(size: 12, weight: .medium)).padding(.horizontal, 10).frame(height: 25)
         .background(.primary.opacity(0.06), in: Capsule())
-        .accessibilityLabel("浏览平台，\(feed.source.rawValue)").hoverHint("切换浏览平台")
+        .modifier(ControlHover(shape: Capsule(), hint: "切换浏览平台"))
+        .accessibilityLabel("浏览平台，\(feed.source.rawValue)")
       Spacer()
       if page == .browse {
         Menu {
@@ -341,7 +345,8 @@ struct ExploreView: View {
                 .system(size: 14, weight: .medium)
               ).foregroundStyle(.white).frame(width: 32, height: 32).background(
                 .black.opacity(0.48), in: Circle())
-            }.buttonStyle(.plain).padding(9).hoverHint(playRequest == item ? "取消加载" : "播放歌单")
+            }.controlButton(playRequest == item ? "取消加载" : "播放歌单", in: Circle(), tint: .white)
+              .padding(9)
           }
         }.animation(
           reduceMotion ? nil : Design.hover, value: hovering == item || playRequest == item
@@ -489,8 +494,9 @@ struct ChartPreview: View {
         )
         .frame(width: 30, height: 30).background(.white.opacity(0.22), in: Circle())
         .overlay(Circle().strokeBorder(.white.opacity(0.32)))
-      }.buttonStyle(ArtworkButton()).controlHint(
-        (request == shelf ? "取消加载 " : songs?.isEmpty == false ? "播放 " : "查看 ") + shelf.title
+      }.controlButton(
+        (request == shelf ? "取消加载 " : songs?.isEmpty == false ? "播放 " : "查看 ") + shelf.title,
+        in: Circle(), tint: .white
       ).padding(14)
     }
   }

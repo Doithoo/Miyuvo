@@ -141,23 +141,30 @@ struct HintTiming {
     window.orderFrontRegardless()
   }
 }
-private struct HoverHint: ViewModifier {
+struct HoverHint: ViewModifier {
   @Environment(\.colorScheme) private var scheme
   @State private var id = UUID()
   let text: String
+  var tracked: Bool?
+  private func update(_ inside: Bool) {
+    if inside {
+      HintPresenter.shared.enter(id, text, dark: scheme == .dark)
+    } else {
+      HintPresenter.shared.leave(id)
+    }
+  }
+
   func body(content: Self.Content) -> some View {
-    content.accessibilityHint(Text(verbatim: text))
-      .onHover { inside in
-        if inside {
-          HintPresenter.shared.enter(id, text, dark: scheme == .dark)
-        } else {
-          HintPresenter.shared.leave(id)
-        }
-      }
+    let target = content.accessibilityHint(Text(verbatim: text))
       .onChange(of: text) { _, value in
         HintPresenter.shared.update(id, value, dark: scheme == .dark)
       }
       .onDisappear { HintPresenter.shared.leave(id) }
+    if let tracked {
+      target.onChange(of: tracked) { _, inside in update(inside) }
+    } else {
+      target.onHover(perform: update)
+    }
   }
 }
 extension View {
@@ -177,10 +184,10 @@ struct MoreActions<Actions: View>: View {
       DeferredActions(build: actions)
     } label: {
       Image(systemName: "ellipsis").font(.system(size: 13, weight: .medium))
-        .frame(width: MoreMenuLayout.side, height: MoreMenuLayout.side).contentShape(Rectangle())
+        .frame(width: MoreMenuLayout.side, height: MoreMenuLayout.side).contentShape(Circle())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
       .frame(width: MoreMenuLayout.side, height: MoreMenuLayout.side).tint(.secondary)
-      .modifier(ControlHover()).controlHint(title)
+      .controlMenu(title, in: Circle())
   }
 }
 

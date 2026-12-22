@@ -387,51 +387,42 @@ extension View {
   }
 }
 
-struct ControlHover: ViewModifier {
-  @Environment(\.isEnabled) private var enabled
-  @State private var hover = false
-
-  func body(content: Self.Content) -> some View {
-    content.background(
-      Color.primary.opacity(enabled && hover ? 0.08 : 0), in: RoundedRectangle(cornerRadius: 7)
-    ).onHover { hover = $0 }
-  }
-}
-
 struct Glyph<Icon: View>: View {
   let shortcut: String?
   let icon: Icon
   var label: String
   var size: CGFloat = 15
+  let diameter: CGFloat
   let weight: Font.Weight
   var action: () -> Void
   init(
     _ icon: String, _ label: String, _ size: CGFloat = 15, weight: Font.Weight = .medium,
-    shortcut: String? = nil,
+    diameter: CGFloat? = nil, shortcut: String? = nil,
     action: @escaping () -> Void
   ) where Icon == Image {
     self.init(
-      icon: Image(systemName: icon), label, size, weight: weight, shortcut: shortcut, action: action
+      icon: Image(systemName: icon), label, size, weight: weight, diameter: diameter,
+      shortcut: shortcut, action: action
     )
   }
   init(
     icon: Icon, _ label: String, _ size: CGFloat, weight: Font.Weight = .medium,
-    shortcut: String? = nil,
+    diameter: CGFloat? = nil, shortcut: String? = nil,
     action: @escaping () -> Void
   ) {
     self.shortcut = shortcut
     self.icon = icon
     self.label = label
     self.size = size
+    self.diameter = diameter ?? size + 14
     self.weight = weight
     self.action = action
   }
   var body: some View {
     Button(action: action) {
       icon.font(.system(size: size, weight: weight))
-        .frame(width: size + 14, height: size + 14)
-        .contentShape(Rectangle())
-    }.buttonStyle(.plain).modifier(ControlHover()).controlHint(label, shortcut: shortcut)
+        .frame(width: diameter, height: diameter)
+    }.controlButton(label, in: Circle(), shortcut: shortcut)
   }
 }
 
@@ -793,8 +784,7 @@ struct Sidebar: View {
               Image(systemName: "plus").frame(width: 24, height: 24)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.secondary).fixedSize()
-            .controlHint(
-              "新建歌单或智能歌单")
+            .frame(width: 24, height: 24).controlMenu("新建歌单或智能歌单", in: Circle())
           }.padding(.trailing, 6).foregroundStyle(.secondary).padding(.top, 12)
           ForEach(lib.data.lists.filter { $0.pinned == true }) { list in listRow(list) }
           let remaining = lib.data.lists.filter { $0.pinned != true }
@@ -835,9 +825,8 @@ struct Sidebar: View {
         Spacer(minLength: 0)
         SettingsLink {
           Image(systemName: "gearshape").font(.system(size: 15)).frame(width: 30, height: 30)
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).controlHint("设置", shortcut: "⌘,")
+        .controlButton("设置", in: Circle(), shortcut: "⌘,")
       }.padding(.horizontal, 16).frame(height: 58)
     }.frame(width: sidebarWidth)
       .alert(
@@ -1239,7 +1228,7 @@ struct Shell: View {
       if lib.listening {
         PlaybackTools(immersive: true).accessibilityElement(children: .contain)
           .padding(.horizontal, 7).frame(height: 34)
-          .miyuvoGlass(17, backingOpacity: 0.06)
+          .miyuvoGlass(in: Capsule(), backingOpacity: 0.06)
           .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
         tools
@@ -1251,15 +1240,16 @@ struct Shell: View {
   private var navigation: some View {
     Group {
       if lib.listening {
-        Glyph("chevron.down", "收起正在播放", 14, shortcut: "Esc") { lib.listening = false }
-          .frame(width: 34, height: 34).miyuvoGlass(17)
+        Glyph("chevron.down", "收起正在播放", 14, diameter: 34, shortcut: "Esc") {
+          lib.listening = false
+        }.miyuvoGlass(in: Circle())
           .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
         HStack(spacing: 0) {
           Glyph("chevron.left", "返回", 14, shortcut: "⌘[") { lib.back() }.disabled(!lib.hasPast)
           Glyph("chevron.right", "前进", 14, shortcut: "⌘]") { lib.forward() }.disabled(
             !lib.hasFuture)
-        }.padding(.horizontal, 6).frame(height: 34).miyuvoGlass(18)
+        }.padding(.horizontal, 6).frame(height: 34).miyuvoGlass(in: Capsule())
       }
     }
     .padding(.leading, sidebarWidth + Layout.inset(width - sidebarWidth) - Layout.toolbarOrigin)
@@ -1276,8 +1266,9 @@ struct Shell: View {
       } label: {
         Label("导入音乐", systemImage: "plus")
           .labelStyle(.titleAndIcon).font(.system(size: 12, weight: .medium))
-          .padding(.horizontal, 13).frame(height: 34).contentShape(Capsule())
-      }.buttonStyle(.plain).miyuvoGlass(18).hoverHint("导入本地音乐  ⌘O").padding(.trailing, 4)
+          .padding(.horizontal, 13).frame(height: 34)
+      }.buttonStyle(ControlButtonStyle(shape: Capsule(), hint: "导入本地音乐  ⌘O"))
+        .miyuvoGlass(in: Capsule()).padding(.trailing, 4)
     }
   }
   private func updateToolbarSize() {

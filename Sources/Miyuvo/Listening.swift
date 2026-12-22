@@ -358,9 +358,8 @@ private struct Lyrics: View {
               Label("回到当前歌词", systemImage: "waveform")
                 .font(.system(size: 12, weight: .medium))
                 .padding(.horizontal, 13).frame(height: 30)
-                .contentShape(Capsule())
             }
-            .buttonStyle(.plain).miyuvoGlass(15)
+            .buttonStyle(ControlButtonStyle(shape: Capsule())).miyuvoGlass(in: Capsule())
             .padding(.bottom, 4)
           }
         }

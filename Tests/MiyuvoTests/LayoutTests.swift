@@ -4,6 +4,44 @@ import XCTest
 @testable import Miyuvo
 
 final class LayoutTests: XCTestCase {
+  @MainActor func testRoundToolbarTargetIncludesGlassRimButNotCorners() {
+    let button = Glyph("chevron.down", "收起正在播放", 14, diameter: 34, shortcut: "Esc") {}
+    let side = button.diameter
+    let circle = Circle().path(in: CGRect(x: 0, y: 0, width: side, height: side))
+    let contains = ControlTracking<Circle>.contains
+    XCTAssertTrue(contains(.active(CGPoint(x: 17, y: 17)), circle))
+    XCTAssertTrue(contains(.active(CGPoint(x: 33, y: 17)), circle))
+    for x in [2, 32] {
+      for y in [2, 32] {
+        XCTAssertFalse(contains(.active(CGPoint(x: x, y: y)), circle))
+      }
+    }
+    XCTAssertFalse(contains(.ended, circle))
+    let regular = Glyph("chevron.left", "返回", 14) {}
+    XCTAssertEqual(regular.diameter, 28)
+  }
+
+  @MainActor func testCapsuleTracksFlatEdgesAndRoundedEnds() {
+    let capsule = Capsule().path(in: CGRect(x: 0, y: 0, width: 100, height: 34))
+    let contains = ControlTracking<Capsule>.contains
+    XCTAssertTrue(contains(.active(CGPoint(x: 50, y: 1)), capsule))
+    XCTAssertTrue(contains(.active(CGPoint(x: 99, y: 17)), capsule))
+    XCTAssertFalse(contains(.active(CGPoint(x: 98, y: 2)), capsule))
+    XCTAssertFalse(contains(.ended, capsule))
+  }
+
+  @MainActor func testDisabledControlsNeverHighlightAndPressTakesPriority() {
+    let opacity = ControlHover<Circle>.opacity
+    for increased in [false, true] {
+      XCTAssertEqual(opacity(false, true, true, increased), 0)
+      XCTAssertEqual(opacity(false, true, false, increased), 0)
+      XCTAssertEqual(opacity(true, false, false, increased), 0)
+      XCTAssertGreaterThan(opacity(true, true, false, increased), 0)
+      XCTAssertGreaterThan(opacity(true, true, true, increased), opacity(true, true, false, increased))
+    }
+    XCTAssertGreaterThan(opacity(true, true, false, true), opacity(true, true, false, false))
+  }
+
   @MainActor func testJournalSeparatesBookmarksAndKeepsMonthFreeOfOverlays() throws {
     let moment = Moment(song: Catalog.stations[0], time: 30)
     let lyric = Moment(song: moment.song, time: 30, text: "一句歌词")

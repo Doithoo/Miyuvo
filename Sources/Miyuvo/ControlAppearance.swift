@@ -1,5 +1,87 @@
 import SwiftUI
 
+// AppKit's tracking area includes the square corners even for a circular button.
+// Cache the actual path at layout time. Pointer motion within it needs no view updates.
+struct ControlTracking<Outline: Shape>: ViewModifier {
+  let shape: Outline
+  @Binding var hovering: Bool
+  @State private var region = Path()
+
+  static func contains(_ phase: HoverPhase, in path: Path) -> Bool {
+    guard case .active(let point) = phase else { return false }
+    return path.contains(point)
+  }
+
+  func body(content: Self.Content) -> some View {
+    content.contentShape([.interaction, .focusEffect], shape)
+      .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+        region = shape.path(in: CGRect(origin: .zero, size: size))
+      }
+      .onContinuousHover { phase in
+        let inside = Self.contains(phase, in: region)
+        if hovering != inside { hovering = inside }
+      }
+      .onDisappear { if hovering { hovering = false } }
+  }
+}
+
+// Menus handle presses natively. Other controls also use the outline for press feedback.
+struct ControlHover<Outline: Shape>: ViewModifier {
+  let shape: Outline
+  var pressed = false
+  var tint = Color.primary
+  var hint: String?
+  @Environment(\.isEnabled) private var enabled
+  @Environment(\.colorSchemeContrast) private var contrast
+  @State private var hovering = false
+
+  func body(content: Self.Content) -> some View {
+    let opacity = Self.opacity(
+      enabled: enabled, hovering: hovering, pressed: pressed, increased: contrast == .increased)
+    let target = content.background(tint.opacity(opacity), in: shape)
+      .modifier(ControlTracking(shape: shape, hovering: $hovering))
+    if let hint {
+      target.modifier(HoverHint(text: hint, tracked: hovering && enabled))
+    } else {
+      target
+    }
+  }
+
+  static func opacity(enabled: Bool, hovering: Bool, pressed: Bool, increased: Bool) -> Double {
+    guard enabled else { return 0 }
+    if pressed { return increased ? 0.22 : 0.14 }
+    return hovering ? (increased ? 0.13 : 0.08) : 0
+  }
+}
+
+struct ControlButtonStyle<Outline: Shape>: ButtonStyle {
+  let shape: Outline
+  var tint = Color.primary
+  var hint: String?
+  @Environment(\.isEnabled) private var enabled
+
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .modifier(ControlHover(shape: shape, pressed: configuration.isPressed, tint: tint, hint: hint))
+      .opacity(enabled ? 1 : 0.45)
+  }
+}
+
+extension View {
+  func controlButton(
+    _ label: String, in shape: some Shape, shortcut: String? = nil, tint: Color = .primary
+  ) -> some View {
+    buttonStyle(ControlButtonStyle(
+      shape: shape, tint: tint, hint: shortcut.map { label + "  " + $0 } ?? label
+    )).accessibilityLabel(Text(verbatim: label))
+  }
+
+  func controlMenu(_ label: String, in shape: some Shape, tint: Color = .primary) -> some View {
+    modifier(ControlHover(shape: shape, tint: tint, hint: label))
+      .accessibilityLabel(Text(verbatim: label))
+  }
+}
+
 extension EnvironmentValues {
   // Custom selection and transport controls should recede with their window.
   var activeAccent: Color { appearsActive ? .accentColor : .primary }

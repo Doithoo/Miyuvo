@@ -19,7 +19,7 @@ struct BottomBar: View {
       }
       PlaybackTools(immersive: false).fixedSize(horizontal: true, vertical: false)
     }.padding(.horizontal, 14).frame(height: Layout.playerHeight)
-      .miyuvoGlass(Layout.playerHeight / 2)
+      .miyuvoGlass(in: Capsule())
   }
 
   private var transport: some View {
@@ -39,9 +39,9 @@ struct BottomBar: View {
               .font(.system(size: 20, weight: .semibold))
               .offset(x: player.playing ? 0 : 1)
           }
-        }.frame(width: 32, height: 36).contentShape(Rectangle())
-      }.buttonStyle(ArtworkButton()).modifier(ControlHover()).disabled(player.current == nil)
-        .controlHint(player.playAction, shortcut: "空格")
+        }.frame(width: 32, height: 32)
+      }.controlButton(player.playAction, in: Circle(), shortcut: "空格")
+        .disabled(player.current == nil)
       Glyph("forward.fill", "下一首", 15, shortcut: "⌘→") { player.next() }.disabled(
         !player.canSkip)
       Glyph(player.loop == .one ? "repeat.1" : "repeat", player.loop.hint, 13) {
@@ -57,9 +57,10 @@ struct BottomBar: View {
         Button {
           lib.listening = true
         } label: {
+          let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
           Cover(song.art, 6, seed: song.coverSeed).frame(width: 36, height: 36)
             .overlay {
-              RoundedRectangle(cornerRadius: 6).fill(.black.opacity(0.37))
+              shape.fill(.black.opacity(0.37))
                 .overlay {
                   Image(systemName: "arrow.up.left.and.arrow.down.right")
                     .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
@@ -69,9 +70,9 @@ struct BottomBar: View {
                 .animation(reduceMotion ? nil : Design.hover, value: coverHovered)
                 .allowsHitTesting(false).accessibilityHidden(true)
             }
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.black.opacity(0.06)))
-            .contentShape(Rectangle())
-        }.buttonStyle(ArtworkButton()).onHover { coverHovered = $0 }
+            .overlay(shape.strokeBorder(.black.opacity(0.06)))
+            .modifier(ControlTracking(shape: shape, hovering: $coverHovered))
+        }.buttonStyle(ArtworkButton())
           .onChange(of: lib.listening) { coverHovered = false }
           .controlHint("展开正在播放与歌词")
           .modifier(PlaybackDetailsMenu())
@@ -207,10 +208,10 @@ struct PlaybackTools: View {
     } label: {
       (symbol.map(Image.init(nsImage:)) ?? Image(systemName: "slider.horizontal.3"))
         .font(.system(size: size, weight: .regular))
-        .frame(width: 29, height: 29).contentShape(Rectangle())
+        .frame(width: 29, height: 29).contentShape(Circle())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 29, height: 29)
-      .contentShape(Rectangle()).tint(Design.listeningToolColor)
-      .modifier(ControlHover()).controlHint(hint)
+      .tint(Design.listeningToolColor)
+      .controlMenu(hint, in: Circle())
   }
 
   @ViewBuilder private var sleepChoices: some View {
@@ -238,11 +239,10 @@ struct PlaybackTools: View {
     } label: {
       Image(systemName: player.sleepActive ? "moon.fill" : "moon")
         .font(.system(size: 14))
-        .frame(width: 28, height: 28).contentShape(Rectangle())
+        .frame(width: 28, height: 28).contentShape(Circle())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 28, height: 28)
-      .contentShape(Rectangle())
       .tint(player.sleepActive ? accent : secondary)
-      .modifier(ControlHover()).controlHint(player.sleepHint)
+      .controlMenu(player.sleepHint, in: Circle())
   }
 
   private var speedChoices: some View {
@@ -261,11 +261,10 @@ struct PlaybackTools: View {
       Text(player.speedLabel)
         .font(.system(size: 12, weight: .medium)).monospacedDigit()
         .foregroundStyle(player.speed == 1 ? secondary : accent)
-        .frame(width: 38, height: 28).contentShape(Rectangle())
+        .frame(width: 38, height: 28).contentShape(Capsule())
     }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().frame(width: 38, height: 28)
-      .contentShape(Rectangle())
       .tint(player.speed == 1 ? secondary : accent)
-      .modifier(ControlHover()).controlHint("播放速度 · " + player.speedLabel)
+      .controlMenu("播放速度 · " + player.speedLabel, in: Capsule())
   }
 
   private var volume: some View {
@@ -325,7 +324,7 @@ struct PlayButton: View {
     Button {
       player.toggle()
     } label: {
-      Circle().fill(.primary).frame(width: diameter, height: diameter)
+      Color.clear.frame(width: diameter, height: diameter)
         .overlay {
           Group {
             if player.waiting {
@@ -337,8 +336,10 @@ struct PlayButton: View {
             }
           }.foregroundStyle(Color(nsColor: .textBackgroundColor))
         }
-    }.buttonStyle(ArtworkButton()).disabled(player.current == nil)
-      .controlHint(player.playAction, shortcut: shortcut)
+    }.controlButton(
+      player.playAction, in: Circle(), shortcut: shortcut, tint: Color(nsColor: .textBackgroundColor)
+    )
+    .background(.primary, in: Circle()).disabled(player.current == nil)
   }
 }
 

@@ -1,6 +1,6 @@
 # Miyuvo · 觅悠
 
-读作 Mi–yu–vo，当前版本为 4.6.0。
+读作 Mi–yu–vo，当前版本为 4.6.1。
 
 [下载 Apple Silicon 版](https://github.com/Doithoo/Miyuvo/releases/latest) · [完整更新日志](CHANGELOG.md) · [安装说明](#安装)
 

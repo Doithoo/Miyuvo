@@ -276,7 +276,8 @@ struct TrackOptionsMenu: View {
       .frame(width: 30, height: 30)
       .background(color.opacity(customized ? 0.105 : 0.055), in: Circle())
       .tint(color)
-      .controlHint("筛选、排序与显示选项 · " + scope.rawValue + " · " + order.field.rawValue)
+      .controlMenu("筛选、排序与显示选项 · " + scope.rawValue + " · " + order.field.rawValue,
+        in: Circle(), tint: color)
   }
 
   private func filter(_ value: TrackFilter) -> some View {

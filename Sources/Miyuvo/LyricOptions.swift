@@ -109,15 +109,15 @@ private struct LyricButtonStyle: ButtonStyle {
     }
 
     var body: some View {
+      let shape = RoundedRectangle(cornerRadius: 7, style: .continuous)
       configuration.label
         .font(.system(size: 13, weight: .medium))
         .foregroundStyle(
           enabled ? (reset ? Color.accentColor : Color.primary) : Color.primary.opacity(0.35)
         )
         .frame(width: width, height: 28)
-        .background(fill, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-        .contentShape(Rectangle())
-        .onHover { hover = $0 }
+        .background(fill, in: shape)
+        .modifier(ControlTracking(shape: shape, hovering: $hover))
     }
   }
 }

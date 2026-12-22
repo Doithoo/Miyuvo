@@ -1165,16 +1165,20 @@ struct ListActionStyle: ButtonStyle {
   private struct LabelView: View {
     let configuration: ButtonStyleConfiguration
     @State private var hover = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorSchemeContrast) private var contrast
     var body: some View {
+      let opacity = ControlHover<Capsule>.opacity(
+        enabled: enabled, hovering: hover, pressed: configuration.isPressed,
+        increased: contrast == .increased)
       configuration.label.font(.system(size: 13, weight: .medium))
         .foregroundStyle(
-          hover ? Color.primary : Color(nsColor: .secondaryLabelColor)
+          enabled && hover ? Color.primary : Color(nsColor: .secondaryLabelColor)
         )
         .padding(.horizontal, 9).frame(height: 29)
-        .background(
-          Color.primary.opacity(configuration.isPressed ? 0.14 : hover ? 0.07 : 0), in: Capsule()
-        )
-        .contentShape(Capsule()).onHover { hover = $0 }
+        .background(Color.primary.opacity(opacity), in: Capsule())
+        .modifier(ControlTracking(shape: Capsule(), hovering: $hover))
+        .opacity(enabled ? 1 : 0.45)
     }
   }
 }
