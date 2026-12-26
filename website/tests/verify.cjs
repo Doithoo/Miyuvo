@@ -61,7 +61,7 @@ async function desktop(b) {
   await check(
     () =>
       getComputedStyle(one('#download')).opacity === '1' &&
-      one('.package').href.includes('4870/Miyuvo-4.7.0-arm64.dmg'),
+      one('.package').href.includes('4870/Miyuvo-4.7.1-arm64.dmg'),
   );
   await esc();
   await click('.play');
@@ -256,6 +256,9 @@ async function desktop(b) {
   await click('#faq summary');
   await wait(450);
   await check(() => one('#faq details[open] p').getBoundingClientRect().height > 0);
+  await go('#feedback', 78);
+  await check(() => all('#feedback a').length === 4 &&
+    all('#feedback a').every(a => a.target === '_blank' && a.relList.contains('noopener') && a.relList.contains('noreferrer')));
   await go('footer');
   await wait(400);
   await check(() => Math.abs(playhead.getBoundingClientRect().right - innerWidth) < 1);
@@ -270,7 +273,10 @@ async function desktop(b) {
   await esc();
   await click('footer [data-open=privacy]');
   await esc();
-  log('menu bar demo, catalog links, FAQ, progress, coda, stacked dialogs OK');
+  await click('footer a[href="#feedback"]');
+  await until(() => one('#feedback').getBoundingClientRect().top < 120 && one('#feedback').getBoundingClientRect().top > 0);
+  await check(() => one('#feedback-title').getBoundingClientRect().top > header.getBoundingClientRect().bottom);
+  log('menu bar demo, catalog links, FAQ, feedback, progress, coda, stacked dialogs OK');
   await p.close();
 }
 async function mobile(b) {

@@ -63,6 +63,13 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
         assert links.meta['og:image'] == links.meta['twitter:image']
         assert links.meta['og:image'].removeprefix(site) in files
         assert links.links.count(github) == 3
+        assert 'feedback' in links.ids and '#feedback' in links.links
+        for template in ('review.md', 'bug.md', 'idea.md'):
+            assert (repo / '.github/ISSUE_TEMPLATE' / template).is_file()
+            assert github + '/issues/new?template=' + template in links.links
+        assert github + '/issues?q=is%3Aissue%20label%3Alistening-note' in links.links
+        assert 'labels: "listening-note"' in (repo / '.github/ISSUE_TEMPLATE/review.md').read_text()
+        assert github + '/blob/main/docs/Guide.md' in links.links
         for target in links.links:
             if target.startswith('#'):
                 assert target[1:] in links.ids, target
@@ -70,6 +77,7 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
                 assert target in files or target.startswith(('https://', './')), target
         graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1])
         app, faq = graph['@graph']
+        assert 'aggregateRating' not in app and 'review' not in app
         assert app['downloadUrl'] in links.links and app['softwareVersion'] in app['downloadUrl']
         assert app['description'] == links.meta['description'] == links.meta['og:description']
         assert faq['inLanguage'] == lang and len(faq['mainEntity']) == html.split('id="faq"')[1].split('</section>')[0].count('<details>')

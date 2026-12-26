@@ -7,8 +7,8 @@ from io import BytesIO
 import re
 
 site = Path(__file__).resolve().parent
-dmg = site.parent / 'dist/4.7.0/Miyuvo-4.7.0-arm64.dmg'
-expected = '738cc5df24b016e97845f5cf9fc921a78c71d62cab31d744e67bf4f470559528'
+dmg = site.parent / 'dist/4.7.1/Miyuvo-4.7.1-arm64.dmg'
+expected = 'bf2b50b92ed116d769750fbb5ca2de1e8c4294e8fcd74e93d2ffdc2d4c1b2d10'
 
 class Preview(SimpleHTTPRequestHandler):
     def translate_path(self, path):
@@ -65,6 +65,6 @@ class Preview(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     if not dmg.is_file() or hashlib.sha256(dmg.read_bytes()).hexdigest() != expected:
-        raise SystemExit('Miyuvo 4.7.0 DMG missing or SHA-256 mismatch. Open index.html for a design preview.')
+        raise SystemExit('Miyuvo 4.7.1 DMG missing or SHA-256 mismatch. Open index.html for a design preview.')
     print('Miyuvo · http://127.0.0.1:4870/', flush=True)
     ThreadingHTTPServer(('127.0.0.1', 4870), Preview).serve_forever()

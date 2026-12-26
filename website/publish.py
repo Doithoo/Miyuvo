@@ -160,6 +160,7 @@ Miyuvo {zh.version} runs on Apple silicon Macs with macOS 14 or later. It is ad 
 - [Miyuvo {zh.version}]({REPO}/releases/tag/v{zh.version}): Apple silicon DMG, checksums and release notes.
 - [Source code]({REPO}): SwiftUI, AppKit and AVFoundation.
 - [中文使用指南]({REPO}/blob/main/docs/Guide.md): 本地音乐、播放音源、备份与快捷键。
+- [Reviews and feedback]({PAGES['en']}#feedback) · [Public issues]({REPO}/issues)
 - [Version history]({REPO}/blob/main/CHANGELOG.md)
 """
     return {'index.html': zh.render(), 'en.html': en.render(), 'sitemap.xml': sitemap,

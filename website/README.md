@@ -6,7 +6,7 @@
 
 ## 本机预览
 
-在项目根目录执行 `python3 website/preview.py`，然后访问 [本机预览](http://127.0.0.1:4870/)。服务只监听本机，启动时校验 `dist/4.7.0/Miyuvo-4.7.0-arm64.dmg` 的 SHA-256，并支持 MP3 的按字节读取。缺少安装包时，可以直接打开 `website/index.html` 查看设计。通过文件方式打开时，均衡器只展示曲线，试听保持原声。
+在项目根目录执行 `python3 website/preview.py`，然后访问 [本机预览](http://127.0.0.1:4870/)。服务只监听本机，启动时校验 `dist/4.7.1/Miyuvo-4.7.1-arm64.dmg` 的 SHA-256，并支持 MP3 的按字节读取。缺少安装包时，可以直接打开 `website/index.html` 查看设计。通过文件方式打开时，均衡器只展示曲线，试听保持原声。
 
 ## 体验路径
 
@@ -48,3 +48,5 @@ node website/tests/verify.cjs wk
 - 版本、系统要求、更新日志、校验值与安装说明位于 `index.html`。发版时同步修改 `site.js` 的下载文件名和发行页地址，以及 `preview.py` 中的安装包路径与校验值。
 - `assets/sessions.js` 描述五段试听的顺序、时长和波形。`site.js` 保存场景与试听的对应关系、双语示例和演示资料。增减试听时同步更新 `package.py` 里的文件清单。
 - 六张应用原图来自隔离的 Miyuvo 4.7.0 示例资料库。静态部署只需解压后的文件，不需要构建前端依赖。
+
+听后感使用 GitHub Issues 的 `review.md` 模板和 `listening-note` 标签。浏览链接同时包含已关闭的评价。仅在作者明确同意时，才可在网站署名摘录并链接原文。不要把 GitHub Star 数当作评分。
