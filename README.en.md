@@ -58,15 +58,11 @@ shasum -a 256 ~/Downloads/Miyuvo-4.7.2-arm64.dmg
 
 </details>
 
-## Why I built Miyuvo
-
-What I loved about using LX Music on my Mac was the freedom to choose my own music sources. I wanted a simpler interface that felt at home on macOS, and I wanted to keep the playlists I’d spent time putting together. I built Miyuvo so I could bring both my playlists and my favorite sources along.
-
-**No account required. You choose your sources.** Play local files, explore public Audius tracks or listen to SomaFM radio right away. You don’t need to install LX Music or configure a custom source to get started.
-
 ## Bring your playlists and sources
 
-Press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>,</kbd> to open 播放音源与导入 (Playback Sources and Import). The same controls are available under 设置 → 播放 → 自定义音源.
+**No account required.** Drag in local music files, explore public Audius tracks or listen to SomaFM radio without installing LX Music or configuring a custom source.
+
+To import playlists or custom sources, press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>,</kbd> to open 播放音源与导入 (Playback Sources and Import). The same controls are available under 设置 → 播放 → 自定义音源.
 
 - **From LX Music** — Under 从 LX 迁移, choose 导入 LX 歌单 for playlists or 读取 LX 音源 for source scripts. Miyuvo reads the LX data on this Mac without modifying it. Each app keeps its own copy, so later edits stay separate.
 - **From a link** — Choose 从链接导入 and paste a direct HTTPS script URL, a GitHub file page or a link to an LX source list. Click 预览 to check the download domain, author and version before importing.

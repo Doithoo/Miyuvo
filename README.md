@@ -60,15 +60,11 @@ shasum -a 256 ~/Downloads/Miyuvo-4.7.2-arm64.dmg
 
 [使用指南](https://doithoo.github.io/Miyuvo/guide.html) · [常用快捷键](https://doithoo.github.io/Miyuvo/guide.html#shortcuts) · [更新日志](CHANGELOG.md)
 
-## 为什么做 Miyuvo
-
-我在 Mac 上用 LX Music 听歌时，很喜欢自由选择音源的体验。后来想换一款界面更简洁、操作更贴近 macOS 的播放器，又想带上自己一首首攒下的歌单和用惯的音源。于是，我做了 Miyuvo。
-
-**无需注册，音源由你选择。** 第一次用 Miyuvo，可以直接拖入本地音乐、浏览 Audius 公开曲目或收听 SomaFM 电台。这些功能无需安装 LX Music 或另配音源。
-
 ## 带上你的歌单和音源
 
-按 <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>,</kbd> 打开「播放音源与导入」，也可以在「设置 → 播放 → 自定义音源」中操作。
+**无需注册，打开就能听。** 你可以直接拖入本地音乐、浏览 Audius 公开曲目或收听 SomaFM 电台，不必安装 LX Music 或另配音源。
+
+要导入已有歌单或自定义音源，按 <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>,</kbd> 打开「播放音源与导入」，也可以在「设置 → 播放 → 自定义音源」中操作。
 
 - **从 LX Music 迁移**　展开「从 LX 迁移」，按需选择「导入 LX 歌单」或「读取 LX 音源」。Miyuvo 只读访问这台 Mac 上的 LX 数据，导入后独立保存，后续编辑互不影响。
 - **从链接导入**　粘贴 HTTPS 脚本直链、GitHub 文件页或 LX 音源列表链接。点「预览」，核对下载域名、作者和版本后再导入。
