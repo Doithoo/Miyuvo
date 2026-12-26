@@ -689,12 +689,72 @@ enum Layout {
   static func inset(_ width: CGFloat) -> CGFloat { width < 760 ? 22 : 34 }
 }
 
+private struct SidebarSectionHeader: View {
+  enum Section: String {
+    case library = "资料库"
+    case playlists = "我的歌单"
+  }
+  private enum Focus { case title, menu }
+  let section: Section
+  @Binding var expanded: Bool
+  @Environment(Library.self) private var lib
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+  @FocusState private var focus: Focus?
+  @State private var hovering = false
+
+  @ViewBuilder private var createActions: some View {
+    Button("新建歌单…") { lib.beginPlaylist() }
+    Button("新建智能歌单…") { lib.ruleDraft = Playlist(name: "", rule: SmartRule()) }
+  }
+
+  var body: some View {
+    let reveal = hovering || focus != nil || voiceOver
+    HStack(spacing: 0) {
+      Button {
+        withAnimation(reduceMotion ? nil : Design.hover) { expanded.toggle() }
+      } label: {
+        HStack(spacing: 5) {
+          Text(section.rawValue).font(.system(size: 11, weight: .semibold))
+          Image(systemName: "chevron.right")
+            .font(.system(size: 8, weight: .semibold)).frame(width: 9, height: 9)
+            .rotationEffect(.degrees(expanded ? 90 : 0)).accessibilityHidden(true)
+        }
+        .foregroundStyle(hovering || focus != nil ? Color.primary : Color.secondary)
+        .padding(.leading, 7).frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+        .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain).focused($focus, equals: .title)
+      .accessibilityLabel(section.rawValue)
+      .accessibilityValue(expanded ? "已展开" : "已收起")
+      .contextMenu { if section == .playlists { createActions } }
+      if section == .playlists {
+        Menu { createActions } label: {
+          Image(systemName: "plus").font(.system(size: 12, weight: .medium))
+            .frame(width: 24, height: 24)
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.secondary).fixedSize()
+        .frame(width: 24, height: 24).controlMenu("新建歌单或智能歌单", in: Circle())
+        .focused($focus, equals: .menu)
+        .opacity(reveal ? 1 : 0).allowsHitTesting(reveal)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: reveal)
+      }
+    }
+    // Track the entire row, including the reserved menu space, as one hover target.
+    .padding(.trailing, 6).contentShape(Rectangle()).onHover { hovering = $0 }
+    .padding(.top, 12)
+  }
+}
+
 struct Sidebar: View {
   let sidebarWidth: CGFloat
   @Environment(\.navigationBlue) private var navigationBlue
   @Environment(Library.self) private var lib
   @AppStorage("showArtists") var showArtists = true
   @AppStorage("showRecords") var showRecords = true
+  @AppStorage("sidebarLibraryExpanded") private var libraryExpanded = true
+  @AppStorage("sidebarPlaylistsExpanded") private var playlistsExpanded = true
+  @State private var expandedFolders = Set<String>()
   @State private var filing: Playlist?
   @State private var folder = ""
   @State private var deleting: Playlist?
@@ -738,9 +798,30 @@ struct Sidebar: View {
       }
 
   }
-  private func section(_ label: String) -> some View {
-    Text(label).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).padding(
-      .leading, 7)
+  private func folderExpansion(_ name: String) -> Binding<Bool> {
+    Binding(get: { expandedFolders.contains(name) }) { expanded in
+      if expanded { expandedFolders.insert(name) } else { expandedFolders.remove(name) }
+    }
+  }
+  @ViewBuilder private var playlists: some View {
+    ForEach(lib.data.lists.filter { $0.pinned == true }) { list in listRow(list) }
+    let remaining = lib.data.lists.filter { $0.pinned != true }
+    ForEach(remaining.filter { ($0.folder ?? "").isEmpty }) { list in listRow(list) }
+    ForEach(Set(remaining.compactMap(\.folder)).filter { !$0.isEmpty }.sorted(), id: \.self) {
+      folder in
+      DisclosureGroup(folder, isExpanded: folderExpansion(folder)) {
+        ForEach(remaining.filter { $0.folder == folder }) { list in listRow(list) }
+      }.padding(.horizontal, 8)
+    }
+    if lib.data.lists.isEmpty {
+      Button {
+        lib.showSources = true
+      } label: {
+        Label("从 LX 迁移", systemImage: "square.and.arrow.down")
+          .font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, 12).padding(
+            .top, 6)
+      }.buttonStyle(.plain)
+    }
   }
   func row(_ page: Page, _ icon: String, _ title: String? = nil) -> some View {
     let selected: Bool
@@ -766,46 +847,27 @@ struct Sidebar: View {
           row(.browse, "square.grid.2x2")
           row(.charts, "list.number")
           row(.radio, "dot.radiowaves.left.and.right")
-          section("资料库").padding(.top, 16).padding(.bottom, 4)
-          row(.recent, "clock")
-          row(.memories, "calendar")
-          row(.likes, "heart")
-          if showArtists { row(.directories(false), "music.mic") }
-          if showRecords { row(.directories(true), "square.stack") }
-          row(.downloads, "tray.and.arrow.down")
-          row(.local, "music.note").contextMenu { Button("导入音乐…") { lib.chooseFiles() } }
-          HStack {
-            section("我的歌单")
-            Spacer()
-            Menu {
-              Button("新建歌单…") { lib.beginPlaylist() }
-              Button("新建智能歌单…") { lib.ruleDraft = Playlist(name: "", rule: SmartRule()) }
-            } label: {
-              Image(systemName: "plus").frame(width: 24, height: 24)
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).tint(.secondary).fixedSize()
-            .frame(width: 24, height: 24).controlMenu("新建歌单或智能歌单", in: Circle())
-          }.padding(.trailing, 6).foregroundStyle(.secondary).padding(.top, 12)
-          ForEach(lib.data.lists.filter { $0.pinned == true }) { list in listRow(list) }
-          let remaining = lib.data.lists.filter { $0.pinned != true }
-          ForEach(remaining.filter { ($0.folder ?? "").isEmpty }) { list in listRow(list) }
-          ForEach(Set(remaining.compactMap(\.folder)).filter { !$0.isEmpty }.sorted(), id: \.self) {
-            folder in
-            DisclosureGroup(folder) {
-              ForEach(remaining.filter { $0.folder == folder }) { list in listRow(list) }
-            }.padding(.horizontal, 8)
+          SidebarSectionHeader(section: .library, expanded: $libraryExpanded)
+          if libraryExpanded {
+            row(.recent, "clock")
+            row(.memories, "calendar")
+            row(.likes, "heart")
+            if showArtists { row(.directories(false), "music.mic") }
+            if showRecords { row(.directories(true), "square.stack") }
+            row(.downloads, "tray.and.arrow.down")
+            row(.local, "music.note").contextMenu { Button("导入音乐…") { lib.chooseFiles() } }
           }
-          if lib.data.lists.isEmpty {
-            Button {
-              lib.showSources = true
-            } label: {
-              Label("从 LX 迁移", systemImage: "square.and.arrow.down")
-                .font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, 12).padding(
-                  .top, 6)
-            }.buttonStyle(.plain)
-          }
+          SidebarSectionHeader(section: .playlists, expanded: $playlistsExpanded)
+          if playlistsExpanded { playlists }
         }.padding(.horizontal, 10).padding(.top, 4).padding(.bottom, 12)
       }.scrollIndicators(.hidden)
+        .onChange(of: lib.data.lists.count) { old, new in
+          if !playlistsExpanded, new > old, case .list(let id) = lib.page,
+            lib.data.lists.last?.id == id
+          {
+            playlistsExpanded = true
+          }
+        }
       Divider().opacity(0.52)
       HStack(spacing: 6) {
         Button {
@@ -1245,11 +1307,15 @@ struct Shell: View {
         }.miyuvoGlass(in: Circle())
           .opacity(toolOpacity).animation(reduceMotion ? nil : Design.hover, value: toolOpacity)
       } else {
-        HStack(spacing: 0) {
+        HStack(spacing: 4) {
           Glyph("chevron.left", "返回", 14, shortcut: "⌘[") { lib.back() }.disabled(!lib.hasPast)
           Glyph("chevron.right", "前进", 14, shortcut: "⌘]") { lib.forward() }.disabled(
             !lib.hasFuture)
-        }.padding(.horizontal, 6).frame(height: 34).miyuvoGlass(in: Capsule())
+        }.padding(.horizontal, 4).frame(height: 34).miyuvoGlass(in: Capsule())
+          .overlay {
+            Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1, height: 16)
+              .allowsHitTesting(false).accessibilityHidden(true)
+          }
       }
     }
     .padding(.leading, sidebarWidth + Layout.inset(width - sidebarWidth) - Layout.toolbarOrigin)

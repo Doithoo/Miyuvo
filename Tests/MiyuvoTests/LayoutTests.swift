@@ -4,6 +4,41 @@ import XCTest
 @testable import Miyuvo
 
 final class LayoutTests: XCTestCase {
+  @MainActor func testSidebarRevealsOnlyTheGroupOfANewlyCreatedPlaylist() throws {
+    _ = NSApplication.shared
+    let suite = "SidebarTests." + UUID().uuidString
+    let store = try XCTUnwrap(UserDefaults(suiteName: suite))
+    store.set(false, forKey: "sidebarLibraryExpanded")
+    store.set(false, forKey: "sidebarPlaylistsExpanded")
+    let root = FileManager.default.temporaryDirectory.appending(path: suite)
+    let library = Library(root: root)
+    let window = NSWindow(
+      contentRect: NSRect(x: 0, y: 0, width: 208, height: 640),
+      styleMask: [.titled], backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    defer {
+      window.close()
+      store.removePersistentDomain(forName: suite)
+      library.flush()
+      try? FileManager.default.removeItem(at: root)
+    }
+    let sidebar = NSHostingView(
+      rootView: Sidebar(sidebarWidth: 208).environment(library).defaultAppStorage(store))
+    window.contentView = sidebar
+    sidebar.layoutSubtreeIfNeeded()
+    library.go(.recent)
+    library.beginPlaylist()
+    sidebar.layoutSubtreeIfNeeded()
+    XCTAssertFalse(store.bool(forKey: "sidebarPlaylistsExpanded"))
+    library.create("新歌单")
+    sidebar.layoutSubtreeIfNeeded()
+    XCTAssertTrue(store.bool(forKey: "sidebarPlaylistsExpanded"))
+    XCTAssertFalse(store.bool(forKey: "sidebarLibraryExpanded"))
+    XCTAssertEqual(library.page, .list(try XCTUnwrap(library.data.lists.last?.id)))
+    library.back()
+    XCTAssertEqual(library.page, .recent)
+  }
+
   @MainActor func testRoundToolbarTargetIncludesGlassRimButNotCorners() {
     let button = Glyph("chevron.down", "收起正在播放", 14, diameter: 34, shortcut: "Esc") {}
     let side = button.diameter
