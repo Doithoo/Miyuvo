@@ -256,7 +256,15 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 播放器代码与原创插画的授权见 [MIT 许可证](../LICENSE)。再分发软件或其重要部分时，请保留版权声明和许可声明。若发布独立修改版，建议标明维护者、项目来源与变更，并使用易于区分的名称和图标，避免用户误认为是官方发行版。这些识别建议不改变 MIT 许可条款。
 
-维护者运行 `./scripts/release.sh` 生成 DMG、应用 ZIP、源码 ZIP、校验文件和签名更新清单。打包时自动挂载并核对 DMG 内容和应用签名。发布时同一 Release 应包含全部五个文件，发行说明优先链接到 DMG。签名脚本只读取本机 `~/Library/Application Support/MiyuvoRelease/signing.key`。请单独加密备份私钥，切勿提交或上传。已有更新通道请勿重新生成密钥。独立分支如要创建自己的更新通道，需修改仓库标识，在全新发行环境移除分支中的旧公钥后运行 `swift scripts/sign-release.swift --initialize`，只提交新公钥。
+维护者运行 `./scripts/release.sh`，打包时会自动挂载并核对 DMG 内容和应用签名。每个架构的发行包上传以下四项，发行说明首行直接链接 DMG。
+
+- `Miyuvo-<版本>-<架构>.dmg` 用于手动安装。
+- `Miyuvo-<版本>-<架构>.zip` 和 `Update-<架构>.json` 供应用内更新使用，文件名与下载路径需保持兼容。
+- `SHA256SUMS` 用于核对以上三个文件。发布后应从公开链接下载并再次校验。
+
+GitHub 根据版本标签自动提供 ZIP 和 tar.gz 两种源码归档，无需另传源码包。重新构建旧版本时，脚本会将旧的手工源码 ZIP 移至 `.build/legacy-source.*`，避免混入发行目录。
+
+签名脚本只读取本机 `~/Library/Application Support/MiyuvoRelease/signing.key`。请单独加密备份私钥，切勿提交或上传。已有更新通道请勿重新生成密钥。独立分支如要创建自己的更新通道，需修改仓库标识，在全新发行环境移除分支中的旧公钥后运行 `swift scripts/sign-release.swift --initialize`，只提交新公钥。
 
 运行 `python3 scripts/check-streams.py` 可用本机模拟音频验证预缓冲、交叉渐变、断点续传、下载自动换源和下载查重。
 

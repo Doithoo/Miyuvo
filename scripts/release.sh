@@ -17,11 +17,19 @@ trap 'rm -rf "$stage"' EXIT
 ./scripts/dmg.sh "$stage/Miyuvo-$version-$arch.dmg"
 # Avoid copying local UID/GID and extended metadata into distribution ZIPs.
 (cd dist && zip -Xqry "$stage/Miyuvo-$version-$arch.zip" Miyuvo.app)
-zip -Xq "$stage/Miyuvo-$version-source.zip" .gitignore Info.plist Package.swift LICENSE README.md README.en.md CHANGELOG.md docs/Guide.md docs/images/*.jpg \
-  Resources/Miyuvo.icon/icon.json Resources/Miyuvo.icon/Assets/*.svg \
-  Resources/*.jpg Resources/*.png Resources/release.pub Sources/*/*.swift Tests/*/*.swift \
-  scripts/*.sh scripts/*.swift scripts/*.py scripts/Source.plist
+# GitHub provides both source archives for the tag. Only publish the installer,
+# the application updater's two files and their checksums.
 swift scripts/sign-release.swift "$arch" "$version" "$build" "$stage"
-(cd "$stage" && shasum -a 256 *.dmg *.zip *.json > SHA256SUMS)
-cp "$stage"/* "$out/"
+artifacts=("Miyuvo-$version-$arch.dmg" "Miyuvo-$version-$arch.zip" "Update-$arch.json")
+(cd "$stage" && shasum -a 256 "${artifacts[@]}" > SHA256SUMS)
+# Keep an old manual archive out of wildcard uploads when rebuilding a version.
+legacy="$out/Miyuvo-$version-source.zip"
+if [[ -f "$legacy" ]]; then
+  backup="$(mktemp -d "$PWD/.build/legacy-source.XXXXXX")"
+  mv "$legacy" "$backup/"
+  echo "Previous manual source archive saved in $backup"
+fi
+for file in "${artifacts[@]}" SHA256SUMS; do
+  cp "$stage/$file" "$out/"
+done
 (cd "$out" && shasum -a 256 -c SHA256SUMS)
