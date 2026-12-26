@@ -2,17 +2,15 @@
 
 <h1 align="center">Miyuvo 觅悠</h1>
 
-<p align="center">一款免费开源的 Mac 原生音乐播放器。把唱片留在桌面，把喜欢的那一句留在歌里。</p>
+<p align="center">免费开源的 Mac 原生音乐播放器。<br>把唱片留在桌面，把喜欢的那一句留在歌里。</p>
 
 <p align="center">
-  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.0/Miyuvo-4.7.0-arm64.dmg">下载 Mac 版 ↓</a></strong>　·　
-  <a href="https://doithoo.github.io/Miyuvo/">在线试听 ↗</a>　·　
-  <a href="docs/Guide.md">使用指南</a>　·　
-  <a href="CHANGELOG.md">更新日志</a>　·　
+  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.0/Miyuvo-4.7.0-arm64.dmg">下载 Mac 版 ↓</a></strong> ·
+  <a href="https://doithoo.github.io/Miyuvo/">在线试听 ↗</a> ·
   <a href="README.en.md">English</a>
 </p>
 
-<p align="center"><sub>4.7.0　 /　 Apple Silicon　 /　 macOS 14+　 /　 DMG 4.3 MiB　 /　 MIT</sub></p>
+<p align="center"><sub>4.7.0　·　Apple Silicon　·　macOS 14+　·　4.3 MiB</sub></p>
 
 ## 从一首歌开始
 
@@ -25,13 +23,20 @@
   </picture>
 </a>
 
-| 想做什么 | 在 Miyuvo 里 |
-| --- | --- |
-| [跟着歌词听](https://doithoo.github.io/Miyuvo/#features) | 点击一句跳转，手动浏览后自动跟随。可校准时间、切换译文、导出 LRC 或 TXT。 |
-| [整理自己的歌](https://doithoo.github.io/Miyuvo/#library) | 用拼音、首字母或歌词查找。按艺人、时长和下载状态建智能歌单，按日期回看音乐足迹。 |
-| [看见节奏](https://doithoo.github.io/Miyuvo/#visual) | 在光柱、立体、琴弦和极简之间切换。关掉主窗口，仍可从菜单栏控制播放。 |
-| [调出喜欢的声音](https://doithoo.github.io/Miyuvo/#sound) | 为兼容的本地和已下载文件调节五段均衡器。可选择无缝播放、交叉渐变和独立输出设备。 |
-| [离线听歌](https://doithoo.github.io/Miyuvo/#everyday) | 直接听本地文件，或保存音源允许下载且你有权使用的歌曲。离线时从「已下载」播放。 |
+**[跟着歌词听](https://doithoo.github.io/Miyuvo/#features)**<br>
+点击一句跳转，手动浏览后自动跟随。可校准时间、切换译文、导出 LRC 或 TXT。
+
+**[整理自己的歌](https://doithoo.github.io/Miyuvo/#library)**<br>
+用拼音、首字母或歌词查找。按艺人、时长和下载状态建智能歌单，按日期回看音乐足迹。
+
+**[看见节奏](https://doithoo.github.io/Miyuvo/#visual)**<br>
+在光柱、立体、琴弦和极简之间切换。关掉主窗口，仍可从菜单栏控制播放。
+
+**[调出喜欢的声音](https://doithoo.github.io/Miyuvo/#sound)**<br>
+为兼容的本地和已下载文件调节五段均衡器。可选择无缝播放、交叉渐变和独立输出设备。
+
+**[离线听歌](https://doithoo.github.io/Miyuvo/#everyday)**<br>
+直接听本地文件，或保存音源允许下载且你有权使用的歌曲。离线时从「已下载」播放。
 
 ## 安装
 
@@ -51,6 +56,8 @@ shasum -a 256 ~/Downloads/Miyuvo-4.7.0-arm64.dmg
 `738cc5df24b016e97845f5cf9fc921a78c71d62cab31d744e67bf4f470559528`
 
 </details>
+
+[使用指南](docs/Guide.md) · [常用快捷键](docs/Guide.md#开始听歌) · [更新日志](CHANGELOG.md)
 
 ## 第一次打开
 

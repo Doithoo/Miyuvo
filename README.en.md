@@ -2,16 +2,15 @@
 
 <h1 align="center">Miyuvo</h1>
 
-<p align="center">A free, open-source music player built for Mac. Bookmark a moment in a song and come back to the exact second you loved.</p>
+<p align="center">A free, open-source music player for Mac.<br>Save a moment in a song. Replay it from the exact second you loved.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.0/Miyuvo-4.7.0-arm64.dmg">Download for Mac ↓</a></strong> ·
-  <a href="https://doithoo.github.io/Miyuvo/en.html">Try it in your browser ↗</a> ·
-  <a href="https://github.com/Doithoo/Miyuvo/releases">Releases</a> ·
+  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.0/Miyuvo-4.7.0-arm64.dmg">Download ↓</a></strong> ·
+  <a href="https://doithoo.github.io/Miyuvo/en.html">Live demo ↗</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
-<p align="center"><sub>4.7.0　 /　 Apple silicon　 /　 macOS 14+　 /　 4.3 MiB DMG　 /　 MIT</sub></p>
+<p align="center"><sub>4.7.0　·　Apple silicon　·　macOS 14+　·　4.3 MiB</sub></p>
 
 ## Start with a song
 
@@ -24,13 +23,20 @@ Drag a folder into the window, double-click a track and click the cover in the p
   </picture>
 </a>
 
-| Explore | What you can do |
-| --- | --- |
-| [Synced lyrics](https://doithoo.github.io/Miyuvo/en.html#features) | Jump to a line, adjust timing, show translations and export LRC or plain text. |
-| [Smart playlists](https://doithoo.github.io/Miyuvo/en.html#library) | Filter by artist, duration or download status. Find tracks by lyrics or pinyin and browse your listening calendar. |
-| [Music visualizers](https://doithoo.github.io/Miyuvo/en.html#visual) | Choose from four visual styles, or close the window and control playback from the menu bar. |
-| [Sound](https://doithoo.github.io/Miyuvo/en.html#sound) | Apply a five-band EQ to supported local and downloaded files. Choose gapless playback, crossfade or a specific output device. |
-| [Offline listening](https://doithoo.github.io/Miyuvo/en.html#everyday) | Play your own files or save authorized downloads for later. |
+**[Synced lyrics](https://doithoo.github.io/Miyuvo/en.html#features)**<br>
+Jump to a line, adjust timing, show translations and export LRC or plain text.
+
+**[Smart playlists](https://doithoo.github.io/Miyuvo/en.html#library)**<br>
+Filter by artist, duration or download status. Find tracks by lyrics or pinyin and browse your listening calendar.
+
+**[Music visualizers](https://doithoo.github.io/Miyuvo/en.html#visual)**<br>
+Choose from four visual styles, or close the window and control playback from the menu bar.
+
+**[Sound](https://doithoo.github.io/Miyuvo/en.html#sound)**<br>
+Apply a five-band EQ to supported local and downloaded files. Choose gapless playback, crossfade or a specific output device.
+
+**[Offline listening](https://doithoo.github.io/Miyuvo/en.html#everyday)**<br>
+Play your own files or save authorized downloads for later.
 
 ## Installation
 
