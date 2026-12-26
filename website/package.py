@@ -11,7 +11,7 @@ output = root.parent / 'dist' / 'Miyuvo-Website.zip'
 files = [
     'style.css', 'site.js', 'guide.css', 'guide.js', 'scene.js', 'assets/arm.svg', 'assets/vinyl.webp',
     'assets/haze.webp', 'assets/nocturne.webp', 'assets/app.png', 'assets/sessions.js',
-    'assets/share.jpg', 'assets/share-en.jpg',
+    'assets/share.jpg', 'assets/share-en.jpg', 'assets/favicon.svg', 'assets/favicon-32.png',
 ]
 files += [f'assets/scene-{art}.webp' for art in ('jazz', 'moon', 'mist', 'pool', 'piano')]
 files += [f'assets/{screen}-{mode}.webp' for screen in ('tracks', 'listening', 'journal')

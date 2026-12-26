@@ -19,6 +19,7 @@ class Links(HTMLParser):
         self.meta = {}
         self.canonical = None
         self.languages = {}
+        self.icons = []
         self.feed(html)
         self.close()
 
@@ -26,6 +27,8 @@ class Links(HTMLParser):
         a = dict(attrs)
         if 'id' in a:
             self.ids.add(a['id'])
+        if tag == 'link' and a.get('rel') == 'icon':
+            self.icons.append((a['type'], a['sizes'], a['href']))
         if tag == 'link' and a.get('rel') == 'alternate':
             self.languages[a['hreflang']] = a['href']
         if tag == 'link' and a.get('rel') == 'canonical':
@@ -52,6 +55,11 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
     urls = {x.text for x in ET.fromstring(z.read('sitemap.xml')).findall('.//{*}loc')}
     guides = {'zh-CN': 'guide.html', 'en': 'guide-en.html'}
     assert urls == {site, site + 'en.html', site + 'guide.html', site + 'guide-en.html'}
+    icons = [('image/png', '32x32', 'assets/favicon-32.png'),
+             ('image/svg+xml', 'any', 'assets/favicon.svg')]
+    png = z.read(icons[0][2])
+    assert png.startswith(b'\x89PNG\r\n\x1a\n') and png[16:24] == (32).to_bytes(4, 'big') * 2
+    assert ET.fromstring(z.read(icons[1][2])).get('viewBox') == '0 0 16 16'
     assert (site + 'sitemap.xml').encode() in z.read('robots.txt')
     assert github.encode() in z.read('llms.txt')
     for readme in ['README.md', 'README.en.md']:
@@ -63,6 +71,7 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
         html = z.read(page).decode()
         expected = site if page == 'index.html' else site + page
         links = Links(html)
+        assert links.icons == icons, page
         assert f'<html lang="{lang}">' in html and 'data-workspace' not in html
         assert ' MiB' in html and ' MB' not in html
         assert '内测' not in html and 'beta link' not in html
@@ -100,6 +109,7 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
     for lang, page in guides.items():
         html = z.read(page).decode()
         links = Links(html)
+        assert links.icons == icons, page
         assert f'<html lang="{lang}">' in html
         assert links.canonical == links.meta['og:url'] == site + page
         assert links.languages == {'zh-Hans': site + 'guide.html', 'en': site + 'guide-en.html',

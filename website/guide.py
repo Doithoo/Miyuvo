@@ -194,7 +194,8 @@ def render(source, site, repo, version, english):
   <meta property="og:image" content="{site}assets/share{'-en' if english else ''}.jpg">
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">{json.dumps(graph, ensure_ascii=False)}</script>
-  <link rel="icon" href="assets/app.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="assets/favicon.svg">
   <link rel="stylesheet" href="guide.css">
   <script defer src="guide.js"></script>
 </head>

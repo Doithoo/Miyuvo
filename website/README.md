@@ -50,6 +50,7 @@ node website/tests/guide.cjs
 
 - 版本、系统要求、更新日志、校验值与安装说明位于 `index.html`。发版时同步修改 `site.js` 的下载文件名和发行页地址，以及 `preview.py` 中的安装包路径与校验值。
 - `assets/sessions.js` 描述五段试听的顺序、时长和波形。`site.js` 保存场景与试听的对应关系、双语示例和演示资料。增减试听时同步更新 `package.py` 里的文件清单。
+- 标签页使用专为 16 像素绘制的 `assets/favicon.svg`，另有 `assets/favicon-32.png` 供浏览器回退。首页和指南的中英文版共用两份资源。下载面板保留原应用图标 `assets/app.png`。
 - 六张应用原图来自隔离的 Miyuvo 4.7.0 示例资料库。静态部署只需解压后的文件，不需要构建前端依赖。
 
 听后感使用 GitHub Issues 的 `review.md` 模板和 `listening-note` 标签。浏览链接同时包含已关闭的评价。仅在作者明确同意时，才可在网站署名摘录并链接原文。不要把 GitHub Star 数当作评分。
