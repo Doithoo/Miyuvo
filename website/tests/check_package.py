@@ -1,0 +1,79 @@
+"""Verify the ZIP as served under a GitHub Pages project path, without network I/O."""
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile
+
+repo = Path(__file__).resolve().parents[2]
+site = 'https://doithoo.github.io/Miyuvo/'
+github = 'https://github.com/Doithoo/Miyuvo'
+
+
+class Links(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.links = []
+        self.ids = set()
+        self.meta = {}
+        self.canonical = None
+        self.languages = {}
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if 'id' in a:
+            self.ids.add(a['id'])
+        if tag == 'link' and a.get('rel') == 'alternate':
+            self.languages[a['hreflang']] = a['href']
+        if tag == 'link' and a.get('rel') == 'canonical':
+            self.canonical = a['href']
+        if tag == 'meta':
+            self.meta[a.get('name', a.get('property'))] = a.get('content')
+        if tag == 'a' and a.get('href', '').startswith('https:'):
+            assert a['href'].startswith(github)
+            assert a['target'] == '_blank' and {'noopener', 'noreferrer'} <= set(a['rel'].split())
+        if tag in ('a', 'use', 'img', 'script', 'audio', 'link'):
+            self.links.extend(a[k] for k in ['href', 'src'] if k in a)
+
+
+with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
+    files = set(z.namelist())
+    assert len(files) == len(z.namelist())
+    assert all(p.startswith('assets/') or p in (
+        'index.html', 'en.html', 'style.css', 'site.js', 'scene.js',
+        '.nojekyll', 'robots.txt', 'sitemap.xml', 'llms.txt') for p in files)
+    assert not any('..' in p or p.endswith(('.dmg', '.zip', '.py', '.md')) for p in files)
+    urls = {x.text for x in ET.fromstring(z.read('sitemap.xml')).findall('.//{*}loc')}
+    assert urls == {site, site + 'en.html'}
+    assert (site + 'sitemap.xml').encode() in z.read('robots.txt')
+    assert github.encode() in z.read('llms.txt')
+    for page, lang, title in [('index.html', 'zh-CN', '免费开源'), ('en.html', 'en', 'Free, open-source')]:
+        html = z.read(page).decode()
+        expected = site if page == 'index.html' else site + page
+        links = Links(html)
+        assert f'<html lang="{lang}">' in html and 'data-workspace' not in html
+        assert '内测' not in html and 'beta link' not in html
+        assert links.canonical == links.meta['og:url'] == expected
+        assert links.languages == {'zh-Hans': site, 'en': site + 'en.html', 'x-default': site}
+        assert title in links.meta['og:title'] == links.meta['twitter:title']
+        assert links.meta['og:image'] == links.meta['twitter:image']
+        assert links.meta['og:image'].removeprefix(site) in files
+        assert links.links.count(github) == 3
+        for target in links.links:
+            if target.startswith('#'):
+                assert target[1:] in links.ids, target
+            else:
+                assert target in files or target.startswith(('https://', './')), target
+        graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1])
+        app, faq = graph['@graph']
+        assert app['downloadUrl'] in links.links and app['softwareVersion'] in app['downloadUrl']
+        assert app['description'] == links.meta['description'] == links.meta['og:description']
+        assert faq['inLanguage'] == lang and len(faq['mainEntity']) == html.split('id="faq"')[1].split('</section>')[0].count('<details>')
+        for entry in faq['mainEntity']:
+            assert entry['name'] in ' '.join(html.split())
+        for readme in ['README.md', 'README.en.md']:
+            assert app['downloadUrl'] in (repo / readme).read_text()
+        print(page, 'metadata, navigation, release and', len(faq['mainEntity']), 'FAQ entries OK')

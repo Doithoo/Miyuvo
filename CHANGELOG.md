@@ -1,6 +1,6 @@
 # Miyuvo · 更新日志
 
-[下载最新版本](https://github.com/Doithoo/Miyuvo/releases/latest) · [所有发行说明](https://github.com/Doithoo/Miyuvo/releases) · [使用指南](README.md)
+[下载最新版本](https://github.com/Doithoo/Miyuvo/releases/latest) · [所有发行说明](https://github.com/Doithoo/Miyuvo/releases) · [使用指南](docs/Guide.md)
 
 版本按从新到旧排列。每一节对应一个发行阶段，包含当时的功能和修复。早期版本与中间构建依据归档源码、版本信息和提交记录整理，未单独发行的构建也列在这里。版本号有跳跃时，只列出能核实的版本。
 

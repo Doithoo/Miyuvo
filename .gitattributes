@@ -1,0 +1,3 @@
+# Keep the repository language breakdown focused on the Mac player.
+website/assets/*-spectrum.js linguist-generated=true
+website/assets/sessions.js linguist-generated=true
