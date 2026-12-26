@@ -55,6 +55,7 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
         expected = site if page == 'index.html' else site + page
         links = Links(html)
         assert f'<html lang="{lang}">' in html and 'data-workspace' not in html
+        assert ' MiB' in html and ' MB' not in html
         assert '内测' not in html and 'beta link' not in html
         assert links.canonical == links.meta['og:url'] == expected
         assert links.languages == {'zh-Hans': site, 'en': site + 'en.html', 'x-default': site}
