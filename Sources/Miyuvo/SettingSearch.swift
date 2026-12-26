@@ -72,7 +72,6 @@ enum Setting: CaseIterable {
   case proxy
   case test
   case automatic
-  case github
   case check
   private var entry: (SettingsTab, String, String) {
     switch self {
@@ -147,8 +146,7 @@ enum Setting: CaseIterable {
     case .proxy: (.network, "代理方式", "HTTP代理 服务器 端口 跟随系统 直连 网络连接")
     case .test: (.network, "连接测试", "测试连接 测试音源 Audius")
     case .automatic: (.updates, "每天自动检查并下载更新", "升级")
-    case .github: (.updates, "使用 GitHub CLI 访问私有版本", "私有仓库")
-    case .check: (.updates, "检查更新", "版本 安装并重新打开")
+    case .check: (.updates, "检查更新", "版本 安装并重新打开 GitHub 发行说明")
     }
   }
   var title: String { entry.1 }

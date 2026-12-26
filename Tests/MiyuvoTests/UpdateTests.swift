@@ -4,6 +4,35 @@ import XCTest
 @testable import Miyuvo
 
 final class UpdateTests: XCTestCase {
+  @MainActor
+  func testMigrationKeepsAutomaticUpdatesAndRemovesPrivateOption() throws {
+    let suite = UUID().uuidString
+    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    for enabled in [true, false] {
+      defaults.set(enabled, forKey: "automaticUpdates")
+      defaults.set(true, forKey: "privateReleases")
+      let updates = Updates(defaults: defaults)
+      XCTAssertNil(defaults.object(forKey: "privateReleases"))
+      XCTAssertEqual(updates.automatic, enabled)
+      XCTAssertEqual(defaults.bool(forKey: "automaticUpdates"), enabled)
+    }
+    XCTAssertTrue(Setting.results("私有版本").isEmpty)
+    XCTAssertTrue(Setting.results("GitHub CLI").isEmpty)
+    XCTAssertTrue(Setting.results("GitHub").contains(.check))
+  }
+
+  func testPublicManifestAndVersionPinnedArchive() {
+    let info = ReleaseInfo(
+      architecture: ReleaseInfo.arch, version: "4.7.1", build: 107, hash: "", signature: "")
+    let root = "https://github.com/Doithoo/Miyuvo/releases/"
+    XCTAssertEqual(
+      Distribution.manifestURL.absoluteString, root + "latest/download/Update-\(ReleaseInfo.arch).json")
+    XCTAssertEqual(
+      Distribution.archiveURL(for: info).absoluteString,
+      root + "download/v4.7.1/Miyuvo-4.7.1-\(ReleaseInfo.arch).zip")
+  }
+
   func testSignatureAndArchiveIntegrity() throws {
     let key = Curve25519.Signing.PrivateKey()
     let bytes = Data("fixture".utf8)
@@ -36,10 +65,10 @@ final class UpdateTests: XCTestCase {
     try fm.createDirectory(at: bundle, withIntermediateDirectories: true)
     let release: PendingRelease
     if folder == "github" {
-      let fetched = try await Distribution.check(build: 20, key: key, privateAccess: true)
+      let fetched = try await Distribution.check(build: 20, key: key)
       release = try XCTUnwrap(fetched)
       let current = try await Distribution.check(
-        build: release.info.build, key: key, privateAccess: true)
+        build: release.info.build, key: key)
       XCTAssertNil(current)
     } else {
       let directory = URL(fileURLWithPath: folder)

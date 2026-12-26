@@ -48,9 +48,6 @@ enum Distribution {
     job.standardInput = FileHandle.nullDevice
     job.standardOutput = FileHandle.nullDevice
     job.standardError = FileHandle.nullDevice
-    job.environment = ProcessInfo.processInfo.environment.merging([
-      "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1",
-    ]) { _, new in new }
     try job.run()
     let timer = DispatchWorkItem { if job.isRunning { job.terminate() } }
     DispatchQueue.global().asyncAfter(deadline: .now() + 90, execute: timer)
@@ -58,49 +55,43 @@ enum Distribution {
     job.waitUntilExit()
     guard job.terminationStatus == 0 else { throw Problem(failure) }
   }
-  static func download(_ name: String, folder: URL, privateAccess: Bool) async throws -> Data {
-    let target = folder.appending(path: name)
-    let file: URL
-    if privateAccess {
-      guard
-        let gh = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"].first(
-          where: fm.isExecutableFile(atPath:))
-      else { throw Problem("私有版本需要已登录的 GitHub CLI。") }
-      try command(
-        gh, ["release", "download", "-R", "github.com/" + repo, "-p", name, "-O", target.path],
-        failure: "无法下载，请检查网络、GitHub CLI 登录状态及仓库访问权限。")
-      file = target
-    } else {
-      guard
-        let address = URL(
-          string: "https://github.com/" + repo + "/releases/latest/download/" + name)
-      else { throw Problem("无效地址") }
-      let (url, response) = try await URLSession.shared.download(from: address)
-      guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-        throw Problem("未找到公开版本。私有测试请在设置中使用 GitHub CLI。")
-      }
-      file = url
-    }
+  static var manifestURL: URL {
+    URL(string: "https://github.com/\(repo)/releases/latest/download/Update-\(ReleaseInfo.arch).json")!
+  }
+
+  // A new release can become "latest" between the manifest and archive requests.
+  static func archiveURL(for info: ReleaseInfo) -> URL {
+    URL(string: "https://github.com/\(repo)/releases/download/v\(info.version)/\(info.filename)")!
+  }
+
+  private static func download(_ address: URL, limit: Int, session: URLSession) async throws -> Data {
+    let (file, response) = try await session.download(from: address)
     defer { try? fm.removeItem(at: file) }
+    switch (response as? HTTPURLResponse)?.statusCode {
+    case 200: break
+    case 404: throw Problem("暂时找不到适用于这台 Mac 的更新文件，请稍后再试。")
+    default: throw Problem("无法从 GitHub 获取更新，请检查网络连接后重试。")
+    }
     guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-      size <= (name.hasSuffix(".zip") ? 64 * 1024 * 1024 : 4096)
+      size > 0, size <= limit
     else { throw Problem("更新文件大小异常。") }
     return try Data(contentsOf: file)
   }
-  static func check(build: Int, key: Data, privateAccess: Bool) async throws -> PendingRelease? {
-    let directory = fm.temporaryDirectory.appending(path: UUID().uuidString)
-    try fm.createDirectory(
-      at: directory, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
-    defer { try? fm.removeItem(at: directory) }
-    let json = try await download(
-      "Update-\(ReleaseInfo.arch).json", folder: directory, privateAccess: privateAccess)
-    let info = try JSONDecoder().decode(ReleaseInfo.self, from: json)
+
+  static func check(build: Int, key: Data) async throws -> PendingRelease? {
+    let session = URLSession(configuration: .ephemeral)
+    defer { session.finishTasksAndInvalidate() }
+    let json = try await download(manifestURL, limit: 4096, session: session)
+    guard let info = try? JSONDecoder().decode(ReleaseInfo.self, from: json) else {
+      throw Problem("无法读取更新信息，请稍后再试。")
+    }
     try info.verify(key)
     guard info.build > build else { return nil }
-    let bytes = try await download(info.filename, folder: directory, privateAccess: privateAccess)
+    let bytes = try await download(archiveURL(for: info), limit: 64 * 1024 * 1024, session: session)
     try info.checkArchive(bytes)
     return PendingRelease(info: info, bytes: bytes)
   }
+
   static func swap(_ pending: PendingRelease, at app: URL, key: Data, build: Int, launch: Bool)
     throws
   {
@@ -147,14 +138,17 @@ enum Distribution {
   var busy = false
   var message = ""
   var pending: PendingRelease?
-  var automatic = UserDefaults.standard.bool(forKey: "automaticUpdates") {
+  @ObservationIgnored private let defaults: UserDefaults
+  var automatic: Bool {
     didSet {
-      UserDefaults.standard.set(automatic, forKey: "automaticUpdates")
+      defaults.set(automatic, forKey: "automaticUpdates")
       schedule()
     }
   }
-  var privateAccess = UserDefaults.standard.object(forKey: "privateReleases") as? Bool ?? true {
-    didSet { UserDefaults.standard.set(privateAccess, forKey: "privateReleases") }
+  init(defaults: UserDefaults = .standard) {
+    self.defaults = defaults
+    automatic = defaults.bool(forKey: "automaticUpdates")
+    defaults.removeObject(forKey: "privateReleases")
   }
   @ObservationIgnored private var timer: Task<Void, Never>?
   private var build: Int {
@@ -169,10 +163,10 @@ enum Distribution {
   func schedule() {
     timer?.cancel()
     guard automatic else { return }
-    timer = Task { [weak self] in
+    timer = Task { [weak self, defaults] in
       while !Task.isCancelled {
         let elapsed =
-          Date().timeIntervalSince1970 - UserDefaults.standard.double(forKey: "lastUpdateCheck")
+          Date().timeIntervalSince1970 - defaults.double(forKey: "lastUpdateCheck")
         if elapsed >= 86400 && self?.pending == nil { self?.check() }
         try? await Task.sleep(for: .seconds(3600))
       }
@@ -185,12 +179,13 @@ enum Distribution {
       return
     }
     busy = true
+    pending = nil
     message = "正在检查更新…"
-    UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
+    defaults.set(Date().timeIntervalSince1970, forKey: "lastUpdateCheck")
     Task {
       defer { busy = false }
       do {
-        pending = try await Distribution.check(build: build, key: key, privateAccess: privateAccess)
+        pending = try await Distribution.check(build: build, key: key)
         message = pending.map { "已校验 \($0.info.version)，可安装。" } ?? "当前已是最新版本。"
       } catch { message = error.localizedDescription }
     }
@@ -223,15 +218,17 @@ struct UpdatePane: View {
           + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
       ) {
         Toggle("每天自动检查并下载更新", isOn: $updates.automatic).setting(.automatic)
-        Toggle("使用 GitHub CLI 访问私有版本", isOn: $updates.privateAccess).setting(.github)
-        Text("从 Doithoo/Miyuvo 获取发行包。私有版本通过本机已登录的 gh 下载。通过签名校验后，由你确认安装和重启。").foregroundStyle(
-          .secondary)
+        Text("从 GitHub 下载更新并校验签名。由你确认安装，重启前会保存播放进度。")
+          .foregroundStyle(.secondary)
       }
       Section {
         HStack {
           Button("检查更新") { updates.check() }.setting(.check)
           if updates.busy { ProgressView().controlSize(.small) }
           Spacer()
+          if let url = URL(string: "https://github.com/\(Distribution.repo)/releases/latest") {
+            Link("查看发行说明", destination: url)
+          }
           if updates.pending != nil {
             Button("安装并重新打开…") { confirm = true }.buttonStyle(.borderedProminent)
           }

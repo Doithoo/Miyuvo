@@ -197,8 +197,15 @@ struct GuideHelp: View {
   }
 
   @ViewBuilder private var feedback: some View {
-    paragraph("描述你的体验", "可以告诉我们你希望完成什么、操作了哪几步，以及实际发生了什么。请先删除截图中的私人信息，不要附上脚本、音源链接或本机路径。")
-    paragraph("隐私与提交", "复制模板只包含版本号和空白问题。仅有项目访问权限的用户可以在 GitHub 创建反馈，提交前请自行检查内容。")
+    paragraph("写下听后感", "你最常在什么时候打开 Miyuvo？哪些细节让你愿意继续用，哪些地方让你觉得不顺手？")
+    HStack(spacing: 18) {
+      feedbackLink("写评价", "review")
+      feedbackLink("报告问题", "bug")
+      feedbackLink("提建议", "idea")
+    }
+    Divider()
+    paragraph("提交前请留意", "以上链接会在浏览器中打开 GitHub。登录后由你提交，内容公开可见。请隐去个人信息、本机路径、音源链接和脚本。")
+    paragraph("先在本机整理", "复制一份带版本号的空白模板，记录操作步骤和实际体验。不会自动发送任何内容。")
     HStack {
       Button("复制反馈模板") {
         let version =
@@ -208,8 +215,13 @@ struct GuideHelp: View {
           "Miyuvo " + version + "\n\n操作步骤\n\n预期效果\n\n实际体验或建议\n", forType: .string)
         status = "模板已复制，未发送任何信息。"
       }
-      if let url = URL(string: "https://github.com/\(Distribution.repo)/issues/new") {
-        Link("前往 GitHub…", destination: url)
+    }
+  }
+
+  @ViewBuilder private func feedbackLink(_ title: String, _ template: String) -> some View {
+    if let url = URL(string: "https://github.com/\(Distribution.repo)/issues/new?template=\(template).md") {
+      Link(destination: url) {
+        Label(title, systemImage: "arrow.up.right")
       }
     }
   }

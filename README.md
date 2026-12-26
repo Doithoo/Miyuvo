@@ -5,12 +5,12 @@
 <p align="center">免费开源的 Mac 原生音乐播放器。<br>把唱片留在桌面，把喜欢的那一句留在歌里。</p>
 
 <p align="center">
-  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.0/Miyuvo-4.7.0-arm64.dmg">下载 Mac 版 ↓</a></strong> ·
+  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.1/Miyuvo-4.7.1-arm64.dmg">下载 Mac 版 ↓</a></strong> ·
   <a href="https://doithoo.github.io/Miyuvo/">在线试听 ↗</a> ·
   <a href="README.en.md">English</a>
 </p>
 
-<p align="center"><sub>4.7.0　·　Apple Silicon　·　macOS 14+　·　4.3 MiB</sub></p>
+<p align="center"><sub>4.7.1　·　Apple Silicon　·　macOS 14+　·　4.3 MiB</sub></p>
 
 ## 从一首歌开始
 
@@ -41,19 +41,19 @@
 ## 安装
 
 1. 在苹果菜单的「关于本机」确认是 **Apple 芯片、macOS 14 或更高版本**。当前安装包为 arm64，应用界面为简体中文。
-2. 从 [GitHub Releases 下载 4.7.0 DMG](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.0)。应用使用临时签名，**未经 Apple 公证**，首次打开可能受系统限制。请先确认来源和校验值。
-3. 打开 DMG，把 Miyuvo 拖到「应用程序」。升级前请先退出旧版。使用 4.7.0 时，在「设置 → 更新」关闭「使用 GitHub CLI 访问私有版本」，即可检查公开更新。
+2. 从 [GitHub Releases 下载 4.7.1 DMG](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.1)。应用使用临时签名，**未经 Apple 公证**，首次打开可能受系统限制。请先确认来源和校验值。
+3. 打开 DMG，把 Miyuvo 拖到「应用程序」。升级前请先退出旧版。之后在「设置 → 更新」直接检查新版本，无需登录。
 
 <details>
-<summary>核对 4.7.0 安装包的 SHA-256</summary>
+<summary>核对 4.7.1 安装包的 SHA-256</summary>
 
-若安装包保存在默认下载目录，在终端运行以下命令，与 [发行页校验文件](https://github.com/Doithoo/Miyuvo/releases/download/v4.7.0/SHA256SUMS) 比对。校验不符请勿安装。
+若安装包保存在默认下载目录，在终端运行以下命令，与 [发行页校验文件](https://github.com/Doithoo/Miyuvo/releases/download/v4.7.1/SHA256SUMS) 比对。校验不符请勿安装。
 
 ```sh
-shasum -a 256 ~/Downloads/Miyuvo-4.7.0-arm64.dmg
+shasum -a 256 ~/Downloads/Miyuvo-4.7.1-arm64.dmg
 ```
 
-`738cc5df24b016e97845f5cf9fc921a78c71d62cab31d744e67bf4f470559528`
+`bf2b50b92ed116d769750fbb5ca2de1e8c4294e8fcd74e93d2ffdc2d4c1b2d10`
 
 </details>
 
@@ -65,6 +65,12 @@ shasum -a 256 ~/Downloads/Miyuvo-4.7.0-arm64.dmg
 
 **搜到歌曲不一定能直接播放。** 部分平台只提供曲目信息。请从「帮助 → 播放音源配置指南」了解如何接入可信且有权使用的音源。在线服务和已启用的脚本可能收到搜索词或歌曲信息。资料库和听歌记录默认保存在 Mac 上，详见[项目与数据](docs/Guide.md#项目与数据)。
 
+## 听后感与反馈
+
+[浏览听后感](https://github.com/Doithoo/Miyuvo/issues?q=is%3Aissue%20label%3Alistening-note) · [写评价](https://github.com/Doithoo/Miyuvo/issues/new?template=review.md) · [报告问题](https://github.com/Doithoo/Miyuvo/issues/new?template=bug.md) · [提建议](https://github.com/Doithoo/Miyuvo/issues/new?template=idea.md)
+
+也可以从「帮助 → 反馈与建议」进入。提交到 GitHub 的内容公开可见。[官网](https://doithoo.github.io/Miyuvo/#feedback)仅在作者同意后署名摘录评价并链接原文。
+
 ## 参与开发
 
 Miyuvo 使用 SwiftUI、AppKit 和 AVFoundation 构建，无第三方 Swift 包依赖。使用 Xcode 26 或更新版本，在仓库根目录运行以下命令。
@@ -75,6 +81,6 @@ swift test
 open dist/Miyuvo.app
 ```
 
-[开发与验证](docs/Guide.md#开发与验证) · [网站源码](https://github.com/Doithoo/Miyuvo/tree/main/website) · [提交反馈](https://github.com/Doithoo/Miyuvo/issues/new/choose) · [MIT 许可](LICENSE)
+[开发与验证](docs/Guide.md#开发与验证) · [网站源码](https://github.com/Doithoo/Miyuvo/tree/main/website) · [MIT 许可](LICENSE)
 
 提交反馈前请移除个人路径、歌单、音源脚本和访问凭据。第三方音乐、封面、歌词和脚本的权利归各自权利人所有。
