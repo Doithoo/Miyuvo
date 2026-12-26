@@ -32,6 +32,8 @@ class Links(HTMLParser):
             self.canonical = a['href']
         if tag == 'meta':
             self.meta[a.get('name', a.get('property'))] = a.get('content')
+        if tag == 'a' and a.get('href', '').startswith('guide'):
+            assert not a.get('target')
         if tag == 'a' and a.get('href', '').startswith('https:'):
             assert a['href'].startswith(github)
             assert a['target'] == '_blank' and {'noopener', 'noreferrer'} <= set(a['rel'].split())
@@ -44,10 +46,12 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
     assert len(files) == len(z.namelist())
     assert all(p.startswith('assets/') or p in (
         'index.html', 'en.html', 'style.css', 'site.js', 'scene.js',
+        'guide.html', 'guide-en.html', 'guide.css', 'guide.js',
         '.nojekyll', 'robots.txt', 'sitemap.xml', 'llms.txt') for p in files)
     assert not any('..' in p or p.endswith(('.dmg', '.zip', '.py', '.md')) for p in files)
     urls = {x.text for x in ET.fromstring(z.read('sitemap.xml')).findall('.//{*}loc')}
-    assert urls == {site, site + 'en.html'}
+    guides = {'zh-CN': 'guide.html', 'en': 'guide-en.html'}
+    assert urls == {site, site + 'en.html', site + 'guide.html', site + 'guide-en.html'}
     assert (site + 'sitemap.xml').encode() in z.read('robots.txt')
     assert github.encode() in z.read('llms.txt')
     for readme in ['README.md', 'README.en.md']:
@@ -74,7 +78,8 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
             assert github + '/issues/new?template=' + template in links.links
         assert github + '/issues?q=is%3Aissue%20label%3Alistening-note' in links.links
         assert 'labels: "listening-note"' in (repo / '.github/ISSUE_TEMPLATE/review.md').read_text()
-        assert github + '/blob/main/docs/Guide.md' in links.links
+        assert links.links.count(guides[lang]) == 2
+        assert '/blob/main/docs/Guide.md' not in html and '>data-zh=' not in html
         for target in links.links:
             if target.startswith('#'):
                 assert target[1:] in links.ids, target
@@ -91,3 +96,29 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
         for readme in ['README.md', 'README.en.md']:
             assert app['downloadUrl'] in (repo / readme).read_text()
         print(page, 'metadata, navigation, release and', len(faq['mainEntity']), 'FAQ entries OK')
+    chapters = []
+    for lang, page in guides.items():
+        html = z.read(page).decode()
+        links = Links(html)
+        assert f'<html lang="{lang}">' in html
+        assert links.canonical == links.meta['og:url'] == site + page
+        assert links.languages == {'zh-Hans': site + 'guide.html', 'en': site + 'guide-en.html',
+                                   'x-default': site + 'guide.html'}
+        assert (site + page).encode() in z.read('llms.txt')
+        assert (set(guides.values()) - {page}) <= set(links.links)
+        assert {'guide.js', 'guide.css', github, github + '/releases/latest'} <= set(links.links)
+        for link in links.links:
+            path, _, anchor = link.partition('#')
+            if not path:
+                assert anchor in links.ids
+            else:
+                assert path in files or path == './' or path.startswith('https://'), link
+        graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1])
+        assert graph['inLanguage'] == lang and graph['about']['softwareVersion'] == app['softwareVersion']
+        ids = [entry['url'].removeprefix(site + page + '#') for entry in graph['hasPart']]
+        assert len(ids) == len(set(ids)) == html.count('<section ')
+        assert {'start', 'lyrics', 'migration', 'shortcuts'} <= set(ids) <= links.ids
+        assert all('#' + key in links.links for key in ids)
+        chapters.append(ids)
+        print(page, len(ids), 'chapters, localized navigation and metadata OK')
+    assert chapters[0] == chapters[1]

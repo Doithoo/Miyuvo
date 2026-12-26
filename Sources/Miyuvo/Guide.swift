@@ -156,6 +156,26 @@ extension Library {
   }
 }
 
+enum ProjectLink: CaseIterable {
+  case website, guide, repository
+
+  var title: String {
+    switch self {
+    case .website: "官方网站"
+    case .guide: "在线使用指南"
+    case .repository: "GitHub 仓库"
+    }
+  }
+
+  var url: URL {
+    switch self {
+    case .website: URL(string: "https://doithoo.github.io/Miyuvo/")!
+    case .guide: Self.website.url.appending(path: "guide.html")
+    case .repository: URL(string: "https://github.com/\(Distribution.repo)")!
+    }
+  }
+}
+
 struct GuideCommands: Commands {
   let library: Library
   let showMain: () -> Void
@@ -169,6 +189,10 @@ struct GuideCommands: Commands {
       entry(.faq)
       entry(.changes)
       entry(.feedback)
+      Divider()
+      ForEach(ProjectLink.allCases, id: \.self) { link in
+        Button(link.title) { NSWorkspace.shared.open(link.url) }
+      }
     }
   }
   private func entry(_ page: GuidePage) -> some View {

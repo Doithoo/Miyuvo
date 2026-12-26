@@ -19,6 +19,7 @@ enum Setting: CaseIterable {
   case clear
   case history
   case about
+  case projectLinks
   case volume
   case loop
   case shuffle
@@ -93,6 +94,7 @@ enum Setting: CaseIterable {
     case .clear: (.general, "提交搜索后清空输入框", "")
     case .history: (.general, "搜索历史", "在本机保留最近12条搜索历史 清空搜索历史 搜索记录")
     case .about: (.general, "Miyuvo", "觅悠 版本")
+    case .projectLinks: (.general, "官方网站与使用指南", "官网 产品网站 在线使用指南 用户指南 GitHub仓库 开源 源码")
     case .volume: (.playback, "音量", "播放音量 静音")
     case .loop: (.playback, "循环模式", "重复 单曲循环")
     case .shuffle: (.playback, "随机播放", "")

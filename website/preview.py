@@ -6,22 +6,33 @@ import hashlib
 from io import BytesIO
 import re
 
+from guide import FILES
+from publish import public_files
+
 site = Path(__file__).resolve().parent
-dmg = site.parent / 'dist/4.7.1/Miyuvo-4.7.1-arm64.dmg'
-expected = 'bf2b50b92ed116d769750fbb5ca2de1e8c4294e8fcd74e93d2ffdc2d4c1b2d10'
+dmg = site.parent / 'dist/4.7.2/Miyuvo-4.7.2-arm64.dmg'
+expected = '36ead3fd6bbd6e571b0ca84d9affa25198a3266f01ba76927ab73eeba24cc4c5'
 
 class Preview(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         route = unquote(urlsplit(path).path)
         if route == '/' + dmg.name:
             return str(dmg)
-        if route in ('/', '/index.html', '/site.js', '/scene.js', '/style.css') or route.startswith('/assets/'):
+        if route in ('/', '/index.html', '/site.js', '/scene.js', '/style.css', '/guide.css', '/guide.js') or route.startswith('/assets/'):
             target = (site / route[1:]).resolve()
             if site in target.parents or target == site:
                 return str(target)
         return str(site / '404')
 
     def send_head(self):
+        name = urlsplit(self.path).path.removeprefix('/')
+        if name in (*FILES, 'en.html'):
+            data = public_files((site / 'index.html').read_text(encoding='utf-8'))[name].encode()
+            self.send_response(200)
+            self.send_header('Content-Type', 'text/html; charset=utf-8')
+            self.send_header('Content-Length', str(len(data)))
+            self.end_headers()
+            return BytesIO(data)
         # Browsers request byte ranges when scrubbing the short previews.
         file = Path(self.translate_path(self.path))
         if file.suffix != '.mp3' or not file.is_file():
@@ -65,6 +76,6 @@ class Preview(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     if not dmg.is_file() or hashlib.sha256(dmg.read_bytes()).hexdigest() != expected:
-        raise SystemExit('Miyuvo 4.7.1 DMG missing or SHA-256 mismatch. Open index.html for a design preview.')
+        raise SystemExit('Miyuvo 4.7.2 DMG missing or SHA-256 mismatch. Open index.html for a design preview.')
     print('Miyuvo · http://127.0.0.1:4870/', flush=True)
     ThreadingHTTPServer(('127.0.0.1', 4870), Preview).serve_forever()

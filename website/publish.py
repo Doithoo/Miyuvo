@@ -4,6 +4,8 @@ from html.parser import HTMLParser
 import json
 import re
 
+import guide as manual
+
 SITE = 'https://doithoo.github.io/Miyuvo/'
 REPO = 'https://github.com/Doithoo/Miyuvo'
 PAGES = {'zh-Hans': SITE, 'en': SITE + 'en.html'}
@@ -40,6 +42,8 @@ class Page(HTMLParser):
             self.in_faq = True
         if tag == 'html' and self.english:
             raw = '<html lang="en">'
+        if self.english and attr.get('href') == manual.FILES[0]:
+            raw = raw.replace(f'href="{manual.FILES[0]}"', f'href="{manual.FILES[1]}"')
         if attr.get('class') == 'lang' and self.english:
             raw = '<a class="lang" href="./" hreflang="zh-Hans" aria-label="切换到中文">'
         if tag == 'a' and attr.get('href', '').startswith('https://github.com/'):
@@ -56,7 +60,9 @@ class Page(HTMLParser):
                 raw = raw.replace('content="', 'data-description-zh="', 1)
                 raw = raw.replace('data-description-en=', f'content="{escape(self.description)}" data-description-en=')
         if raw != self.source[start:end]:
-            self.edits.append((start, end, raw))
+            # The translation below inserts data-zh before the closing angle
+            # bracket. Keep attribute edits disjoint from that insertion.
+            self.edits.append((start, end - 1, raw[:-1]))
         if 'data-en' in attr:
             self.text_node = tag, start, end, attr['data-en']
 
@@ -143,7 +149,10 @@ def public_files(source):
     if source.count(MARKER) != 1 or source.count('data-workspace') != 1:
         raise ValueError('Missing metadata or local preview marker')
     zh, en = Page(source, False), Page(source, True)
-    urls = ''.join(f'  <url><loc>{url}</loc></url>\n' for url in PAGES.values())
+    guides = {name: manual.render(source, SITE, REPO, zh.version, name == manual.FILES[1])
+              for name in manual.FILES}
+    locations = list(PAGES.values()) + [SITE + name for name in guides]
+    urls = ''.join(f'  <url><loc>{url}</loc></url>\n' for url in locations)
     sitemap = ('<?xml version="1.0" encoding="UTF-8"?>\n'
                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '</urlset>\n')
     guide = f"""# Miyuvo · 觅悠
@@ -159,10 +168,11 @@ Miyuvo {zh.version} runs on Apple silicon Macs with macOS 14 or later. It is ad 
 - [Installation and compatibility]({PAGES['en']}#faq): Offline playback, migration and privacy.
 - [Miyuvo {zh.version}]({REPO}/releases/tag/v{zh.version}): Apple silicon DMG, checksums and release notes.
 - [Source code]({REPO}): SwiftUI, AppKit and AVFoundation.
-- [中文使用指南]({REPO}/blob/main/docs/Guide.md): 本地音乐、播放音源、备份与快捷键。
+- [中文使用指南]({SITE}guide.html): 本地音乐、播放音源、备份与快捷键。
+- [English user guide]({SITE}guide-en.html): Installation, lyrics, sources, migration and keyboard shortcuts.
 - [Reviews and feedback]({PAGES['en']}#feedback) · [Public issues]({REPO}/issues)
 - [Version history]({REPO}/blob/main/CHANGELOG.md)
 """
-    return {'index.html': zh.render(), 'en.html': en.render(), 'sitemap.xml': sitemap,
+    return {**guides, 'index.html': zh.render(), 'en.html': en.render(), 'sitemap.xml': sitemap,
             'robots.txt': f'User-agent: *\nAllow: /\nSitemap: {SITE}sitemap.xml\n',
             'llms.txt': guide, '.nojekyll': ''}

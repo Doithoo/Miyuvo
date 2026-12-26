@@ -3,6 +3,18 @@ import XCTest
 @testable import Miyuvo
 
 @MainActor final class GuideTests: XCTestCase {
+  func testOfficialLinksAndSettingsSearch() {
+    XCTAssertEqual(ProjectLink.allCases.map(\.url.absoluteString), [
+      "https://doithoo.github.io/Miyuvo/",
+      "https://doithoo.github.io/Miyuvo/guide.html",
+      "https://github.com/Doithoo/Miyuvo",
+    ])
+    for term in ["官网", "使用指南", "在线使用指南", "GitHub 仓库", "源码"] {
+      XCTAssertTrue(Setting.results(term).contains(.projectLinks), term)
+    }
+    XCTAssertEqual(Setting.projectLinks.tab, .general)
+  }
+
   private func fixture(_ body: (Library, UserDefaults) async throws -> Void) async throws {
     let name = "guide-test-" + UUID().uuidString
     let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

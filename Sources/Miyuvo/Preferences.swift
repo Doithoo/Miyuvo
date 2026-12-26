@@ -211,6 +211,12 @@ struct Preferences: View {
             "Miyuvo · 觅悠",
             value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
           ).setting(.about)
+          HStack(spacing: 18) {
+            ForEach(ProjectLink.allCases, id: \.self) { link in
+              Link(link.title, destination: link.url)
+                .hoverHint("在浏览器中打开" + link.title)
+            }
+          }.setting(.projectLinks)
         }
       }
     case .playback:

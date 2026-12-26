@@ -6,7 +6,9 @@
 
 ## 本机预览
 
-在项目根目录执行 `python3 website/preview.py`，然后访问 [本机预览](http://127.0.0.1:4870/)。服务只监听本机，启动时校验 `dist/4.7.1/Miyuvo-4.7.1-arm64.dmg` 的 SHA-256，并支持 MP3 的按字节读取。缺少安装包时，可以直接打开 `website/index.html` 查看设计。通过文件方式打开时，均衡器只展示曲线，试听保持原声。
+在项目根目录执行 `python3 website/preview.py`，然后访问 [本机预览](http://127.0.0.1:4870/)。服务只监听本机，启动时校验 `dist/4.7.2/Miyuvo-4.7.2-arm64.dmg` 的 SHA-256，并支持 MP3 的按字节读取。缺少安装包时，可以直接打开 `website/index.html` 查看设计。通过文件方式打开时，均衡器只展示曲线，试听保持原声。
+
+[中文使用指南](https://doithoo.github.io/Miyuvo/guide.html)与 [English user guide](https://doithoo.github.io/Miyuvo/guide-en.html) 从同一份 `guide.py` 生成。运行预览服务或解压网站包后即可在站内阅读。两种语言共用章节标识，切换时保留章节。目录搜索仅在浏览器中匹配当前语言的正文。关闭 JavaScript 仍能阅读、用目录跳转和切换语言。
 
 ## 体验路径
 
@@ -39,6 +41,7 @@
 python3 website/tests/check_package.py
 node website/tests/verify.cjs
 node website/tests/verify.cjs wk
+node website/tests/guide.cjs
 ```
 
 测试覆盖共享播放状态、歌词跟随、跨曲重听、智能歌单、外观与语言、四种律动、音频处理、键盘操作、手机视口、弹窗、低动态效果以及无 WebGL 环境。WebKit 的手机视口为模拟测试。

@@ -61,7 +61,7 @@ async function desktop(b) {
   await check(
     () =>
       getComputedStyle(one('#download')).opacity === '1' &&
-      one('.package').href.includes('4870/Miyuvo-4.7.1-arm64.dmg'),
+      one('.package').href.includes('4870/Miyuvo-4.7.2-arm64.dmg'),
   );
   await esc();
   await click('.play');

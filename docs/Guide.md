@@ -1,6 +1,10 @@
 # Miyuvo 觅悠使用指南
 
-读作 Mi–yu–vo，当前版本为 4.7.1。
+读作 Mi–yu–vo，当前版本为 4.7.2。
+
+[在线使用指南](https://doithoo.github.io/Miyuvo/guide.html) · [English user guide](https://doithoo.github.io/Miyuvo/guide-en.html)
+
+在「帮助」菜单或「设置 → 通用」底部可打开指南、官方网站和 GitHub 仓库。网页指南可以切换中英文，应用界面为简体中文。
 
 [下载 Apple Silicon 版](https://github.com/Doithoo/Miyuvo/releases/latest) · [项目首页](../README.md) · [完整更新日志](../CHANGELOG.md) · [安装说明](#安装)
 
