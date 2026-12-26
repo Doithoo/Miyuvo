@@ -60,17 +60,42 @@ shasum -a 256 ~/Downloads/Miyuvo-4.7.2-arm64.dmg
 
 [使用指南](https://doithoo.github.io/Miyuvo/guide.html) · [常用快捷键](https://doithoo.github.io/Miyuvo/guide.html#shortcuts) · [更新日志](CHANGELOG.md)
 
-## 第一次打开
+## 为什么做 Miyuvo
 
-**不用注册，也不需要安装 LX Music。** 可从欢迎页添加本地音乐、浏览 Audius 公开曲目，或打开 SomaFM 网络电台。已有 LX 歌单可以[迁移到 Miyuvo](https://doithoo.github.io/Miyuvo/guide.html#migration)，导入歌单不会转移音频文件或播放授权。
+我在 Mac 上用 LX Music 听歌时，很喜欢自由选择音源的体验。后来想换一款界面更简洁、操作更贴近 macOS 的播放器，又想带上自己一首首攒下的歌单和用惯的音源。于是，我做了 Miyuvo。
 
-**搜到歌曲不一定能直接播放。** 部分平台只提供曲目信息。请从「帮助 → 播放音源配置指南」了解如何接入可信且有权使用的音源。在线服务和已启用的脚本可能收到搜索词或歌曲信息。资料库和听歌记录默认保存在 Mac 上，详见[项目与数据](docs/Guide.md#项目与数据)。
+**无需注册，音源由你选择。** 第一次用 Miyuvo，可以直接拖入本地音乐、浏览 Audius 公开曲目或收听 SomaFM 电台。这些功能无需安装 LX Music 或另配音源。
+
+## 带上你的歌单和音源
+
+按 <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>,</kbd> 打开「播放音源与导入」，也可以在「设置 → 播放 → 自定义音源」中操作。
+
+- **从 LX Music 迁移**　展开「从 LX 迁移」，按需选择「导入 LX 歌单」或「读取 LX 音源」。Miyuvo 只读访问这台 Mac 上的 LX 数据，导入后独立保存，后续编辑互不影响。
+- **从链接导入**　粘贴 HTTPS 脚本直链、GitHub 文件页或 LX 音源列表链接。点「预览」，核对下载域名、作者和版本后再导入。
+- **从文件导入**　点「选择脚本」，打开本地的 UTF-8 JavaScript 文件（`.js`）或 LX 格式的音源列表（`user_api.json`）。
+
+**新音源默认停用。** 预览只能检查格式和语法，请在「播放音源」中选择你信任且有权使用的脚本。展开「备用音源」，勾选并用上下箭头排序。主音源播放或下载失败时，Miyuvo 会依次尝试已勾选的备用项。
+
+<details>
+<summary>歌单已导入，为什么有些歌还不能播放？</summary>
+
+歌单记录曲目信息，导入时不会复制音频或转移播放授权。部分在线平台也只提供搜索结果。能否播放取决于曲目授权、脚本兼容性和服务状态。Miyuvo 支持常用的 LX 桌面音源接口，部分脚本可能无法运行。
+
+打开「帮助 → 播放音源配置指南」，按提示检查初始化或测试取址。取得地址后仍需实际播放确认。
+
+[迁移歌单](https://doithoo.github.io/Miyuvo/guide.html#migration) · [配置音源](https://doithoo.github.io/Miyuvo/guide.html#sources) · [播放与网络排查](https://doithoo.github.io/Miyuvo/guide.html#troubleshooting)
+
+</details>
+
+**隐私提示**　资料库和收听记录默认保存在这台 Mac 上。在线搜索会向所选平台发送关键词。音源脚本可以联网，测试取址、播放或下载时，相关服务可能收到曲目信息。[了解数据如何使用](docs/Guide.md#项目与数据)
 
 ## 听后感与反馈
 
 [浏览听后感](https://github.com/Doithoo/Miyuvo/issues?q=is%3Aissue%20label%3Alistening-note) · [写评价](https://github.com/Doithoo/Miyuvo/issues/new?template=review.md) · [报告问题](https://github.com/Doithoo/Miyuvo/issues/new?template=bug.md) · [提建议](https://github.com/Doithoo/Miyuvo/issues/new?template=idea.md)
 
-也可以从「帮助 → 反馈与建议」进入。提交到 GitHub 的内容公开可见。[官网](https://doithoo.github.io/Miyuvo/#feedback)仅在作者同意后署名摘录评价并链接原文。
+也可以从「帮助 → 反馈与建议」进入。[官网](https://doithoo.github.io/Miyuvo/#feedback)仅在作者同意后署名摘录评价并链接原文。
+
+GitHub 上的反馈公开可见。提交反馈或把日志、截图交给 AI 工具前，请先移除个人路径、私人歌单、脚本、访问凭据和带有私人参数的链接。
 
 ## 参与开发
 
@@ -82,6 +107,18 @@ swift test
 open dist/Miyuvo.app
 ```
 
-[开发与验证](docs/Guide.md#开发与验证) · [网站源码](https://github.com/Doithoo/Miyuvo/tree/main/website) · [MIT 许可](LICENSE)
+[开发与验证](docs/Guide.md#开发与验证) · [网站源码](https://github.com/Doithoo/Miyuvo/tree/main/website)
 
-提交反馈前请移除个人路径、歌单、音源脚本和访问凭据。第三方音乐、封面、歌词和脚本的权利归各自权利人所有。
+## 版权与开源许可
+
+Copyright © 2026 Miyuvo contributors
+
+本项目的代码、文档和原创素材采用 [MIT 许可证](LICENSE)，允许使用、修改、分发和商用。**所有包含本软件或其实质性部分的副本，都须保留原版权声明和许可声明。** 这一要求也适用于经 AI 辅助修改、翻译或重新打包后仍包含上述内容的副本。
+
+**识别官方版本**　请以 [Doithoo/Miyuvo](https://github.com/Doithoo/Miyuvo) 和[官方网站](https://doithoo.github.io/Miyuvo/)为准。发布独立修改版时，建议注明项目来源、维护者和主要改动，并使用易于区分的名称与图标，以免用户误认为是官方发布或推荐的版本。这些建议不改变 MIT 许可条款。
+
+## 免责声明
+
+- Miyuvo 是独立开发的播放器，未内置第三方音源脚本。提及 LX Music 和各音乐平台仅为说明功能与兼容性，不代表相关项目或平台认可或推荐 Miyuvo。
+- 第三方音乐、歌词、封面和脚本的权利归各自权利人所有。项目的开源许可不授予这些内容的使用权。请遵守适用法律和服务条款，仅在授权范围内播放、下载、导出或分享。
+- 软件按现状提供，不保证第三方脚本安全、服务持续可用或特定曲目能够播放。有关担保与责任限制，请参阅 [LICENSE](LICENSE)。

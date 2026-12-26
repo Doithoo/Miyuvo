@@ -58,17 +58,42 @@ shasum -a 256 ~/Downloads/Miyuvo-4.7.2-arm64.dmg
 
 </details>
 
-## Music sources and privacy
+## Why I built Miyuvo
 
-No account or LX Music installation is required. Start with local files, public Audius tracks or SomaFM radio. Importing an LX playlist transfers track information only. Some catalogs provide search results without playback rights. Only enable sources you trust and are authorized to use.
+What I loved about using LX Music on my Mac was the freedom to choose my own music sources. I wanted a simpler interface that felt at home on macOS, and I wanted to keep the playlists I’d spent time putting together. I built Miyuvo so I could bring both my playlists and my favorite sources along.
 
-Your library and listening history stay on your Mac by default. Online services and enabled scripts may receive search terms or track details. Remove private paths, credentials, playlists and scripts before [reporting an issue](https://github.com/Doithoo/Miyuvo/issues/new/choose).
+**No account required. You choose your sources.** Play local files, explore public Audius tracks or listen to SomaFM radio right away. You don’t need to install LX Music or configure a custom source to get started.
+
+## Bring your playlists and sources
+
+Press <kbd>⇧</kbd> <kbd>⌘</kbd> <kbd>,</kbd> to open 播放音源与导入 (Playback Sources and Import). The same controls are available under 设置 → 播放 → 自定义音源.
+
+- **From LX Music** — Under 从 LX 迁移, choose 导入 LX 歌单 for playlists or 读取 LX 音源 for source scripts. Miyuvo reads the LX data on this Mac without modifying it. Each app keeps its own copy, so later edits stay separate.
+- **From a link** — Choose 从链接导入 and paste a direct HTTPS script URL, a GitHub file page or a link to an LX source list. Click 预览 to check the download domain, author and version before importing.
+- **From a file** — Choose 选择脚本 and open a local UTF-8 JavaScript file (`.js`) or an LX source list (`user_api.json`).
+
+**New sources start disabled.** Preview only checks format and syntax. Under 播放音源, select a script you trust and have permission to use. To add fallbacks, expand 备用音源, check the sources you want and use the arrows to set their order. If playback or a download fails with the primary source, Miyuvo tries the checked sources in order.
+
+<details>
+<summary>Why won’t some tracks play after I import a playlist?</summary>
+
+A playlist contains track information. Importing it doesn’t copy audio files or transfer playback rights. Some catalogs only supply search results. Playback depends on your rights to the track, script compatibility and service availability. Miyuvo supports common LX desktop source APIs, but some scripts may not run.
+
+Open Help → 播放音源配置指南 to check initialization or request a playback URL. Once you have a URL, try playing the track to confirm it works.
+
+[Move from LX](https://doithoo.github.io/Miyuvo/guide-en.html#migration) · [Configure sources](https://doithoo.github.io/Miyuvo/guide-en.html#sources) · [Troubleshoot playback](https://doithoo.github.io/Miyuvo/guide-en.html#troubleshooting)
+
+</details>
+
+**Privacy** — Your library and listening history stay on your Mac by default. Online searches send queries to the selected catalogs. Scripts can access the network. Requesting a playback URL, playing a track or downloading it may share track details with the services involved. [Project data and storage (Chinese)](docs/Guide.md#项目与数据)
 
 ## Listening notes and feedback
 
 [Read listening notes](https://github.com/Doithoo/Miyuvo/issues?q=is%3Aissue%20label%3Alistening-note) · [Write a review](https://github.com/Doithoo/Miyuvo/issues/new?template=review.md) · [Report a bug](https://github.com/Doithoo/Miyuvo/issues/new?template=bug.md) · [Suggest a feature](https://github.com/Doithoo/Miyuvo/issues/new?template=idea.md)
 
-GitHub posts are public. Only reviews with the author's permission will be quoted on the [website](https://doithoo.github.io/Miyuvo/en.html#feedback).
+Only reviews with the author's permission will be quoted on the [website](https://doithoo.github.io/Miyuvo/en.html#feedback) with credit and a link to the original.
+
+GitHub posts are public. Before posting feedback or sharing logs and screenshots with an AI tool, remove personal file paths, private playlists, scripts, credentials and URLs containing private parameters.
 
 ## Build from source
 
@@ -80,6 +105,18 @@ swift test
 open dist/Miyuvo.app
 ```
 
-[Keyboard shortcuts](https://doithoo.github.io/Miyuvo/guide-en.html#shortcuts) · [Developer notes (Chinese)](docs/Guide.md#开发与验证) · [Website source](https://github.com/Doithoo/Miyuvo/tree/main/website) · [MIT license](LICENSE)
+[Keyboard shortcuts](https://doithoo.github.io/Miyuvo/guide-en.html#shortcuts) · [Developer notes (Chinese)](docs/Guide.md#开发与验证) · [Website source](https://github.com/Doithoo/Miyuvo/tree/main/website)
 
-Third-party music, artwork, lyrics and scripts belong to their respective rights holders.
+## Copyright and license
+
+Copyright © 2026 Miyuvo contributors
+
+The project’s code, documentation and original artwork are available under the [MIT license](LICENSE). You may use, modify and distribute them, including commercially. **Copies of the software or substantial portions of it must include the original copyright and permission notices.** This also applies to copies that include such material after AI-assisted editing, translation or repackaging.
+
+**Official releases** — Check [Doithoo/Miyuvo](https://github.com/Doithoo/Miyuvo) and the [official website](https://doithoo.github.io/Miyuvo/en.html). If you publish a fork, we recommend identifying the original project, the maintainer and the main changes. A distinct name and icon help readers recognize independent builds and avoid implying official endorsement. These recommendations do not change the MIT license.
+
+## Disclaimer
+
+- Miyuvo is an independent player. The app ships without third-party source scripts. References to LX Music and music platforms describe features and compatibility and do not imply endorsement.
+- Third-party music, lyrics, artwork and scripts belong to their respective rights holders. The project’s license grants no rights to that material. Follow applicable laws and service terms. Only play, download, export or share content as authorized.
+- The software is provided as is. There is no guarantee that third-party scripts are safe, services will remain available or a particular track will play. See [LICENSE](LICENSE) for the warranty disclaimer and limitation of liability.
