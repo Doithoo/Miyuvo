@@ -2,15 +2,16 @@
 
 > Miyuvo is a free, MIT-licensed native music player for Mac. The app interface is in Simplified Chinese. The product site has Chinese and English editions.
 
-Miyuvo 4.7.1 runs on Apple silicon Macs with macOS 14 or later. It is ad hoc signed and has not been notarized by Apple. No account is needed to use local files, public Audius tracks or SomaFM radio. Playlists do not grant playback rights. Library and listening history are stored locally by default.
+Miyuvo 4.7.2 runs on Apple silicon Macs with macOS 14 or later. It is ad hoc signed and has not been notarized by Apple. No account is needed to use local files, public Audius tracks or SomaFM radio. Playlists do not grant playback rights. Library and listening history are stored locally by default.
 
 ## Official pages
 
 - [中文官网](https://doithoo.github.io/Miyuvo/): 黑胶试听、同步歌词、智能歌单、音乐足迹、四种音乐律动和五段均衡器。
 - [English overview](https://doithoo.github.io/Miyuvo/en.html): Interactive demonstrations with original instrumental previews.
 - [Installation and compatibility](https://doithoo.github.io/Miyuvo/en.html#faq): Offline playback, migration and privacy.
-- [Miyuvo 4.7.1](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.1): Apple silicon DMG, checksums and release notes.
+- [Miyuvo 4.7.2](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.2): Apple silicon DMG, checksums and release notes.
 - [Source code](https://github.com/Doithoo/Miyuvo): SwiftUI, AppKit and AVFoundation.
-- [中文使用指南](https://github.com/Doithoo/Miyuvo/blob/main/docs/Guide.md): 本地音乐、播放音源、备份与快捷键。
+- [中文使用指南](https://doithoo.github.io/Miyuvo/guide.html): 本地音乐、播放音源、备份与快捷键。
+- [English user guide](https://doithoo.github.io/Miyuvo/guide-en.html): Installation, lyrics, sources, migration and keyboard shortcuts.
 - [Reviews and feedback](https://doithoo.github.io/Miyuvo/en.html#feedback) · [Public issues](https://github.com/Doithoo/Miyuvo/issues)
 - [Version history](https://github.com/Doithoo/Miyuvo/blob/main/CHANGELOG.md)

@@ -5466,3 +5466,14 @@ nav > button {
     font-size: 23px;
   }
 }
+
+.faq .guide-link {
+  display: inline-block;
+  margin: 22px 0 10px;
+  color: #c1c1c7;
+  font-size: 15px;
+  transition: color 180ms;
+}
+.faq .guide-link:hover {
+  color: white;
+}
