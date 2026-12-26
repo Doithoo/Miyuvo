@@ -559,6 +559,7 @@ enum DownloadFile {
             try? FileManager.default.removeItem(at: url)
             throw error
           }
+          library.guide.offer(.download)
           jobs.removeAll { $0.id == id }
           transfers[id]?.stop(discard: true)
           backupLabels[id] = nil

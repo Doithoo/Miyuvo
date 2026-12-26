@@ -210,11 +210,27 @@ struct Resolution {
     async throws -> Reply
   {
     guard let metadata = song.meta else { throw Problem("缺少曲目信息。") }
+    return try await Self.execute(source: source, platform: song.source, metadata: metadata,
+      quality: quality, route: route, lyricsOnly: lyricsOnly, initializeOnly: false)
+  }
+
+  // With an empty library there is no song to send. End after the script
+  // registers its handler and advertises compatible platforms.
+  static func initialize(_ source: Script, route: NetworkRoute) async throws -> [String] {
+    let reply = try await execute(source: source, platform: "", metadata: "{}", quality: "",
+      route: route, lyricsOnly: false, initializeOnly: true)
+    guard !reply.platforms.isEmpty else { throw Problem("脚本没有声明兼容的播放平台，请检查音源版本。") }
+    return reply.platforms
+  }
+
+  private static func execute(source: Script, platform: String, metadata: String, quality: String,
+    route: NetworkRoute, lyricsOnly: Bool, initializeOnly: Bool) async throws -> Reply {
+    try Task.checkCancellation()
     let settings = try JSONSerialization.jsonObject(with: JSONEncoder().encode(route))
     let payload = try JSONSerialization.data(
       withJSONObject: [
         "scriptInfo": source.scriptInfo(try source.decoded()),
-        "structuredReply": true, "network": settings, "platform": song.source, "metadata": metadata,
+        "structuredReply": true, "network": settings, "platform": platform, "metadata": metadata, "initializeOnly": initializeOnly,
         "quality": quality, "lyricsOnly": lyricsOnly,
       ] as Fields)
     let process = Process()

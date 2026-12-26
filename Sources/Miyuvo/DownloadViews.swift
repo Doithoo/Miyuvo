@@ -339,7 +339,9 @@ struct DownloadConfirmation: ViewModifier {
       if (songs + duplicates).contains(where: { $0.needsSource && $0.source != "audius" })
         && lib.active == nil
       {
-        Button("选择音源…") { lib.showSources = true }
+        Button("配置播放音源…") {
+          lib.guide.open(.setup, requested: (songs + duplicates).first(where: \.needsSource))
+        }
       } else {
         if !songs.isEmpty { Button("下载 \(songs.count) 首新录音") { downloads.enqueue(songs) } }
         if !duplicates.isEmpty {
@@ -352,7 +354,9 @@ struct DownloadConfirmation: ViewModifier {
       let custom = (selection.0 + selection.1).contains { $0.needsSource && $0.source != "audius" }
       let backups = lib.active.map { lib.fallbackSources(after: $0).count } ?? 0
       let notice =
-        backups == 0
+        lib.active == nil
+        ? "这些歌曲需要兼容的音源。请先配置音源，再重新选择下载。"
+        : backups == 0
         ? "自定义音源会收到曲目信息。"
         : "主音源失败时会依次尝试已勾选的 \(backups) 个备用音源。使用的音源会收到曲目信息。"
       Text(

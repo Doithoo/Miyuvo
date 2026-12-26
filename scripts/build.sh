@@ -15,7 +15,7 @@ app="$PWD/dist/Miyuvo.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Miyuvo" "$app/Contents/MacOS/"
 strip -x "$app/Contents/MacOS/Miyuvo"
-cp Resources/*.jpg Resources/release.pub LICENSE "$app/Contents/Resources/"
+cp Resources/*.jpg Resources/release.pub CHANGELOG.md LICENSE "$app/Contents/Resources/"
 cp Info.plist "$app/Contents/Info.plist"
 # Compile both the layered icon and the legacy macOS fallback from the same SVG.
 icons="$(mktemp -d "$PWD/.build/icons.XXXXXX")"

@@ -320,6 +320,9 @@ struct SearchPanel: View {
         SearchScopes(selection: lib.provider) { scope in
           lib.provider = scope
         }
+        .onAppear { lib.guide.offer(.search) }
+        .onDisappear { lib.guide.dismiss(.search) }
+        GuideBubble(search: true)
         if lib.provider == .all {
           Text("综合搜索会将关键词发送至五个在线平台。")
             .font(.system(size: 11)).foregroundStyle(.secondary).padding(.horizontal, 3)

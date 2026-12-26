@@ -459,6 +459,9 @@ struct Content: View {
               LazyVStack(spacing: 0) { rows }.scrollTargetLayout()
             }
           }
+          .onChange(of: lib.page == page && !lib.listening && !editing && page != .missing, initial: true) { _, visible in
+            if visible { lib.guide.offer(.tracks) }
+          }
           .focusable().focusEffectDisabled().focused($rowsFocused)
           .onKeyPress(keys: [.upArrow, .downArrow, .return]) { key in
             guard lib.page == page, !tracks.isEmpty, !editing, !lib.listening else {
@@ -488,7 +491,13 @@ struct Content: View {
         } else if let error {
           VStack(spacing: 12) {
             Text(error).foregroundStyle(.secondary)
-            Button("重试") { retry += 1 }
+            HStack {
+              Button("重试") { retry += 1 }
+              if case .shelf(let item) = page, item.source == .audius {
+                Button("网络电台") { lib.go(.radio) }
+                Button("添加本地音乐…") { lib.chooseFiles() }
+              }
+            }
           }.frame(maxWidth: .infinity).padding(.vertical, 30)
         }
       }.padding(.horizontal, inset).padding(.top, Design.pageTop).padding(.bottom, Layout.endSpace)
@@ -1083,18 +1092,26 @@ struct Content: View {
       tracks.isEmpty || (page.requiresSavedFile && lib.downloads.playable(tracks).isEmpty))
   }
   var empty: some View {
-    let hint: String
     switch page {
-    case .missing: hint = "没有发现丢失的文件。"
-    case .duplicates: hint = "没有发现疑似重复的录音。"
-    case .works: hint = "资料库中还没有匹配的作品。"
-    case .local: hint = "这张专辑中没有歌曲。"
-    case .list where playlist?.rule != nil: hint = "没有符合条件的歌曲，可编辑规则。"
-    case .list: hint = "在歌曲的更多菜单中选「添加到歌单」。"
-    case .queue: hint = "选择一首歌曲开始播放。"
-    default: hint = AppNetwork.shared.offline ? "这里暂时没有可离线播放的歌曲。" : "未找到歌曲，试试其他关键词或曲库。"
+    case .missing:
+      return MusicEmptyState(symbol: "checkmark.circle", title: "没有发现丢失的文件", hint: "")
+    case .duplicates:
+      return MusicEmptyState(symbol: "checkmark.circle", title: "没有发现疑似重复的录音", hint: "")
+    case .works:
+      return MusicEmptyState(symbol: "music.note.list", title: "还没有匹配的作品", hint: "收藏或导入音乐后，可在这里浏览。")
+    case .local:
+      return MusicEmptyState(symbol: "square.stack", title: "这张专辑中没有歌曲", hint: "返回全部专辑，或导入本地音乐。")
+    case .list where playlist?.rule != nil:
+      return MusicEmptyState(symbol: "sparkles", title: "没有符合条件的歌曲", hint: "编辑智能歌单规则，或向资料库添加音乐。")
+    case .list:
+      return MusicEmptyState(symbol: "music.note.list", title: "歌单还是空的", hint: "右键点按歌曲，选择「添加到歌单」。")
+    case .queue:
+      return MusicEmptyState(symbol: "list.bullet", title: "播放队列为空", hint: "双击一首歌开始播放，或右键选「加入队尾」。")
+    case .search:
+      return MusicEmptyState(symbol: "magnifyingglass", title: "没有匹配的结果", hint: "换个关键词或搜索范围再试。")
+    default:
+      return AppNetwork.shared.offline ? MusicEmptyState.offline : MusicEmptyState(symbol: "music.note.list", title: "暂时没有歌曲", hint: "试试其他歌单或浏览平台。")
     }
-    return MusicEmptyState(symbol: "music.note.list", title: hint, hint: "")
   }
 }
 
@@ -1144,7 +1161,7 @@ struct MusicEmptyState: View {
       Image(systemName: symbol).font(.system(size: 42, weight: .light))
         .foregroundStyle(.tertiary).padding(.bottom, 4)
       Text(title).font(.system(size: 17, weight: .semibold))
-      if !hint.isEmpty { Text(hint).foregroundStyle(.secondary) }
+      if !hint.isEmpty { Text(hint).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
       if let clear { Button("清除筛选", action: clear) }
     }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
       .padding(.bottom, Layout.indicatorBottom)

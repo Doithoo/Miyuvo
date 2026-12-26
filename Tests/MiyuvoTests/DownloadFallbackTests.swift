@@ -302,9 +302,12 @@ import XCTest
       else { throw Problem("取址失败") }
       return Resolution.Stream(url: base.appending(path: path), route: id)
     }
+    lib.guide.resetTips()
     store.ask([song, song], group: "Album")
     store.enqueue()
+    XCTAssertNil(lib.guide.tip)
     try await finish(store)
+    XCTAssertEqual(lib.guide.tip, .download)
     XCTAssertEqual(calls, ["a", "c", "b", "e", "d"])
     XCTAssertTrue(store.jobs.isEmpty)
     XCTAssertTrue(store.backupLabels.isEmpty)

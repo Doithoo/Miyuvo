@@ -18,8 +18,6 @@ struct SourceSettings: View {
   @Environment(Library.self) private var lib
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @Environment(\.settingSpotlight) private var spotlight
-  @State private var link = false
-  @State private var importing = false
   @State private var status = ""
   @State private var error = false
   @State private var inspecting: Script?
@@ -30,40 +28,10 @@ struct SourceSettings: View {
     status = message
     error = failed
   }
-  private func read(_ file: URL? = nil) {
-    do {
-      let merge = try lib.importSourceBatch(from: file)
-      report(merge.message)
-    } catch {
-      report("无法导入音源。" + error.localizedDescription, failed: true)
-    }
-  }
   var body: some View {
     @Bindable var lib = lib
     Section("自定义音源") {
-      HStack(spacing: 8) {
-        Button("从链接导入…") { link = true }
-          .sheet(isPresented: $link) {
-            SourceLinkSheet { report($0) }
-          }
-        Button("选择脚本…") {
-          let panel = NSOpenPanel()
-          panel.allowedContentTypes = [.javaScript, .json]
-          if panel.runModal() == .OK, let url = panel.url { read(url) }
-        }
-        Menu("从 LX 迁移") {
-          Button("导入 LX 歌单") {
-            importing = true
-            Task {
-              defer { importing = false }
-              do { report("已导入 \(try await lib.importLX()) 个歌单。") } catch {
-                report(error.localizedDescription, failed: true)
-              }
-            }
-          }.disabled(importing)
-          Button("读取 LX 音源") { read() }
-        }.fixedSize()
-      }.buttonStyle(.bordered).fixedSize(horizontal: true, vertical: false).setting(.sourceImport)
+      SourceImportActions { message, failed in report(message, failed: failed) }.setting(.sourceImport)
       if !status.isEmpty {
         Text(status).font(.callout).foregroundStyle(error ? Color.red : Color.secondary)
           .textSelection(.enabled)
@@ -84,7 +52,7 @@ struct SourceSettings: View {
         Text(lib.health(active.id) + (duplicates.contains(active.id) ? " · 存在重复脚本" : ""))
           .foregroundStyle(.secondary)
         if lib.successes[active.id] == nil {
-          Text("在「设置 → 网络」测试取址，再双击一首歌。实际起播后这里会显示成功时间。").font(.callout).foregroundStyle(.secondary)
+          Text("可在「设置 → 网络」验证音源。歌曲开始播放后，这里会显示成功时间。").font(.callout).foregroundStyle(.secondary)
         }
       }
       backupList
@@ -228,6 +196,62 @@ struct SourceSettings: View {
         Button("置底", systemImage: "arrow.down.to.line") { move(script, .last) }.disabled(!canMoveDown)
       }
     }
+  }
+}
+
+// All entry points share the same preview, merge and duplicate handling.
+struct SourceImportActions: View {
+  @Environment(Library.self) private var lib
+  @State private var link = false
+  var guided = false
+  let result: (String, Bool) -> Void
+
+  private func read(_ file: URL? = nil) {
+    do { result(try lib.importSourceBatch(from: file).message, false) }
+    catch { result("无法导入音源。" + error.localizedDescription, true) }
+  }
+
+  private func file() {
+    let panel = NSOpenPanel()
+    panel.allowedContentTypes = [.javaScript, .json]
+    if panel.runModal() == .OK, let url = panel.url { read(url) }
+  }
+
+  var body: some View {
+    Group {
+      if guided {
+        VStack(spacing: 0) {
+          GuideRow("从链接导入", "粘贴 HTTPS 链接，预览后再导入", "link") { link = true }
+          GuideRow("选择脚本文件", "选择本机的 JavaScript 或 JSON 文件", "doc") { file() }
+          GuideRow("读取 LX 音源", "从这台 Mac 上的 LX Music 复制脚本", "square.and.arrow.down") { read() }
+        }
+      } else {
+        HStack(spacing: 8) {
+          Button("从链接导入…") { link = true }
+          Button("选择脚本…") { file() }
+          Menu("从 LX 迁移") {
+            LXPlaylistImport(result: result)
+            Button("读取 LX 音源") { read() }
+          }.fixedSize()
+        }.buttonStyle(.bordered).fixedSize(horizontal: true, vertical: false)
+      }
+    }.sheet(isPresented: $link) { SourceLinkSheet { result($0, false) } }
+  }
+}
+
+struct LXPlaylistImport: View {
+  @Environment(Library.self) private var lib
+  @State private var importing = false
+  let result: (String, Bool) -> Void
+  var body: some View {
+    Button(importing ? "正在导入…" : "导入 LX 歌单") {
+      importing = true
+      Task {
+        defer { importing = false }
+        do { result("已导入 \(try await lib.importLX()) 个歌单。", false) }
+        catch { result(error.localizedDescription, true) }
+      }
+    }.disabled(importing)
   }
 }
 

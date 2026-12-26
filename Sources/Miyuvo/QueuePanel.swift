@@ -81,6 +81,10 @@ struct QueuePanel: View {
       ScrollView {
         LazyVStack(spacing: 6) {
           if history {
+            if slots.isEmpty {
+              Text("播放后可在这里查看最近的歌曲。").foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).padding(.top, 28)
+            }
             ForEach(slots, id: \.self) { i in
               let song = tracks[i]
               selectable(song, i)

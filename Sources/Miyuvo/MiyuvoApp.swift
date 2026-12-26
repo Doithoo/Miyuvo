@@ -44,8 +44,6 @@ import SwiftUI
   @NSApplicationDelegateAdaptor(Lifecycle.self) private var lifecycle
   @AppStorage("appearance") private var appearance = Appearance.system
   @AppStorage("showStatusPlayer") private var showStatusPlayer = true
-  @State private var welcome = false
-  @AppStorage("welcomed") var welcomed = false
   @State private var launched = false
   @State private var updates = Updates()
   @State private var library: Library
@@ -57,10 +55,17 @@ import SwiftUI
         preview
         ? Library(
           root: FileManager.default.temporaryDirectory.appending(
-            path: "MiyuvoPreview-" + UUID().uuidString))
+            path: "MiyuvoPreview-" + UUID().uuidString),
+          searchDefaults: ProcessInfo.processInfo.environment["MIYUVO_GUIDE"] == nil ? nil : .standard)
         : Library()
       if preview {
         let env = ProcessInfo.processInfo.environment
+        if env["MIYUVO_SCENARIO"] == "guide-test" {
+          lib.scripts = [Script(id: "fixture", name: "测试音源", script: """
+            lx.on('request', () => 'https://example.invalid/demo');
+            lx.send('inited', {sources:{wy:{actions:['musicUrl']}}});
+            """)]
+        }
         if env["MIYUVO_FIXTURE"] == "1" {
           var track = Catalog.stations[0]
           track.source = "local"
@@ -217,7 +222,7 @@ import SwiftUI
             }
           }
         #endif
-        .sheet(isPresented: $welcome) { Welcome().environment(library) }
+        .modifier(GuidePresentation())
         .environment(library).environment(player)
         .background { MainWindowClose(player: player).frame(width: 0, height: 0) }
         .modifier(StatusMenuActions(lifecycle: lifecycle))
@@ -229,8 +234,8 @@ import SwiftUI
         }
         .onChange(of: AppNetwork.shared.route) { _, _ in library.discovery.clear() }
         .onOpenURL { url in
+          if library.guide.page == .welcome { library.guide.close() }
           if url.isFileURL {
-            welcome = false
             library.openFile(url, player: player)
           } else {
             library.openLink(url)
@@ -249,18 +254,22 @@ import SwiftUI
           lifecycle.monitorMemory()
           lifecycle.player = player
           #if DEBUG
-            if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil { return }
+            if ProcessInfo.processInfo.environment["MIYUVO_SNAPSHOT"] != nil {
+              if let name = ProcessInfo.processInfo.environment["MIYUVO_GUIDE"] {
+                if name == "first" {
+                  library.prepareGuide()
+                } else if let page = GuidePage(rawValue: name) {
+                  library.guide.open(page, requested: page == .required ? player.current : nil)
+                }
+              }
+              return
+            }
           #endif
           guard !launched else { return }
           launched = true
-          if !welcomed {
-            welcomed = true
-            welcome =
-              library.data.lists.isEmpty && library.scripts.isEmpty
-              && library.collectionSongs.isEmpty
-          }
+          library.prepareGuide()
           updates.schedule()
-          if UserDefaults.standard.bool(forKey: "searchOnLaunch") {
+          if !library.guide.presented, UserDefaults.standard.bool(forKey: "searchOnLaunch") {
             DispatchQueue.main.async { library.focusSearch() }
           }
         }
@@ -268,6 +277,7 @@ import SwiftUI
     .windowToolbarStyle(.unified(showsTitle: false))
     .defaultSize(width: 1180, height: 815)
     .commands {
+      GuideCommands(library: library) { lifecycle.statusMenu.openMain?() }
       CommandGroup(after: .appInfo) {
         UpdateMenuItem(available: updates.pending != nil)
       }
@@ -815,7 +825,7 @@ struct Sidebar: View {
     }
     if lib.data.lists.isEmpty {
       Button {
-        lib.showSources = true
+        lib.guide.open(.migration)
       } label: {
         Label("从 LX 迁移", systemImage: "square.and.arrow.down")
           .font(.system(size: 13)).foregroundStyle(.secondary).padding(.leading, 12).padding(
@@ -984,6 +994,10 @@ struct Shell: View {
           .overlay {
             if lib.listening { ListeningView { playbackFailure } }
           }
+          .overlay(alignment: .bottom) {
+            GuideBubble(search: false)
+              .padding(.bottom, lib.listening ? 10 : Layout.indicatorBottom + 8)
+          }
           .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: lib.listening)
         if !lib.listening { playbackFailure }
       }.background(Color(nsColor: .textBackgroundColor))
@@ -1059,18 +1073,22 @@ struct Shell: View {
         }
       }
       .background {
-        if lib.searchFocus.active == nil && !lib.showCreate && !lib.showSources && !lib.listening {
+        if lib.searchFocus.active == nil && !lib.showCreate && !lib.guide.presented && !lib.listening {
           Button("") { player.toggle() }.keyboardShortcut(.space, modifiers: []).frame(
             width: 0, height: 0
           ).opacity(0)
         }
       }
       .modifier(DownloadConfirmation(downloads: lib.downloads))
-      .sheet(isPresented: $lib.showSources) { SourcePanel() }
       .sheet(item: $lib.ruleDraft) { RuleEditor(list: $0) }
       .onChange(of: player.current?.id) { _, id in if id == nil { lib.listening = false } }
       .onChange(of: lib.listening) { _, shown in
-        if shown { lib.searchFocus.dismiss() }
+        if shown {
+          lib.searchFocus.dismiss()
+          lib.guide.dismiss(.playback)
+          lib.guide.dismiss(.tracks)
+          lib.guide.offer(.immersive)
+        } else { lib.guide.dismiss(.immersive) }
       }
       .alert(
         "搜索别名",
@@ -1101,7 +1119,7 @@ struct Shell: View {
       .alert(
         "Miyuvo",
         isPresented: Binding(
-          get: { lib.notice != nil && lib.notice != player.failure && !lib.showSources },
+          get: { lib.notice != nil && lib.notice != player.failure && !lib.guide.presented },
           set: { if !$0 { lib.notice = nil } })
       ) {
         Button("好", role: .cancel) { lib.notice = nil }

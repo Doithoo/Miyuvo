@@ -393,6 +393,7 @@ private struct TimelineTrack: View {
 }
 
 struct SourcePanel: View {
+  @Environment(Library.self) private var library
   @Environment(\.dismiss) private var close
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -401,6 +402,7 @@ struct SourcePanel: View {
         .padding(.top, 6)
       Form { SourceSettings() }.formStyle(.grouped).toggleStyle(.switch)
       HStack {
+        Button("配置指南…") { library.guide.show(.setup) }
         Spacer()
         Button("完成") { close() }.keyboardShortcut(.defaultAction)
       }.padding(.horizontal, 20).padding(.bottom, 16)

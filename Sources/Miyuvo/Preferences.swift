@@ -132,6 +132,11 @@ struct Preferences: View {
     }.formStyle(.grouped).toggleStyle(.switch)
       .frame(width: 726, height: 586).preferredColorScheme(appearance.scheme)
       .onChange(of: keyword) { if !keyword.isEmpty { destination = nil } }
+      .onChange(of: library.guide.setting, initial: true) { _, item in
+        guard let item else { return }
+        library.guide.setting = nil
+        reveal(item)
+      }
       .background {
         if dirty {
           DraftCloseGuard { draft = NetworkDraft(AppNetwork.shared.route) }.frame(
@@ -255,8 +260,7 @@ struct Preferences: View {
   private var dirty: Bool { draft != NetworkDraft(network.route) }
   private var selected: NetworkRoute? { try? draft.value(previous: network.route) }
   private var testSong: Song? {
-    if let current = player.current, current.needsSource { return current }
-    return library.data.lists.lazy.flatMap(\.songs).first { $0.needsSource }
+    library.verificationSong(player.current)
   }
 
   var body: some View {
@@ -289,15 +293,15 @@ struct Preferences: View {
             Button("测试连接") { check(source: nil, song: nil) }
               .disabled(selected == nil || checking)
           }.setting(.test)
-          if let source = library.active, let song = testSong {
+          if let source = library.active {
             HStack {
               VStack(alignment: .leading, spacing: 4) {
                 Text(source.name)
-                Text("将向音源发送《\(song.name)》的曲目信息，仅检查播放地址。")
+                Text(testSong.map { "将向音源发送《\($0.name)》的曲目信息，仅检查播放地址。" } ?? "运行脚本检查初始化，可能联网，不发送曲目信息。")
                   .font(.callout).lineLimit(2).foregroundStyle(.secondary)
               }
               Spacer()
-              Button("测试音源") { check(source: source, song: song) }
+              Button(testSong == nil ? "检查初始化" : "测试音源") { check(source: source, song: testSong) }
                 .disabled(selected == nil || checking)
             }
           }
@@ -342,7 +346,7 @@ struct Preferences: View {
     }
     .onChange(of: draft) { _, _ in clear() }
     .onChange(of: network.route) { clear() }
-    .onChange(of: library.activeID) { _, _ in clear() }
+    .onChange(of: library.active) { _, _ in clear() }
     .onChange(of: library.matchCatalogs) { _, _ in clear() }
     .onChange(of: library.quality) { _, _ in clear() }
     .onChange(of: testSong?.id) { _, _ in clear() }
@@ -367,16 +371,8 @@ struct Preferences: View {
     checking = true
     task = Task {
       do {
-        if let source, let song {
-          let stream = try await Resolution(
-            source: source, song: song, quality: library.quality, network: route,
-            matchCatalogs: library.matchCatalogs
-          ).stream()
-          try Task.checkCancellation()
-          library.report(source.name, "测试取址", "成功")
-          library.sourceStatus[source.id] = "测试取址成功"
-          library.capabilities[source.id] = stream.support
-          result = stream.route + " 已取得地址，未播放音频。"
+        if let source {
+          result = try await library.verifySource(source, song: song, route: route)
         } else {
           let ms = try await AppNetwork.probe(route)
           try Task.checkCancellation()
@@ -386,8 +382,7 @@ struct Preferences: View {
         failed = false
       } catch {
         guard !Task.isCancelled else { return }
-        library.report(source?.name ?? "Audius", source == nil ? "网络" : "测试取址", "失败")
-        if let source { library.sourceStatus[source.id] = "测试取址失败" }
+        if source == nil { library.report("Audius", "网络", "失败") }
         failed = true
         if error is Problem {
           result = error.localizedDescription

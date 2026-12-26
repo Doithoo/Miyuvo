@@ -1031,7 +1031,7 @@ struct Line: Identifiable, Equatable {
               fail("缺少可用音源。")
               return
             }
-            library.showSources = true
+            library.guide.open(.required, requested: song)
             syncSystem()
             return
           }
@@ -1392,6 +1392,7 @@ struct Line: Identifiable, Equatable {
     remaining = []
     rejected = nil
     recorded = true
+    if !library.listening && !mainWindowClosed { library.guide.offer(.playback) }
     failures = 0
     fallback = nil
     if !accepted {

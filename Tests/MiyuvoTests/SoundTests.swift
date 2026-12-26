@@ -26,9 +26,14 @@ final class SoundTests: XCTestCase {
     let player = Player(Library(root: folder), system: false)
     defer { player.shutdown() }
     let song = try track("pause", 8, folder)
+    player.library.guide.resetTips()
     player.play([song])
+    XCTAssertNil(player.library.guide.tip)
     try await Task.sleep(for: .milliseconds(650))
     XCTAssertGreaterThan(player.progress.elapsed, 0)
+    XCTAssertEqual(player.library.guide.tip, .playback)
+    player.library.guide.displayed(.playback)
+    player.library.guide.dismiss(.playback)
     player.toggle()
     let paused = player.progress.elapsed
     try await Task.sleep(for: .milliseconds(300))
@@ -44,6 +49,7 @@ final class SoundTests: XCTestCase {
     XCTAssertGreaterThan(player.progress.elapsed, 5.15)
     XCTAssertLessThan(player.progress.elapsed, 6.1)
     XCTAssertEqual(player.library.data.plays(song), 1)
+    XCTAssertNil(player.library.guide.tip)
   }
 
   @MainActor func testBackgroundSleepKeepsSessionAndDoesNotReplayHistory() async throws {

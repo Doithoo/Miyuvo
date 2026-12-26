@@ -79,19 +79,7 @@ struct KeySettings: View {
     }
     Section {
       DisclosureGroup("窗口内快捷键", isExpanded: $expanded) {
-        LabeledContent("搜索音乐或设置", value: "⌘F")
-        LabeledContent("播放或暂停", value: "空格 / ⌘P")
-        LabeledContent("上一首、下一首", value: "⌘← / ⌘→")
-        LabeledContent("快退、快进 10 秒", value: "← / →")
-        LabeledContent("选择歌曲、播放所选", value: "↑ ↓ / 回车")
-        LabeledContent("展开或收起正在播放", value: "⌘回车")
-        LabeledContent("关闭面板或收起正在播放", value: "Esc")
-        LabeledContent("主页、歌单广场、排行榜", value: "⌘1 / ⌘2 / ⌘3")
-        LabeledContent("播放队列、已下载", value: "⌘4 / ⌘5")
-        LabeledContent("迷你播放器、桌面歌词", value: "⇧⌘M / ⇧⌘L")
-        LabeledContent("导入音乐、新建歌单", value: "⌘O / ⌘N")
-        LabeledContent("设置、播放音源与导入", value: "⌘, / ⇧⌘,")
-        Text("编辑文字或输入法选词时，方向键用于移动光标或选择候选词。").font(.callout).foregroundStyle(.secondary)
+        WindowShortcuts()
       }.setting(.windowKeys).onChange(of: spotlight, initial: true) {
         if spotlight == .windowKeys { expanded = true }
       }
@@ -124,5 +112,37 @@ struct KeySettings: View {
     monitor = nil
     recording = nil
     manager.apply(next ?? manager.chords, player: player, enabled: wasEnabled)
+  }
+}
+
+struct WindowShortcuts: View {
+  var aligned = false
+  @ViewBuilder private func shortcut(_ name: String, value: String) -> some View {
+    if aligned {
+      HStack {
+        Text(name)
+        Spacer()
+        Text(value).fontWeight(.medium).foregroundStyle(.secondary)
+      }
+    } else {
+      LabeledContent(name, value: value)
+    }
+  }
+  var body: some View {
+    Group {
+      shortcut("搜索音乐或设置", value: "⌘F")
+      shortcut("播放或暂停", value: "空格 / ⌘P")
+      shortcut("上一首、下一首", value: "⌘← / ⌘→")
+      shortcut("快退、快进 10 秒", value: "← / →")
+      shortcut("选择歌曲、播放所选", value: "↑ ↓ / 回车")
+      shortcut("展开或收起正在播放", value: "⌘回车")
+      shortcut("关闭面板或收起正在播放", value: "Esc")
+      shortcut("主页、歌单广场、排行榜", value: "⌘1 / ⌘2 / ⌘3")
+      shortcut("播放队列、已下载", value: "⌘4 / ⌘5")
+      shortcut("迷你播放器、桌面歌词", value: "⇧⌘M / ⇧⌘L")
+      shortcut("导入音乐、新建歌单", value: "⌘O / ⌘N")
+      shortcut("设置、播放音源与导入", value: "⌘, / ⇧⌘,")
+      Text("编辑文字或输入法选词时，方向键用于移动光标或选择候选词。").font(.callout).foregroundStyle(.secondary)
+    }
   }
 }

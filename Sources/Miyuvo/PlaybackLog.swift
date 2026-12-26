@@ -23,7 +23,8 @@ struct PlaybackAttempt: Identifiable {
   }
 }
 extension Resolution.Stream {
-  var support: String {
+  var support: String { Self.supportDescription(platforms) }
+  static func supportDescription(_ platforms: [String]) -> String {
     let known = platforms.compactMap {
       ["wy": "网易云", "kw": "酷我", "kg": "酷狗", "tx": "QQ音乐", "mg": "咪咕"][$0]
     }

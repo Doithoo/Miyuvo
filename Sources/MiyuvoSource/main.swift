@@ -35,13 +35,15 @@ private enum Host {
     var selected = ""
     var alternatives = [String]()
     var standard = false
+    let initializeOnly = payload["initializeOnly"] as? Bool == true
     let lyricsOnly = payload["lyricsOnly"] as? Bool == true
     var supportsLyrics = false
     let begin: @convention(block) (String, [String], Bool, Bool) -> Void = {
       type, sources, lower, lyrics in
       supportsLyrics = lyrics
       selected = String(type.prefix(32))
-      alternatives = ["kw", "wy"].filter { sources.contains($0) }
+      let supported = initializeOnly ? ["kw", "wy", "kg", "tx", "mg"] : ["kw", "wy"]
+      alternatives = supported.filter { sources.contains($0) }
       standard = lower
       statuses.removeAll()
       networkFailed = false
@@ -182,6 +184,7 @@ private enum Host {
     ctx.setObject(
       scriptInfo, forKeyedSubscript: "scriptInfo" as NSString)
     ctx.setObject(platform, forKeyedSubscript: "platform" as NSString)
+    ctx.setObject(initializeOnly, forKeyedSubscript: "initializeOnly" as NSString)
     ctx.setObject(lyricsOnly, forKeyedSubscript: "lyricsOnly" as NSString)
     ctx.setObject(quality, forKeyedSubscript: "quality" as NSString)
     ctx.setObject(metadata, forKeyedSubscript: "metadata" as NSString)
@@ -206,9 +209,9 @@ private enum Host {
           const cap=ready.sources[id];
           return cap && (!cap.actions || cap.actions.includes('musicUrl'));
         });
-        if (!supported.includes(platform)) {
+        if (initializeOnly || !supported.includes(platform)) {
           beginRequest('',supported,false,false);
-          return rejectSource(5);
+          return rejectSource(initializeOnly ? 0 : 5);
         }
         const musicInfo=JSON.parse(metadata);
         const caps=ready.sources[platform].qualitys || [];

@@ -273,6 +273,7 @@ enum FallbackMove {
   }
   private func show(_ target: Page) {
     clearWindowPosition()
+    guide.dismiss(.tracks)
     if !selectedSongs.isEmpty { selectedSongs = [] }
     queueFromListening = false
     listeningOverQueue = false
@@ -349,6 +350,7 @@ enum FallbackMove {
 
   func closePresentation() {
     searchFocus.dismiss()
+    guide.clearTip()
     dragged.removeAll()
     listeningPanel = nil
     restTask?.cancel()
@@ -494,7 +496,14 @@ enum FallbackMove {
   }
   var aliasSong: Song?
   var aliasName = ""
-  var showSources = false
+  let guide: Guide
+  var showSources: Bool {
+    get { guide.presented && [.manager, .required, .setup].contains(guide.page) }
+    set {
+      if newValue { guide.open(.manager) }
+      else if showSources { guide.close() }
+    }
+  }
   var showCreate = false
   var ruleDraft: Playlist?
   var creatingWith = [Song]()
@@ -630,6 +639,7 @@ enum FallbackMove {
   }
   init(root: URL = LocalFiles.root, searchDefaults defaults: UserDefaults? = nil) {
     searchDefaults = defaults ?? (root == LocalFiles.root ? .standard : nil)
+    guide = Guide(defaults: searchDefaults)
     downloads = Downloads(root: root)
     sourceStatus = searchDefaults?.dictionary(forKey: "sourceHealth") as? [String: String] ?? [:]
     successes = searchDefaults?.dictionary(forKey: "sourcePlayed") as? [String: Date] ?? [:]
@@ -897,8 +907,9 @@ enum FallbackMove {
   func importLX() async throws -> Int {
     let lists = try await Task.detached { try LX.lists() }.value
     guard let first = lists.first else { throw Problem("没有找到可导入的 LX 歌单。") }
+    try Task.checkCancellation()
     data.merge(lists)
-    showSources = false
+    if showSources || (guide.presented && guide.page == .migration) { guide.close() }
     go(.list(first.id))
     return lists.count
   }
