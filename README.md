@@ -1,4 +1,4 @@
-[![Miyuvo · 觅悠，Mac 原生音乐播放器](docs/images/miyuvo.jpg)](https://doithoo.github.io/Miyuvo/)
+[![Miyuvo · 觅悠，Mac 原生音乐播放器](https://doithoo.github.io/Miyuvo/assets/miyuvo.jpg)](https://doithoo.github.io/Miyuvo/)
 
 <h1 align="center">Miyuvo 觅悠</h1>
 
@@ -18,8 +18,8 @@
 
 <a href="https://doithoo.github.io/Miyuvo/#features">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/player-dark.jpg">
-    <img alt="Miyuvo 沉浸播放窗口，黑胶唱片和逐句同步歌词并排显示" src="docs/images/player-light.jpg" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://doithoo.github.io/Miyuvo/assets/player-dark.jpg">
+    <img alt="Miyuvo 沉浸播放窗口，黑胶唱片和逐句同步歌词并排显示" src="https://doithoo.github.io/Miyuvo/assets/player-light.jpg" width="100%">
   </picture>
 </a>
 

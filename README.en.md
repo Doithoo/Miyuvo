@@ -1,4 +1,4 @@
-[![Miyuvo · Music for Mac](docs/images/miyuvo.jpg)](https://doithoo.github.io/Miyuvo/en.html)
+[![Miyuvo · Music for Mac](https://doithoo.github.io/Miyuvo/assets/miyuvo.jpg)](https://doithoo.github.io/Miyuvo/en.html)
 
 <h1 align="center">Miyuvo</h1>
 
@@ -18,8 +18,8 @@ Drag a folder into the window, double-click a track and click the cover in the p
 
 <a href="https://doithoo.github.io/Miyuvo/en.html#features">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/player-dark.jpg">
-    <img alt="Miyuvo for Mac showing a vinyl record and synced lyrics side by side" src="docs/images/player-light.jpg" width="100%">
+    <source media="(prefers-color-scheme: dark)" srcset="https://doithoo.github.io/Miyuvo/assets/player-dark.jpg">
+    <img alt="Miyuvo for Mac showing a vinyl record and synced lyrics side by side" src="https://doithoo.github.io/Miyuvo/assets/player-light.jpg" width="100%">
   </picture>
 </a>
 

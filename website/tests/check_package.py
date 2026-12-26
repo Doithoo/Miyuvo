@@ -50,6 +50,11 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
     assert urls == {site, site + 'en.html'}
     assert (site + 'sitemap.xml').encode() in z.read('robots.txt')
     assert github.encode() in z.read('llms.txt')
+    for readme in ['README.md', 'README.en.md']:
+        content = (repo / readme).read_text()
+        for name in ('miyuvo.jpg', 'player-dark.jpg', 'player-light.jpg'):
+            assert site + 'assets/' + name in content
+            assert z.read('assets/' + name) == (repo / 'docs/images' / name).read_bytes()
     for page, lang, title in [('index.html', 'zh-CN', '免费开源'), ('en.html', 'en', 'Free, open-source')]:
         html = z.read(page).decode()
         expected = site if page == 'index.html' else site + page

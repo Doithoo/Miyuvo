@@ -34,6 +34,8 @@ for item in sessions:
     if len(samples) % 32 or abs(len(samples) / 32 / 20 - item['duration']) > 1:
         raise ValueError(f'Invalid 32-band spectrum or timing for {song}')
 
+# Keep README images on Pages so GitHub can serve them via its image proxy.
+readme_images = ['miyuvo.jpg', 'player-light.jpg', 'player-dark.jpg']
 html = (root / 'index.html').read_text(encoding='utf-8')
 pages = public_files(html)
 for file in files:
@@ -44,6 +46,8 @@ output.parent.mkdir(exist_ok=True)
 with ZipFile(output, 'w', compression=ZIP_DEFLATED) as archive:
     for name, content in pages.items():
         archive.writestr(name, content)
+    for name in readme_images:
+        archive.write(root.parent / 'docs/images' / name, 'assets/' + name)
     for file in files:
         archive.write(root / file, file)
 with ZipFile(output) as archive:
