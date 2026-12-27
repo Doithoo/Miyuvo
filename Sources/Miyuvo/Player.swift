@@ -1031,6 +1031,7 @@ struct Line: Identifiable, Equatable {
               fail("缺少可用音源。")
               return
             }
+            UsageCounts.shared.use(.play, success: false)
             library.guide.open(.required, requested: song)
             syncSystem()
             return
@@ -1391,6 +1392,7 @@ struct Line: Identifiable, Equatable {
     }
     remaining = []
     rejected = nil
+    if !countedPlay { UsageCounts.shared.use(.play, success: true) }
     recorded = true
     if !library.listening && !mainWindowClosed { library.guide.offer(.playback) }
     failures = 0
@@ -1413,6 +1415,7 @@ struct Line: Identifiable, Equatable {
     }
   }
   private func fail(_ text: String) {
+    if !recorded { UsageCounts.shared.use(.play, success: false) }
     reset()
     if automaticStart && skipErrors && !stopAfterTrack {
       failures += 1

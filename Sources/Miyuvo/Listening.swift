@@ -49,6 +49,7 @@ import SwiftUI
   func toggleLyrics(_ player: Player) {
     lyricsVisible.toggle()
     if lyricsVisible {
+      UsageCounts.shared.use(.desktop)
       lyrics = panel(
         "DesktopLyrics", size: NSSize(width: 560, height: 98),
         content: DesktopLyrics().environment(player))
@@ -166,6 +167,7 @@ struct ListeningView<Feedback: View>: View {
       }.onChange(of: player.playing) { lib.wakeControls() }
         .animation(reduce ? nil : .easeInOut(duration: 0.32), value: player.current?.id)
         .task(id: player.hasLyrics) {
+          if player.hasLyrics { UsageCounts.shared.use(.lyrics) }
           // Clearing the old lines and loading the next ones are separate events.
           // Hold the column through the record change, without keeping stale lyrics.
           if !player.hasLyrics && reserveLyrics {

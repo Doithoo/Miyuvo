@@ -87,9 +87,15 @@ enum Distribution {
     }
     try info.verify(key)
     guard info.build > build else { return nil }
-    let bytes = try await download(archiveURL(for: info), limit: 64 * 1024 * 1024, session: session)
-    try info.checkArchive(bytes)
-    return PendingRelease(info: info, bytes: bytes)
+    do {
+      let bytes = try await download(archiveURL(for: info), limit: 64 * 1024 * 1024, session: session)
+      try info.checkArchive(bytes)
+      await MainActor.run { UsageCounts.shared.use(.update, success: true) }
+      return PendingRelease(info: info, bytes: bytes)
+    } catch {
+      if !Task.isCancelled { await MainActor.run { UsageCounts.shared.use(.update, success: false) } }
+      throw error
+    }
   }
 
   static func swap(_ pending: PendingRelease, at app: URL, key: Data, build: Int, launch: Bool)

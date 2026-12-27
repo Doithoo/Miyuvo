@@ -5,13 +5,13 @@
 <p align="center">A free, open-source music player for Mac.<br>Save a moment in a song. Replay it from the exact second you loved.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.4/Miyuvo-4.7.4-arm64.dmg">Download ↓</a></strong> ·
+  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.5/Miyuvo-4.7.5-arm64.dmg">Download ↓</a></strong> ·
   <a href="https://doithoo.github.io/Miyuvo/en.html">Live demo ↗</a> ·
   <a href="https://doithoo.github.io/Miyuvo/guide-en.html">User guide</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
-<p align="center"><sub>4.7.4　·　Apple silicon　·　macOS 14+　·　4.3 MiB</sub></p>
+<p align="center"><sub>4.7.5　·　Apple silicon　·　macOS 14+　·　4.3 MiB</sub></p>
 
 ## Start with a song
 
@@ -41,20 +41,20 @@ Play your own files or save authorized downloads for later.
 
 ## Installation
 
-1. Check **Apple menu → About This Mac**. The 4.7.4 download requires Apple silicon and macOS 14 or later. **The app interface is in Simplified Chinese.** The website is available in English and Chinese.
-2. Get the DMG from [GitHub Releases](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.4). The build is ad hoc signed and **has not been notarized by Apple**. macOS may prevent it from opening. Verify the source and checksum before installing.
+1. Check **Apple menu → About This Mac**. The 4.7.5 download requires Apple silicon and macOS 14 or later. **The app interface is in Simplified Chinese.** The website is available in English and Chinese.
+2. Get the DMG from [GitHub Releases](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.5). The build is ad hoc signed and **has not been notarized by Apple**. macOS may prevent it from opening. Verify the source and checksum before installing.
 3. Quit any running copy, open the disk image and drag Miyuvo into Applications. Check for updates under Settings → Updates (设置 → 更新). No GitHub login is required.
 
 <details>
-<summary>Verify the SHA-256 checksum for 4.7.4</summary>
+<summary>Verify the SHA-256 checksum for 4.7.5</summary>
 
-Run this command and compare its output with the [published checksums](https://github.com/Doithoo/Miyuvo/releases/download/v4.7.4/SHA256SUMS). If the values differ, do not install the file.
+Run this command and compare its output with the [published checksums](https://github.com/Doithoo/Miyuvo/releases/download/v4.7.5/SHA256SUMS). If the values differ, do not install the file.
 
 ```sh
-shasum -a 256 ~/Downloads/Miyuvo-4.7.4-arm64.dmg
+shasum -a 256 ~/Downloads/Miyuvo-4.7.5-arm64.dmg
 ```
 
-`4309861db462e23e9730134ce8396e2c4382b502495447fa6dcba840df505d21`
+`4a9a0a18dd2302701983e6cf201feb55184b66f0216aab32e3509bf32ea9b24b`
 
 </details>
 
@@ -109,7 +109,7 @@ Copyright © 2026 Miyuvo contributors
 
 The player, source helper and website code use the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). Use, modification and commercial distribution are permitted. Distributors of binaries must provide corresponding source under the license. If you modify the software and your version supports remote network interaction, prominently offer users interacting with it remotely access to its corresponding source at no charge.
 
-[Source for 4.7.4](https://github.com/Doithoo/Miyuvo/tree/v4.7.4) · [Build instructions](docs/Guide.md#开发与验证) · [Contributing](CONTRIBUTING.md)
+[Source for 4.7.5](https://github.com/Doithoo/Miyuvo/tree/v4.7.5) · [Build instructions](docs/Guide.md#开发与验证) · [Contributing](CONTRIBUTING.md)
 
 Documentation prose uses [CC BY-SA 4.0](legal/CC-BY-SA-4.0.txt). See [licensing scope](RIGHTS.md#licensing-scope), [brand guidelines](TRADEMARKS.md#brand-guidelines) and [third-party notices](THIRD_PARTY_NOTICES.md). License obligations still apply to protected material reused through AI-assisted editing or repackaging. Check the [official repository](https://github.com/Doithoo/Miyuvo) to verify releases.
 

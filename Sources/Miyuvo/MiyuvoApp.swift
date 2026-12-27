@@ -227,6 +227,12 @@ import SwiftUI
           }
         #endif
         .modifier(GuidePresentation())
+        .task(id: library.guide.presented) {
+          guard !library.guide.presented else { return }
+          do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+          guard !library.guide.presented else { return }
+          UsageCounts.shared.ask()
+        }
         .environment(library).environment(player)
         .background { MainWindowClose(player: player).frame(width: 0, height: 0) }
         .modifier(StatusMenuActions(lifecycle: lifecycle))

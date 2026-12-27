@@ -340,6 +340,9 @@ struct SoundPane: View {
       }
       Section {
         Toggle("五段均衡器", isOn: $player.sound.equalize).setting(.eq)
+          .onChange(of: player.sound.equalize) { _, value in
+            if value { UsageCounts.shared.use(.eq) }
+          }
         HStack {
           ForEach(Sound.Preset.allCases, id: \.self) { preset in
             let selected = player.sound.preset == preset

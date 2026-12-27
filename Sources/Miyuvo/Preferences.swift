@@ -213,7 +213,7 @@ struct Preferences: View {
               get: { UsageCounts.shared.enabled },
               set: { UsageCounts.shared.setEnabled($0) })
           ).setting(.usageCounts)
-          Text("默认关闭。开启后，每个 UTC 日最多向开发者发送一次首次参与、活跃或第 7、30 天回访计数。不会发送设备标识、曲目或搜索记录。离线播放时暂停，可随时关闭。")
+          Text(UsageCounts.explanation)
             .font(.callout).foregroundStyle(.secondary)
         }
         Section {

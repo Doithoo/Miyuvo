@@ -50,12 +50,12 @@ async function verify(engine, root) {
       received.length = 0;
     }
     await page.goto(site + '?private=never-send', { referer: 'https://github.com/Doithoo/Miyuvo' });
-    await check(['home-zh', 'from-github']);
+    await check(['home-zh', 'from-github', 'v2-visit-github']);
     await page.locator('.nav-get').click();
     await page.locator('#download .package span').click();
     await page.keyboard.press('Escape');
     await page.locator('.lang').click();
-    await check(['download']);
+    await check(['download', 'v2-convert-github']);
     await page.locator('[data-open="privacy"]').click();
     await page.locator('#site-counts').uncheck();
     await page.keyboard.press('Escape');
@@ -72,6 +72,13 @@ async function verify(engine, root) {
     await check(['home-en', 'from-search']);
     await page.goto(site + 'guide-en.html');
     await check(['guide-en', 'from-direct']);
+    await page.evaluate(() => localStorage.removeItem('miyuvo.dayChannel'));
+    await page.goto(site + '?utm_source=V2EX&private=never-send');
+    await check(['home-zh', 'from-direct', 'v2-visit-v2ex']);
+    await page.locator('.nav-get').click();
+    await page.locator('#download .package').click();
+    await page.locator('#download .package').click();
+    await check(['download', 'download', 'v2-convert-v2ex']);
     await page.addInitScript(() => Object.defineProperty(navigator, 'globalPrivacyControl', { value: true }));
     await page.reload();
     await check([]);

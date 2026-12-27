@@ -30,8 +30,8 @@
     <key>CFBundleIconFile</key><string>Miyuvo</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Miyuvo contributors · AGPL-3.0-only</string>
-    <key>CFBundleShortVersionString</key><string>4.7.4</string>
-    <key>CFBundleVersion</key><string>110</string>
+    <key>CFBundleShortVersionString</key><string>4.7.5</string>
+    <key>CFBundleVersion</key><string>111</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.music</string>
     <key>NSAppTransportSecurity</key>

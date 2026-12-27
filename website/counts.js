@@ -71,7 +71,39 @@
     }).catch(() => {});
   }
 
+  // BEGIN visitorCounter
+  // The browser keeps a UTC date, a coarse channel and a converted flag.
+  // No persistent identifier, complete URL or free-form campaign value is sent.
+  function visitorCounter(storageKey, endpoint, enabled, source) {
+    const campaigns = new Set(['github', 'search', 'social', 'ai', 'newsletter', 'reddit',
+      'x', 'v2ex', 'producthunt', 'bilibili', 'xiaohongshu', 'zhihu', 'wechat', 'community']);
+    const valid = new Set([...campaigns, 'direct', 'internal', 'other']);
+    return (converted = false) => {
+      if (!enabled()) return;
+      const day = new Date().toISOString().slice(0,10);
+      const send = event => fetch(endpoint + 'v2-' + event, {
+        method: 'POST', credentials: 'omit', referrerPolicy: 'no-referrer',
+        keepalive: true, redirect: 'error',
+      }).catch(() => {});
+      try {
+        const [saved, channel, clicked] = (localStorage.getItem(storageKey) || '').split('|');
+        const fresh = saved !== day || !valid.has(channel);
+        const campaign = new URLSearchParams(location.search).get('utm_source')?.toLowerCase();
+        const first = fresh ? (campaigns.has(campaign) ? campaign : source()) : channel;
+        if (!valid.has(first)) return;
+        if (fresh || (converted && clicked !== '1')) {
+          localStorage.setItem(storageKey, [day, first, converted ? 1 : 0].join('|'));
+          if (fresh) send('visit-' + first);
+          if (converted) send('convert-' + first);
+        }
+      } catch { /* Storage unavailable. Never fall back to fingerprinting. */ }
+    };
+  }
+  // END visitorCounter
+  const visit = visitorCounter('miyuvo.dayChannel',
+    'https://products-insights.pages.dev/count/4c227097-5e6d-4c15-a838-770ae386de9d/', enabled, source);
   function view() {
+    visit();
     if (!enabled()) return;
     count(page);
     count('from-' + source());
@@ -81,8 +113,8 @@
 
   // Opening the dialog or copying the release URL is not a download click.
   const download = document.querySelector('#download a.package');
-  download?.addEventListener('click', () => count('download'));
+  download?.addEventListener('click', () => { visit(true); count('download'); });
   download?.addEventListener('auxclick', event => {
-    if (event.button === 1) count('download');
+    if (event.button === 1) { visit(true); count('download'); }
   });
 })();

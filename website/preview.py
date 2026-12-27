@@ -10,8 +10,8 @@ from guide import FILES
 from publish import public_files
 
 site = Path(__file__).resolve().parent
-dmg = site.parent / 'dist/4.7.4/Miyuvo-4.7.4-arm64.dmg'
-expected = '4309861db462e23e9730134ce8396e2c4382b502495447fa6dcba840df505d21'
+dmg = site.parent / 'dist/4.7.5/Miyuvo-4.7.5-arm64.dmg'
+expected = '4a9a0a18dd2302701983e6cf201feb55184b66f0216aab32e3509bf32ea9b24b'
 
 class Preview(SimpleHTTPRequestHandler):
     def translate_path(self, path):
@@ -76,6 +76,6 @@ class Preview(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     if not dmg.is_file() or hashlib.sha256(dmg.read_bytes()).hexdigest() != expected:
-        raise SystemExit('Miyuvo 4.7.4 DMG missing or SHA-256 mismatch. Open index.html for a design preview.')
+        raise SystemExit('Miyuvo 4.7.5 DMG missing or SHA-256 mismatch. Open index.html for a design preview.')
     print('Miyuvo · http://127.0.0.1:4870/', flush=True)
     ThreadingHTTPServer(('127.0.0.1', 4870), Preview).serve_forever()

@@ -152,6 +152,7 @@ enum FallbackMove {
   var deferredBrowser = false
   var listening = false {
     didSet {
+      if listening && !oldValue { UsageCounts.shared.use(.immersive) }
       if !listening {
         listeningPanel = nil
         deferredBrowser = false
@@ -905,10 +906,13 @@ enum FallbackMove {
     }
   }
   func importLX() async throws -> Int {
+    var imported = false
+    defer { if !Task.isCancelled { UsageCounts.shared.use(.import, success: imported) } }
     let lists = try await Task.detached { try LX.lists() }.value
     guard let first = lists.first else { throw Problem("没有找到可导入的 LX 歌单。") }
     try Task.checkCancellation()
     data.merge(lists)
+    imported = true
     if showSources || (guide.presented && guide.page == .migration) { guide.close() }
     go(.list(first.id))
     return lists.count
