@@ -8,6 +8,7 @@
   <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.5/Miyuvo-4.7.5-arm64.dmg">下载 Mac 版 ↓</a></strong> ·
   <a href="https://doithoo.github.io/Miyuvo/">在线试听 ↗</a> ·
   <a href="https://doithoo.github.io/Miyuvo/guide.html">使用指南</a> ·
+  <a href="#隐私与数据收集">隐私</a> ·
   <a href="README.en.md">English</a>
 </p>
 
@@ -38,6 +39,18 @@
 
 **[离线听歌](https://doithoo.github.io/Miyuvo/#everyday)**<br>
 直接听本地文件，或保存音源允许下载且你有权使用的歌曲。离线时从「已下载」播放。
+
+## 隐私与数据收集
+
+资料库、歌单和收听记录默认保存在你的 Mac 上。在线搜索会把关键词发给所选平台。音源脚本可以联网，测试取址、在线播放或下载时，相关服务可能收到曲目信息。
+
+**应用内的匿名使用统计默认关闭。** 只有你同意后，Miyuvo 才会向开发者的 Products Insights 发送统计，帮助改进功能和稳定性。离线播放模式下暂停发送，你可以随时在「设置 → 通用 → 隐私」中关闭「参与匿名使用统计」。
+
+- **统计内容**　活跃与回访、应用版本和 macOS 大版本、功能使用情况、LX 歌单导入和更新下载结果，以及崩溃和卡顿次数。例如，播放器会分别统计起播成功和失败的次数。
+- **统计不包含**　音频、曲名、歌单内容、收听记录、搜索词、文件路径、设备标识、日志或崩溃报告。
+- **官网统计**　官网和在线指南单独统计页面浏览、来源类别和下载链接点击，默认开启。可在官网页脚的「隐私说明」中为当前浏览器关闭。
+
+[统计细节与保留期限](docs/Guide.md#匿名使用统计) · [统计项目](Sources/Miyuvo/UsageCounts.swift) · [应用统计源码](Sources/Miyuvo/Insights.swift) · [官网统计源码](website/counts.js)
 
 ## 安装
 
@@ -82,8 +95,6 @@ shasum -a 256 ~/Downloads/Miyuvo-4.7.5-arm64.dmg
 [迁移歌单](https://doithoo.github.io/Miyuvo/guide.html#migration) · [配置音源](https://doithoo.github.io/Miyuvo/guide.html#sources) · [播放与网络排查](https://doithoo.github.io/Miyuvo/guide.html#troubleshooting)
 
 </details>
-
-**隐私提示**　资料库和收听记录默认保存在这台 Mac 上。在线搜索会向所选平台发送关键词。音源脚本可以联网，测试取址、播放或下载时，相关服务可能收到曲目信息。匿名使用统计默认关闭，可在「设置 → 通用 → 隐私」自愿开启或随时关闭。[了解数据如何使用](docs/Guide.md#项目与数据)
 
 ## 听后感与反馈
 

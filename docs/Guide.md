@@ -202,11 +202,31 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 ## 项目与数据
 
-**匿名使用统计**　「设置 → 通用 → 隐私」中的匿名使用统计默认关闭。经你同意才会发送活跃、回访、应用和系统版本、功能使用、播放、导入与更新结果、崩溃和卡顿次数。离线时暂停，不发送设备标识、曲目、搜索词、路径或日志。 首次使用后可选择是否参与。旧版授权不会自动延续，已明确关闭的用户不再提示。开启后本机按 UTC 日、周一开始的自然周和自然月去重，记录首次参与和第 1、3、7、14、30 天回访。只覆盖自愿参与的样本。
+### 匿名使用统计
 
-按固定类别统计起播结果、首次成功起播、显示同步歌词、开启桌面歌词、沉浸播放、开启均衡器、LX 歌单导入和更新下载结果。每项功能每天最多 100 次。应用版本和 macOS 大版本每日计入一次。系统提供诊断时仅统计授权期内的崩溃和卡顿次数，不发送诊断内容。
+**你的选择**　「设置 → 通用 → 隐私」中的「参与匿名使用统计」默认关闭。首次使用后可选择是否参与。4.7.5 扩大了统计范围，旧版同意不会自动延续，已明确关闭的用户不会再收到提示。离线播放模式下暂停发送，关闭统计后停止发送。关闭不会删除已汇总的次数。
 
-统计请求由本机直接发往开发者的 \`products-insights.pages.dev\`，使用固定事件名和空请求体，不附带设备标识、Cookie、音乐信息、搜索词或本地路径。服务按产品、日期和事件累计次数。网络服务在处理请求时可以看到 IP 地址。离线播放时暂停，关闭后停止发送。日期和去重计数保留在本机偏好中，避免重复计数。
+**同意后统计哪些内容**
+
+- 本机保留日期和计数，按 UTC 日、周一开始的自然周和自然月对活跃次数去重。统计首次参与和第 1、3、7、14、30 天的回访。应用版本和 macOS 大版本每日计入一次。
+- 统计起播成败、首次成功起播、同步歌词、桌面歌词、沉浸播放、均衡器、LX 歌单导入和更新下载结果。每项功能每天最多计 100 次。
+- 系统提供诊断时，仅统计授权期间的崩溃和卡顿次数，不发送诊断内容。
+
+**官网和在线指南**　[网站统计](../website/README.md#网站统计)有独立开关，默认开启。可在官网页脚的「隐私说明」中关闭。浏览器发出「请勿跟踪」或全局隐私控制信号时自动停用。网站统计页面浏览、来源类别和下载链接点击，浏览器在本地保存日期、当日首次来源类别和下载标记，用于按天统计访问和下载转化。
+
+**传输与保留期限**　应用和官网向开发者的 `products-insights.pages.dev` 发送固定类别的事件，请求体为空。统计不附带设备或访客标识、Cookie、来源网址、曲目、搜索词、文件路径或日志。Cloudflare 处理请求时可以看到 IP 地址。计数表只保存产品、UTC 日期、事件名和总次数，定期清理 400 天前的计数。为观察长期趋势，汇总快照可能保留更久。
+
+### Usage counts and privacy
+
+**Your choice.** App counts are off by default. You can opt in or out in **设置 → 通用 → 隐私** (Settings → General → Privacy). Version 4.7.5 asks again if you previously opted in because the scope changed. It respects a previous refusal. Offline mode pauses reporting. Opting out stops future requests and leaves existing totals intact.
+
+**If you opt in**, Miyuvo uses local dates and counters to count activity once per UTC day, week starting Monday and calendar month. It counts first participation, returns on days 1, 3, 7, 14 and 30, and daily app and major macOS versions. It also counts playback starts and failures, the first successful start, synced and desktop lyrics, immersive mode, EQ, LX playlist imports and update downloads. Each feature has a limit of 100 events per day. For crashes and hangs during the consent period, Miyuvo sends only counts and excludes diagnostic reports.
+
+**Website and guide.** Site counts are separate and on by default. Turn them off under **Privacy** in the website footer. Do Not Track and Global Privacy Control also disable them. The site counts views, broad traffic sources and download clicks. Your browser stores the date, first source category and download flag to count daily visits and conversions.
+
+**Transmission and retention.** The app and website send predefined events to the developer’s `products-insights.pages.dev` service with empty request bodies. Counts exclude device and visitor IDs, cookies, referring URLs, track details, search terms, paths and logs. Cloudflare can see IP addresses when processing requests. The counter table stores only the product, UTC date, event name and total. A scheduled cleanup removes counts after 400 days. Aggregate snapshots may be kept longer for trend analysis.
+
+### 本机存储与代码
 
 - `Catalog.swift` 包含曲库请求、本地文件扫描和缩略图生成。电台播放前读取 SomaFM 的 PLS 文件。
 - `Discovery.swift` 和 `PlatformCatalog.swift` 负责推荐歌单、排行榜和详情请求。`ExploreView.swift` 显示主页、歌单广场和排行榜。

@@ -8,6 +8,7 @@
   <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.5/Miyuvo-4.7.5-arm64.dmg">Download ↓</a></strong> ·
   <a href="https://doithoo.github.io/Miyuvo/en.html">Live demo ↗</a> ·
   <a href="https://doithoo.github.io/Miyuvo/guide-en.html">User guide</a> ·
+  <a href="#privacy-and-data-collection">Privacy</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
@@ -38,6 +39,18 @@ Apply a five-band EQ to supported local and downloaded files. Choose gapless pla
 
 **[Offline listening](https://doithoo.github.io/Miyuvo/en.html#everyday)**<br>
 Play your own files or save authorized downloads for later.
+
+## Privacy and data collection
+
+Your library, playlists and listening history stay on your Mac by default. Online searches send queries to the selected catalogs. Source scripts can access the network. Requesting a playback URL, streaming or downloading a track may share track details with the services involved.
+
+**Anonymous app usage counts are off by default.** Miyuvo sends counts to the developer’s Products Insights service only if you opt in. These counts help improve features and reliability. Offline mode pauses reporting. Turn it off anytime under **设置 → 通用 → 隐私** (Settings → General → Privacy).
+
+- **What’s counted** — Activity, return visits, the app version and macOS major version, feature use, LX playlist import and update download results, crashes and hangs. For example, Miyuvo counts successful and failed playback starts.
+- **What’s excluded** — Audio, track names, playlist contents, listening history, search terms, file paths, device IDs, logs and crash reports.
+- **Website** — The site and online guide separately count page views, broad traffic sources and download link clicks. These counts are on by default. Turn them off for this browser under **Privacy** in the website footer.
+
+[Details and retention](docs/Guide.md#usage-counts-and-privacy) · [App events](Sources/Miyuvo/UsageCounts.swift) · [App reporting code](Sources/Miyuvo/Insights.swift) · [Website counting code](website/counts.js)
 
 ## Installation
 
@@ -80,8 +93,6 @@ Open Help → 播放音源配置指南 to check initialization or request a play
 [Move from LX](https://doithoo.github.io/Miyuvo/guide-en.html#migration) · [Configure sources](https://doithoo.github.io/Miyuvo/guide-en.html#sources) · [Troubleshoot playback](https://doithoo.github.io/Miyuvo/guide-en.html#troubleshooting)
 
 </details>
-
-**Privacy** — Your library and listening history stay on your Mac by default. Online searches send queries to the selected catalogs. Scripts can access the network. Requesting a playback URL, playing a track or downloading it may share track details with the services involved. Anonymous usage counts are off by default. You can opt in or out under 设置 → 通用 → 隐私. [Project data and storage (Chinese)](docs/Guide.md#项目与数据)
 
 ## Listening notes and feedback
 
