@@ -2,6 +2,7 @@
 from html.parser import HTMLParser
 import json
 from pathlib import Path
+import plistlib
 import re
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
@@ -9,6 +10,10 @@ from zipfile import ZipFile
 repo = Path(__file__).resolve().parents[2]
 site = 'https://doithoo.github.io/Miyuvo/'
 github = 'https://github.com/Doithoo/Miyuvo'
+version = plistlib.loads((repo / 'Info.plist').read_bytes())['CFBundleShortVersionString']
+source_url = f'{github}/tree/v{version}'
+license_url = f'{github}/blob/v{version}/LICENSE'
+scope_url = f'{github}/blob/v{version}/COPYRIGHT.md'
 
 
 class Links(HTMLParser):
@@ -50,11 +55,15 @@ class Links(HTMLParser):
 with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
     files = set(z.namelist())
     assert len(files) == len(z.namelist())
-    assert all(p.startswith('assets/') or p in (
+    notices = {'LICENSE', 'LICENSES/CC-BY-SA-4.0.txt', 'COPYRIGHT.md',
+               'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md'}
+    for name in notices:
+        assert z.read(name) == (repo / name).read_bytes(), name
+    assert all(p in notices or p.startswith('assets/') or p in (
         'index.html', 'en.html', 'style.css', 'site.js', 'scene.js',
         'guide.html', 'guide-en.html', 'guide.css', 'guide.js',
         '.nojekyll', 'robots.txt', 'sitemap.xml', 'llms.txt') for p in files)
-    assert not any('..' in p or p.endswith(('.dmg', '.zip', '.py', '.md')) for p in files)
+    assert not any('..' in p or p.endswith(('.dmg', '.zip', '.py', '.md')) for p in files - notices)
     urls = {x.text for x in ET.fromstring(z.read('sitemap.xml')).findall('.//{*}loc')}
     guides = {'zh-CN': 'guide.html', 'en': 'guide-en.html'}
     assert urls == {site, site + 'en.html', site + 'guide.html', site + 'guide-en.html'}
@@ -68,8 +77,10 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
     assert 'prefers-color-scheme: dark' in svg.findtext('{*}style', '')
     assert (site + 'sitemap.xml').encode() in z.read('robots.txt')
     assert github.encode() in z.read('llms.txt')
+    assert b'AGPL-3.0-only' in z.read('llms.txt') and source_url.encode() in z.read('llms.txt')
     for readme in ['README.md', 'README.en.md']:
         content = (repo / readme).read_text()
+        assert source_url in content and 'AGPL-3.0-only' in content
         for name in ('miyuvo.jpg', 'player-dark.jpg', 'player-light.jpg'):
             assert site + 'assets/' + name in content
             assert z.read('assets/' + name) == (repo / 'docs/images' / name).read_bytes()
@@ -102,6 +113,9 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
                 assert target in files or target.startswith(('https://', './')), target
         graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1])
         app, faq = graph['@graph']
+        assert app['softwareVersion'] == version and app['license'] == license_url
+        assert {source_url, license_url, scope_url} <= set(links.links)
+        assert 'AGPL-3.0-only' in faq['mainEntity'][0]['acceptedAnswer']['text']
         assert 'aggregateRating' not in app and 'review' not in app
         assert app['downloadUrl'] in links.links and app['softwareVersion'] in app['downloadUrl']
         assert app['description'] == links.meta['description'] == links.meta['og:description']
@@ -131,6 +145,10 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
                 assert path in files or path == './' or path.startswith('https://'), link
         graph = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', html)[1])
         assert graph['inLanguage'] == lang and graph['about']['softwareVersion'] == app['softwareVersion']
+        assert graph['license'] == 'https://creativecommons.org/licenses/by-sa/4.0/'
+        assert graph['about']['license'] == license_url
+        assert {source_url, scope_url} <= set(links.links)
+        assert 'CC BY-SA 4.0' in html and 'AGPL-3.0-only' in html
         ids = [entry['url'].removeprefix(site + page + '#') for entry in graph['hasPart']]
         assert len(ids) == len(set(ids)) == html.count('<section ')
         assert {'start', 'lyrics', 'migration', 'shortcuts'} <= set(ids) <= links.ids

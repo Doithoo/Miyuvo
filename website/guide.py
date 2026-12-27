@@ -17,6 +17,8 @@ CHAPTERS = [
          'Open the DMG, drag Miyuvo to Applications and eject the disk image. The welcome screen lets you add local music or explore the weekly Audius chart. Return to it anytime from Help → 欢迎使用 Miyuvo.'),
         ('升级时，在「设置 → 更新」检查新版本。仍在用 4.7.0 时，先关闭旧版的私有更新选项，或退出播放器后用新 DMG 替换原应用。',
          'Check for updates in 设置 → 更新. If you’re on 4.7.0, turn off the old private release option first, or quit Miyuvo and replace the app using the new DMG.'),
+        ('播放器代码采用 AGPL-3.0-only。在「帮助 → 开源许可与源码」离线阅读许可全文，或打开当前版本的源码。',
+         'The player code uses AGPL-3.0-only. Open Help → 开源许可与源码 to read the license offline or view the source for the installed version.'),
     ]),
     ('library', ('导入与播放', 'Local music'), [
         ('拖入文件或文件夹，或按 ⌘O 选择音乐。支持 Mac 能解码的 MP3、AAC、M4A、WAV、AIFF 和 FLAC 等格式。文件留在原处。移动文件后，在歌曲菜单里选「重新定位文件」。',
@@ -134,8 +136,11 @@ def render(source, site, repo, version, english):
     description = ('Start listening on Mac. Learn how to add files, browse music, move from LX, set up sources, follow lyrics and back up your Miyuvo library.'
                    if english else '在 Mac 上开始使用 Miyuvo。学会导入本地音乐、从 LX 迁移歌单、配置音源、查看同步歌词、离线播放和备份资料库。')
     graph = {'@context': 'https://schema.org', '@type': 'TechArticle', 'headline': heading,
+             'license': 'https://creativecommons.org/licenses/by-sa/4.0/',
+             'copyrightHolder': {'@type': 'Organization', 'name': 'Miyuvo contributors'},
              'inLanguage': lang, 'url': url, 'description': description,
              'about': {'@type': 'SoftwareApplication', 'name': 'Miyuvo',
+                       'license': f'{repo}/blob/v{version}/LICENSE',
                        'operatingSystem': 'macOS', 'softwareVersion': version},
              'hasPart': [{'@type': 'WebPageElement', 'name': label[english], 'url': url + '#' + key}
                          for key, label, _ in CHAPTERS]}
@@ -164,6 +169,8 @@ def render(source, site, repo, version, english):
         if key == 'start':
             body.append(f'<a class="more" href="{repo}/releases/latest" target="_blank" rel="noopener noreferrer">'
                         f'{t("下载与校验文件", "Downloads and checksums")} ↗</a>')
+            body.append(f'<a class="more" href="{repo}/tree/v{version}" target="_blank" rel="noopener noreferrer">'
+                        f'{t("本版源码", "Source code")} ↗</a>')
         if key == 'troubleshooting':
             body.append(f'<a class="more" href="{home}#feedback">{t("评价与反馈", "Reviews and feedback")} →</a>')
         if key == 'shortcuts':
@@ -232,6 +239,7 @@ def render(source, site, repo, version, english):
   </main>
   <footer class="wrap">
     <a href="{home}">Miyuvo</a>
+    <a href="{repo}/blob/v{version}/COPYRIGHT.md" target="_blank" rel="noopener noreferrer">{t('指南正文', 'Guide text')} · CC BY-SA 4.0 ↗</a>
     <a href="{repo}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
     <a href="#top">{t('回到顶部', 'Back to top')} ↑</a>
   </footer>

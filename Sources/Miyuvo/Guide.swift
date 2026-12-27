@@ -1,7 +1,7 @@
 import SwiftUI
 
 enum GuidePage: String {
-  case welcome, quick, setup, keys, faq, changes, feedback
+  case welcome, quick, setup, keys, faq, changes, feedback, license
   case migration, required, manager
 
   var title: String {
@@ -13,6 +13,7 @@ enum GuidePage: String {
     case .faq: "常见问题"
     case .changes: "版本更新记录"
     case .feedback: "反馈与建议"
+    case .license: "开源许可与源码"
     case .migration: "迁移与恢复"
     case .required: "这首歌曲需要播放音源"
     case .manager: "播放音源与导入"
@@ -189,6 +190,7 @@ struct GuideCommands: Commands {
       entry(.faq)
       entry(.changes)
       entry(.feedback)
+      entry(.license)
       Divider()
       ForEach(ProjectLink.allCases, id: \.self) { link in
         Button(link.title) { NSWorkspace.shared.open(link.url) }

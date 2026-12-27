@@ -123,7 +123,7 @@ class Page(HTMLParser):
             'processorRequirements': 'Apple silicon (arm64)', 'inLanguage': 'zh-CN',
             'softwareVersion': self.version, 'downloadUrl': self.download, 'image': image,
             'screenshot': SITE + 'assets/listening-dark.webp', 'sameAs': REPO,
-            'license': REPO + '/blob/main/LICENSE', 'isAccessibleForFree': True,
+            'license': REPO + '/blob/v' + self.version + '/LICENSE', 'isAccessibleForFree': True,
             'releaseNotes': REPO + '/releases/tag/v' + self.version,
             'offers': {'@type': 'Offer', 'price': '0', 'priceCurrency': 'USD'},
         }
@@ -157,7 +157,7 @@ def public_files(source):
                '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + urls + '</urlset>\n')
     guide = f"""# Miyuvo · 觅悠
 
-> Miyuvo is a free, MIT-licensed native music player for Mac. The app interface is in Simplified Chinese. The product site has Chinese and English editions.
+> Miyuvo is a free, native music player for Mac. The player code is licensed under AGPL-3.0-only. The app interface is in Simplified Chinese. The product site has Chinese and English editions.
 
 Miyuvo {zh.version} runs on Apple silicon Macs with macOS 14 or later. It is ad hoc signed and has not been notarized by Apple. No account is needed to use local files, public Audius tracks or SomaFM radio. Playlists do not grant playback rights. Library and listening history are stored locally by default.
 
@@ -167,7 +167,8 @@ Miyuvo {zh.version} runs on Apple silicon Macs with macOS 14 or later. It is ad 
 - [English overview]({PAGES['en']}): Interactive demonstrations with original instrumental previews.
 - [Installation and compatibility]({PAGES['en']}#faq): Offline playback, migration and privacy.
 - [Miyuvo {zh.version}]({REPO}/releases/tag/v{zh.version}): Apple silicon DMG, checksums and release notes.
-- [Source code]({REPO}): SwiftUI, AppKit and AVFoundation.
+- [Corresponding source for Miyuvo {zh.version}]({REPO}/tree/v{zh.version}): SwiftUI, AppKit and AVFoundation.
+- [Licensing scope]({REPO}/blob/v{zh.version}/COPYRIGHT.md): AGPL-3.0-only for code and CC BY-SA 4.0 for guide text.
 - [中文使用指南]({SITE}guide.html): 本地音乐、播放音源、备份与快捷键。
 - [English user guide]({SITE}guide-en.html): Installation, lyrics, sources, migration and keyboard shortcuts.
 - [Reviews and feedback]({PAGES['en']}#feedback) · [Public issues]({REPO}/issues)

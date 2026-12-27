@@ -1,6 +1,6 @@
 # Miyuvo 觅悠使用指南
 
-读作 Mi–yu–vo，当前版本为 4.7.2。
+读作 Mi–yu–vo，当前版本为 4.7.3。
 
 [在线使用指南](https://doithoo.github.io/Miyuvo/guide.html) · [English user guide](https://doithoo.github.io/Miyuvo/guide-en.html)
 
@@ -8,7 +8,7 @@
 
 [下载 Apple Silicon 版](https://github.com/Doithoo/Miyuvo/releases/latest) · [项目首页](../README.md) · [完整更新日志](../CHANGELOG.md) · [安装说明](#安装)
 
-一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。播放器源码和原创插画采用 MIT 许可。
+一款中文界面的 macOS 原生音乐播放器。使用 SwiftUI、AppKit 和 AVFoundation，跟随系统外观。无需注册即可使用本地播放、Audius 公开曲目和 SomaFM 电台。本指南正文采用 [CC BY-SA 4.0](../LICENSES/CC-BY-SA-4.0.txt)。
 
 | 从这里开始 | 继续探索 |
 | --- | --- |
@@ -209,7 +209,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 - `Library.swift` 管理喜欢、最近播放、文件引用、歌单和用户主动导入的脚本。数据位于 `~/Library/Application Support/Miyuvo/`，缩略图位于 `~/Library/Caches/Miyuvo/Artwork/`。音量、音质、曲库和音源选择存入用户偏好。
 - `LX.swift` 负责只读迁移和兼容曲目元数据。`SourceRunner.swift` 和 `Sources/MiyuvoSource/main.swift` 分别负责调度和执行脚本。LX 原程序、用户脚本和私人歌单不包含在仓库中。
 - 主图标由 `Resources/Miyuvo.icon` 编译为分层资源和兼容旧系统的 ICNS。菜单栏和听歌月报直接复用其中的 `Assets/Solo.svg`。用 Icon Composer 编辑后可用 Python 和 Pillow 运行 `scripts/icon.py` 刷新 PNG 预览，`scripts/artwork.py` 可重新生成原创插画。
-- `LICENSE` 仅涵盖本项目提供的代码和原创素材。在线音频、专辑封面、歌词及外部脚本的权利归各自权利人所有。
+- 项目的[授权范围](../COPYRIGHT.md)限于有权授权的内容。在线音频、专辑封面、歌词及外部脚本的权利归各自权利人所有。
 
 ## 正在播放
 
@@ -254,7 +254,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 ### 维护与分发
 
-播放器代码与原创插画的授权见 [MIT 许可证](../LICENSE)。再分发软件或其重要部分时，请保留版权声明和许可声明。若发布独立修改版，建议标明维护者、项目来源与变更，并使用易于区分的名称和图标，避免用户误认为是官方发行版。这些识别建议不改变 MIT 许可条款。
+播放器代码采用 [GNU AGPL 第 3 版](../LICENSE)（`AGPL-3.0-only`）。在「帮助 → 开源许可与源码」离线阅读许可全文，或打开[本版源码](https://github.com/Doithoo/Miyuvo/tree/v4.7.3)。分发修改版时需注明修改和日期，按许可提供对应源码。支持远程网络交互的修改版还须遵循第 13 条。参阅[版权与素材](../COPYRIGHT.md)、[品牌规范](../TRADEMARKS.md)、[第三方说明](../THIRD_PARTY_NOTICES.md)及[贡献指南](../CONTRIBUTING.md)。
 
 维护者运行 `./scripts/release.sh`，打包时会自动挂载并核对 DMG 内容和应用签名。每个架构的发行包上传以下四项，发行说明首行直接链接 DMG。
 

@@ -3,6 +3,15 @@ import XCTest
 @testable import Miyuvo
 
 @MainActor final class GuideTests: XCTestCase {
+  func testSourceLinkUsesTheInstalledReleaseTag() {
+    XCTAssertEqual(
+      LicenseInfo.sourceURL(version: "4.7.3").absoluteString,
+      "https://github.com/Doithoo/Miyuvo/tree/v4.7.3")
+    for version in [nil, "", "4.7", "4.7.3/other", "4.7.3-beta"] {
+      XCTAssertEqual(LicenseInfo.sourceURL(version: version), ProjectLink.repository.url)
+    }
+  }
+
   func testOfficialLinksAndSettingsSearch() {
     XCTAssertEqual(ProjectLink.allCases.map(\.url.absoluteString), [
       "https://doithoo.github.io/Miyuvo/",

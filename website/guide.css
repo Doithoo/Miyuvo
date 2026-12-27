@@ -101,11 +101,12 @@ article p:lang(en) { font-size: 17px; line-height: 1.78 }
 article p + p { margin-top: 16px }
 .more { display: inline-block; margin: 22px 0 0; font-size: 15px; text-decoration: underline; text-underline-offset: 6px; text-decoration-color: #ffffff55 }
 .more:hover { text-decoration-color: currentColor }
+.more + .more { margin-inline-start: 22px }
 figure { margin: 28px 0 0 }
 img { display: block; width: 100%; height: auto }
 dl div { display: flex; align-items: center; gap: 14px; justify-content: space-between; border-top: 1px solid var(--rule); padding: 13px 0; font-size: 15px; color: #d4d4d7 }
 kbd { display: inline-block; font: 14px/1.5 -apple-system, sans-serif; white-space: nowrap; padding: 3px 10px; background: #ffffff09; border: 1px solid var(--rule); border-radius: 7px }
-footer { padding: 34px 0 60px; border-top: 1px solid var(--rule); gap: 24px }
+footer { padding: 34px 0 60px; border-top: 1px solid var(--rule); gap: 24px; flex-wrap: wrap }
 footer :last-child { margin-left: auto }
 @media (max-width: 820px) {
   :root { --bar: 58px }

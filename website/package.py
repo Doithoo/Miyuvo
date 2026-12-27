@@ -36,6 +36,8 @@ for item in sessions:
 
 # Keep README images on Pages so GitHub can serve them via its image proxy.
 readme_images = ['miyuvo.jpg', 'player-light.jpg', 'player-dark.jpg']
+notices = ['LICENSE', 'LICENSES/CC-BY-SA-4.0.txt', 'COPYRIGHT.md',
+           'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md']
 html = (root / 'index.html').read_text(encoding='utf-8')
 pages = public_files(html)
 for file in files:
@@ -44,6 +46,11 @@ for file in files:
         raise ValueError(f'Invalid site asset {file}')
 output.parent.mkdir(exist_ok=True)
 with ZipFile(output, 'w', compression=ZIP_DEFLATED) as archive:
+    for name in notices:
+        path = root.parent / name
+        if not path.is_file() or path.resolve() != path:
+            raise ValueError(f'Invalid notice {name}')
+        archive.write(path, name)
     for name, content in pages.items():
         archive.writestr(name, content)
     for name in readme_images:

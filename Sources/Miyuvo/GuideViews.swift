@@ -115,6 +115,7 @@ struct GuideHelp: View {
             VStack(alignment: .leading, spacing: 9) { WindowShortcuts(aligned: true) }
             Button("设置全局快捷键…") { guide.close(.settings(.global)) }
           case .changes: GuideChanges()
+          case .license: LicenseInfo()
           case .feedback: feedback
           case .migration: migration
           default: EmptyView()
@@ -224,6 +225,51 @@ struct GuideHelp: View {
         Label(title, systemImage: "arrow.up.right")
       }
     }
+  }
+}
+
+struct LicenseInfo: View {
+  static func sourceURL(version: String?) -> URL {
+    let fields = version?.components(separatedBy: ".") ?? []
+    guard let version, fields.count == 3,
+      fields.allSatisfy({ !$0.isEmpty && $0.utf8.allSatisfy { (48...57).contains($0) } })
+    else {
+      return ProjectLink.repository.url
+    }
+    return ProjectLink.repository.url.appending(path: "tree/v" + version)
+  }
+
+  private let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+  @State private var showLicense = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 14) {
+      Text("Miyuvo " + (version ?? "") + "  ·  AGPL-3.0-only").font(.headline)
+      Text("Copyright © 2026 Miyuvo contributors").foregroundStyle(.secondary)
+      Text("你可以使用、修改和再分发本软件。分发安装包时，须按许可提供对应源码。修改版如支持远程网络交互，须向通过网络与其交互的用户显著提供免费获取对应源码的途径。")
+      Text("本软件按现状提供，在法律允许的范围内不提供担保。第三方音乐、歌词、封面和音源脚本由各自的权利人授权。")
+        .foregroundStyle(.secondary)
+      HStack(spacing: 18) {
+        Link("查看本版源码 ↗", destination: Self.sourceURL(version: version))
+        if let file = Bundle.main.url(forResource: "COPYRIGHT", withExtension: "md") {
+          Button("在访达中显示许可文件") {
+            NSWorkspace.shared.activateFileViewerSelecting([file])
+          }.buttonStyle(.link)
+        }
+      }
+      DisclosureGroup("阅读 GNU AGPL 第 3 版全文", isExpanded: $showLicense) {
+        if showLicense {
+          if let url = Bundle.main.url(forResource: "LICENSE", withExtension: nil),
+            let license = try? String(contentsOf: url, encoding: .utf8)
+          {
+            Text(verbatim: license).font(.callout).fixedSize(horizontal: false, vertical: true)
+              .padding(.top, 8)
+          } else {
+            Link("在线阅读许可全文 ↗", destination: URL(string: "https://www.gnu.org/licenses/agpl-3.0.html")!)
+          }
+        }
+      }
+    }.fixedSize(horizontal: false, vertical: true)
   }
 }
 

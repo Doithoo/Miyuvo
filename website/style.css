@@ -4863,6 +4863,19 @@ nav > button {
 #download .package {
   align-self: center;
 }
+#download .source-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 18px;
+  font-size: 13px;
+  color: #c6c6cb;
+}
+#download .source-links a:hover,
+footer small a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 #download .share button {
   padding-inline: 2px;
 }

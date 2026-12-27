@@ -4,9 +4,11 @@
 
 网站使用原生 HTML、CSS 和 JavaScript，默认显示中文，可切换英文。字体取自当前设备。静态包自带全部图片、五段原创器乐、波形和频谱数据。网页不会自动开始试听，也不会读取用户的 Mac 资料库。
 
+网站代码采用 [AGPL-3.0-only](../LICENSE)。指南正文采用 [CC BY-SA 4.0](../LICENSES/CC-BY-SA-4.0.txt)。图片、标志及试听录音的范围见[版权说明](../COPYRIGHT.md)。
+
 ## 本机预览
 
-在项目根目录执行 `python3 website/preview.py`，然后访问 [本机预览](http://127.0.0.1:4870/)。服务只监听本机，启动时校验 `dist/4.7.2/Miyuvo-4.7.2-arm64.dmg` 的 SHA-256，并支持 MP3 的按字节读取。缺少安装包时，可以直接打开 `website/index.html` 查看设计。通过文件方式打开时，均衡器只展示曲线，试听保持原声。
+在项目根目录执行 `python3 website/preview.py`，然后访问 [本机预览](http://127.0.0.1:4870/)。服务只监听本机，启动时校验 `dist/4.7.3/Miyuvo-4.7.3-arm64.dmg` 的 SHA-256，并支持 MP3 的按字节读取。缺少安装包时，可以直接打开 `website/index.html` 查看设计。通过文件方式打开时，均衡器只展示曲线，试听保持原声。
 
 [中文使用指南](https://doithoo.github.io/Miyuvo/guide.html)与 [English user guide](https://doithoo.github.io/Miyuvo/guide-en.html) 从同一份 `guide.py` 生成。运行预览服务或解压网站包后即可在站内阅读。两种语言共用章节标识，切换时保留章节。目录搜索仅在浏览器中匹配当前语言的正文。关闭 JavaScript 仍能阅读、用目录跳转和切换语言。
 
@@ -27,7 +29,7 @@
 
 在项目根目录执行 `python3 website/package.py`。脚本校验曲目和频谱数据，按文件清单生成 `dist/Miyuvo-Website.zip`。解压到静态站点根目录或子目录即可预览，建议服务器支持 MP3 的 HTTP Range。
 
-本机预览可下载已核验的 DMG。官网仅链接 GitHub Releases，所有 GitHub 链接在新标签页打开。分享使用固定版本发行页。网站 ZIP 不包含安装包、预览服务器或授权凭据。
+本机预览可下载已核验的 DMG。官网仅链接 GitHub Releases，所有 GitHub 链接在新标签页打开。分享使用固定版本发行页。网站 ZIP 附带许可原文、版权范围、品牌规范和第三方说明，不包含安装包、预览服务器或授权凭据。
 
 正式地址为 `https://doithoo.github.io/Miyuvo/`。在 GitHub Pages 选择 `gh-pages` 分支根目录，仅发布网站 ZIP 的解压内容，保留隐藏的 `.nojekyll`。主分支包含源码和本机预览工具。更改网站后先运行打包和回归，再从干净的独立工作树更新发布分支。不要将仓库根目录作为网站上传。
 
@@ -48,7 +50,7 @@ node website/tests/guide.cjs
 
 ## 维护
 
-- 版本、系统要求、更新日志、校验值与安装说明位于 `index.html`。发版时同步修改 `site.js` 的下载文件名和发行页地址，以及 `preview.py` 中的安装包路径与校验值。
+- 版本、系统要求、更新日志、校验值与安装说明位于 `index.html`。发版时检查下载面板和页脚的源码及许可链接是否指向对应标签，同步修改 `site.js` 的下载文件名和发行页地址，以及 `preview.py` 中的安装包路径与校验值。
 - `assets/sessions.js` 描述五段试听的顺序、时长和波形。`site.js` 保存场景与试听的对应关系、双语示例和演示资料。增减试听时同步更新 `package.py` 里的文件清单。
 - 标签页使用专为 16 像素绘制的 `assets/favicon.svg`，另有 `assets/favicon-32.png` 供浏览器回退。首页和指南的中英文版共用两份资源。下载面板保留原应用图标 `assets/app.png`。
 - 六张应用原图来自隔离的 Miyuvo 4.7.0 示例资料库。静态部署只需解压后的文件，不需要构建前端依赖。

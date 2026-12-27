@@ -5,13 +5,13 @@
 <p align="center">A free, open-source music player for Mac.<br>Save a moment in a song. Replay it from the exact second you loved.</p>
 
 <p align="center">
-  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.2/Miyuvo-4.7.2-arm64.dmg">Download ↓</a></strong> ·
+  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.3/Miyuvo-4.7.3-arm64.dmg">Download ↓</a></strong> ·
   <a href="https://doithoo.github.io/Miyuvo/en.html">Live demo ↗</a> ·
   <a href="https://doithoo.github.io/Miyuvo/guide-en.html">User guide</a> ·
   <a href="README.md">简体中文</a>
 </p>
 
-<p align="center"><sub>4.7.2　·　Apple silicon　·　macOS 14+　·　4.3 MiB</sub></p>
+<p align="center"><sub>4.7.3　·　Apple silicon　·　macOS 14+　·　4.3 MiB</sub></p>
 
 ## Start with a song
 
@@ -41,20 +41,20 @@ Play your own files or save authorized downloads for later.
 
 ## Installation
 
-1. Check **Apple menu → About This Mac**. The 4.7.2 download requires Apple silicon and macOS 14 or later. **The app interface is in Simplified Chinese.** The website is available in English and Chinese.
-2. Get the DMG from [GitHub Releases](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.2). The build is ad hoc signed and **has not been notarized by Apple**. macOS may prevent it from opening. Verify the source and checksum before installing.
+1. Check **Apple menu → About This Mac**. The 4.7.3 download requires Apple silicon and macOS 14 or later. **The app interface is in Simplified Chinese.** The website is available in English and Chinese.
+2. Get the DMG from [GitHub Releases](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.3). The build is ad hoc signed and **has not been notarized by Apple**. macOS may prevent it from opening. Verify the source and checksum before installing.
 3. Quit any running copy, open the disk image and drag Miyuvo into Applications. Check for updates under Settings → Updates (设置 → 更新). No GitHub login is required.
 
 <details>
-<summary>Verify the SHA-256 checksum for 4.7.2</summary>
+<summary>Verify the SHA-256 checksum for 4.7.3</summary>
 
-Run this command and compare its output with the [published checksums](https://github.com/Doithoo/Miyuvo/releases/download/v4.7.2/SHA256SUMS). If the values differ, do not install the file.
+Run this command and compare its output with the [published checksums](https://github.com/Doithoo/Miyuvo/releases/download/v4.7.3/SHA256SUMS). If the values differ, do not install the file.
 
 ```sh
-shasum -a 256 ~/Downloads/Miyuvo-4.7.2-arm64.dmg
+shasum -a 256 ~/Downloads/Miyuvo-4.7.3-arm64.dmg
 ```
 
-`36ead3fd6bbd6e571b0ca84d9affa25198a3266f01ba76927ab73eeba24cc4c5`
+`bb61f3f6ab24355e86716923eed2a65b8006d9759d9cdd2a602b7244afdb0cb2`
 
 </details>
 
@@ -107,9 +107,11 @@ open dist/Miyuvo.app
 
 Copyright © 2026 Miyuvo contributors
 
-The project’s code, documentation and original artwork are available under the [MIT license](LICENSE). You may use, modify and distribute them, including commercially. **Copies of the software or substantial portions of it must include the original copyright and permission notices.** This also applies to copies that include such material after AI-assisted editing, translation or repackaging.
+The player, source helper and website code use the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). Use, modification and commercial distribution are permitted. Distributors of binaries must provide corresponding source under the license. If you modify the software and your version supports remote network interaction, prominently offer users interacting with it remotely access to its corresponding source at no charge.
 
-**Official releases** — Check [Doithoo/Miyuvo](https://github.com/Doithoo/Miyuvo) and the [official website](https://doithoo.github.io/Miyuvo/en.html). If you publish a fork, we recommend identifying the original project, the maintainer and the main changes. A distinct name and icon help readers recognize independent builds and avoid implying official endorsement. These recommendations do not change the MIT license.
+[Source for 4.7.3](https://github.com/Doithoo/Miyuvo/tree/v4.7.3) · [Build instructions](docs/Guide.md#开发与验证) · [Contributing](CONTRIBUTING.md)
+
+Documentation prose uses [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). See [licensing scope](COPYRIGHT.md#licensing-scope), [brand guidelines](TRADEMARKS.md#brand-guidelines) and [third-party notices](THIRD_PARTY_NOTICES.md). License obligations still apply to protected material reused through AI-assisted editing or repackaging. Check the [official repository](https://github.com/Doithoo/Miyuvo) to verify releases.
 
 ## Disclaimer
 
