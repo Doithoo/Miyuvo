@@ -11,7 +11,7 @@ Miyuvo 4.7.3 runs on Apple silicon Macs with macOS 14 or later. It is ad hoc sig
 - [Installation and compatibility](https://doithoo.github.io/Miyuvo/en.html#faq): Offline playback, migration and privacy.
 - [Miyuvo 4.7.3](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.3): Apple silicon DMG, checksums and release notes.
 - [Corresponding source for Miyuvo 4.7.3](https://github.com/Doithoo/Miyuvo/tree/v4.7.3): SwiftUI, AppKit and AVFoundation.
-- [Licensing scope](https://github.com/Doithoo/Miyuvo/blob/v4.7.3/COPYRIGHT.md): AGPL-3.0-only for code and CC BY-SA 4.0 for guide text.
+- [Licensing scope](https://github.com/Doithoo/Miyuvo/blob/main/RIGHTS.md): AGPL-3.0-only for code and CC BY-SA 4.0 for guide text.
 - [中文使用指南](https://doithoo.github.io/Miyuvo/guide.html): 本地音乐、播放音源、备份与快捷键。
 - [English user guide](https://doithoo.github.io/Miyuvo/guide-en.html): Installation, lyrics, sources, migration and keyboard shortcuts.
 - [Reviews and feedback](https://doithoo.github.io/Miyuvo/en.html#feedback) · [Public issues](https://github.com/Doithoo/Miyuvo/issues)
