@@ -168,7 +168,7 @@ Miyuvo {zh.version} runs on Apple silicon Macs with macOS 14 or later. It is ad 
 - [Installation and compatibility]({PAGES['en']}#faq): Offline playback, migration and privacy.
 - [Miyuvo {zh.version}]({REPO}/releases/tag/v{zh.version}): Apple silicon DMG, checksums and release notes.
 - [Corresponding source for Miyuvo {zh.version}]({REPO}/tree/v{zh.version}): SwiftUI, AppKit and AVFoundation.
-- [Licensing scope]({REPO}/blob/v{zh.version}/COPYRIGHT.md): AGPL-3.0-only for code and CC BY-SA 4.0 for guide text.
+- [Licensing scope]({REPO}/blob/main/RIGHTS.md): AGPL-3.0-only for code and CC BY-SA 4.0 for guide text.
 - [中文使用指南]({SITE}guide.html): 本地音乐、播放音源、备份与快捷键。
 - [English user guide]({SITE}guide-en.html): Installation, lyrics, sources, migration and keyboard shortcuts.
 - [Reviews and feedback]({PAGES['en']}#feedback) · [Public issues]({REPO}/issues)

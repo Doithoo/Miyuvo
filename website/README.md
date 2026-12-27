@@ -4,7 +4,7 @@
 
 网站使用原生 HTML、CSS 和 JavaScript，默认显示中文，可切换英文。字体取自当前设备。静态包自带全部图片、五段原创器乐、波形和频谱数据。网页不会自动开始试听，也不会读取用户的 Mac 资料库。
 
-网站代码采用 [AGPL-3.0-only](../LICENSE)。指南正文采用 [CC BY-SA 4.0](../LICENSES/CC-BY-SA-4.0.txt)。图片、标志及试听录音的范围见[版权说明](../COPYRIGHT.md)。
+网站代码采用 [AGPL-3.0-only](../LICENSE)。指南正文采用 [CC BY-SA 4.0](../legal/CC-BY-SA-4.0.txt)。图片、标志及试听录音的范围见[版权说明](../RIGHTS.md)。
 
 ## 本机预览
 

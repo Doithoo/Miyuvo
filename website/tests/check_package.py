@@ -13,7 +13,7 @@ github = 'https://github.com/Doithoo/Miyuvo'
 version = plistlib.loads((repo / 'Info.plist').read_bytes())['CFBundleShortVersionString']
 source_url = f'{github}/tree/v{version}'
 license_url = f'{github}/blob/v{version}/LICENSE'
-scope_url = f'{github}/blob/v{version}/COPYRIGHT.md'
+scope_url = f'{github}/blob/main/RIGHTS.md'
 
 
 class Links(HTMLParser):
@@ -55,7 +55,7 @@ class Links(HTMLParser):
 with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
     files = set(z.namelist())
     assert len(files) == len(z.namelist())
-    notices = {'LICENSE', 'LICENSES/CC-BY-SA-4.0.txt', 'COPYRIGHT.md',
+    notices = {'LICENSE', 'legal/CC-BY-SA-4.0.txt', 'RIGHTS.md',
                'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md'}
     for name in notices:
         assert z.read(name) == (repo / name).read_bytes(), name

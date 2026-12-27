@@ -239,7 +239,7 @@ def render(source, site, repo, version, english):
   </main>
   <footer class="wrap">
     <a href="{home}">Miyuvo</a>
-    <a href="{repo}/blob/v{version}/COPYRIGHT.md" target="_blank" rel="noopener noreferrer">{t('指南正文', 'Guide text')} · CC BY-SA 4.0 ↗</a>
+    <a href="{repo}/blob/main/RIGHTS.md" target="_blank" rel="noopener noreferrer">{t('指南正文', 'Guide text')} · CC BY-SA 4.0 ↗</a>
     <a href="{repo}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
     <a href="#top">{t('回到顶部', 'Back to top')} ↑</a>
   </footer>

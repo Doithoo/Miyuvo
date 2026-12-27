@@ -111,7 +111,7 @@ The player, source helper and website code use the [GNU Affero General Public Li
 
 [Source for 4.7.3](https://github.com/Doithoo/Miyuvo/tree/v4.7.3) · [Build instructions](docs/Guide.md#开发与验证) · [Contributing](CONTRIBUTING.md)
 
-Documentation prose uses [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). See [licensing scope](COPYRIGHT.md#licensing-scope), [brand guidelines](TRADEMARKS.md#brand-guidelines) and [third-party notices](THIRD_PARTY_NOTICES.md). License obligations still apply to protected material reused through AI-assisted editing or repackaging. Check the [official repository](https://github.com/Doithoo/Miyuvo) to verify releases.
+Documentation prose uses [CC BY-SA 4.0](legal/CC-BY-SA-4.0.txt). See [licensing scope](RIGHTS.md#licensing-scope), [brand guidelines](TRADEMARKS.md#brand-guidelines) and [third-party notices](THIRD_PARTY_NOTICES.md). License obligations still apply to protected material reused through AI-assisted editing or repackaging. Check the [official repository](https://github.com/Doithoo/Miyuvo) to verify releases.
 
 ## Disclaimer
 

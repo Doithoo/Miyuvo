@@ -36,7 +36,7 @@ for item in sessions:
 
 # Keep README images on Pages so GitHub can serve them via its image proxy.
 readme_images = ['miyuvo.jpg', 'player-light.jpg', 'player-dark.jpg']
-notices = ['LICENSE', 'LICENSES/CC-BY-SA-4.0.txt', 'COPYRIGHT.md',
+notices = ['LICENSE', 'legal/CC-BY-SA-4.0.txt', 'RIGHTS.md',
            'TRADEMARKS.md', 'THIRD_PARTY_NOTICES.md']
 html = (root / 'index.html').read_text(encoding='utf-8')
 pages = public_files(html)

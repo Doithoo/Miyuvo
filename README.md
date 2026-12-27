@@ -113,7 +113,7 @@ Copyright © 2026 Miyuvo contributors
 
 [4.7.3 对应源码](https://github.com/Doithoo/Miyuvo/tree/v4.7.3) · [构建说明](docs/Guide.md#开发与验证) · [贡献指南](CONTRIBUTING.md)
 
-文档正文采用 [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt)。请查阅[素材与版权说明](COPYRIGHT.md)、[品牌使用规范](TRADEMARKS.md)和[第三方说明](THIRD_PARTY_NOTICES.md)。通过 AI 修改或重新打包时，仍须遵守所复用内容的许可。请从[官方仓库](https://github.com/Doithoo/Miyuvo)核对发行来源。
+文档正文采用 [CC BY-SA 4.0](legal/CC-BY-SA-4.0.txt)。请查阅[素材与版权说明](RIGHTS.md)、[品牌使用规范](TRADEMARKS.md)和[第三方说明](THIRD_PARTY_NOTICES.md)。通过 AI 修改或重新打包时，仍须遵守所复用内容的许可。请从[官方仓库](https://github.com/Doithoo/Miyuvo)核对发行来源。
 
 ## 免责声明
 
