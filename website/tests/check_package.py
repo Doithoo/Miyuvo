@@ -28,6 +28,9 @@ class Links(HTMLParser):
         if 'id' in a:
             self.ids.add(a['id'])
         if tag == 'link' and a.get('rel') == 'icon':
+            # Cache keys belong to the URL, not the path inside the ZIP.
+            assert a['href'].endswith('?v=2')
+            a['href'] = a['href'].removesuffix('?v=2')
             self.icons.append((a['type'], a['sizes'], a['href']))
         if tag == 'link' and a.get('rel') == 'alternate':
             self.languages[a['hreflang']] = a['href']
@@ -59,7 +62,10 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
              ('image/svg+xml', 'any', 'assets/favicon.svg')]
     png = z.read(icons[0][2])
     assert png.startswith(b'\x89PNG\r\n\x1a\n') and png[16:24] == (32).to_bytes(4, 'big') * 2
-    assert ET.fromstring(z.read(icons[1][2])).get('viewBox') == '0 0 16 16'
+    svg = ET.fromstring(z.read(icons[1][2]))
+    assert svg.get('viewBox') == '0 0 16 16'
+    assert svg.find('{*}rect') is None and svg.find('{*}path') is not None
+    assert 'prefers-color-scheme: dark' in svg.findtext('{*}style', '')
     assert (site + 'sitemap.xml').encode() in z.read('robots.txt')
     assert github.encode() in z.read('llms.txt')
     for readme in ['README.md', 'README.en.md']:
