@@ -362,13 +362,13 @@ for (const control of all('.scheme'))
 // Only the verified loopback preview can offer a local disk image.
 function setupDownload() {
   const link = one('.package');
-  const file = 'Miyuvo-4.7.3-arm64.dmg';
+  const file = 'Miyuvo-4.7.4-arm64.dmg';
   if (
     link.hasAttribute('data-workspace') &&
     (location.protocol === 'file:' ||
       (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && location.port === '4870'))
   ) {
-    link.href = location.protocol === 'file:' ? '../dist/4.7.3/' + file : './' + file;
+    link.href = location.protocol === 'file:' ? '../dist/4.7.4/' + file : './' + file;
     link.download = file;
     link.removeAttribute('target');
     const note = one('.access');
@@ -1830,7 +1830,7 @@ new ResizeObserver(() => {
 }).observe(viewer);
 
 // Share the release page, never the loopback preview, an authenticated URL or a file path.
-const releaseURL = 'https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.3';
+const releaseURL = 'https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.4';
 const shareMessage = one('.copy-status');
 one('.link-copy').onclick = async () => {
   try {
@@ -1848,7 +1848,7 @@ one('.link-share').hidden = typeof navigator.share !== 'function';
 one('.link-share').onclick = async () => {
   try {
     await navigator.share({
-      title: 'Miyuvo 4.7.3',
+      title: 'Miyuvo 4.7.4',
       text: choose(
         'Miyuvo 觅悠 · 免费开源的 Mac 原生音乐播放器',
         'Miyuvo · Free, open-source music player for Mac',

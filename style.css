@@ -1412,6 +1412,21 @@ dialog::backdrop {
 #zoom::backdrop {
   background: #070709f5;
 }
+#privacy .site-counts:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 12px;
+  font-size: 14px;
+  cursor: pointer;
+}
+#site-counts {
+  appearance: auto;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: white;
+}
 dialog .close {
   top: 18px;
   right: 18px;
