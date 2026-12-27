@@ -61,7 +61,7 @@ with ZipFile(repo / 'dist/Miyuvo-Website.zip') as z:
         assert z.read(name) == (repo / name).read_bytes(), name
     assert all(p in notices or p.startswith('assets/') or p in (
         'index.html', 'en.html', 'style.css', 'site.js', 'scene.js',
-        'guide.html', 'guide-en.html', 'guide.css', 'guide.js',
+        'guide.html', 'guide-en.html', 'guide.css', 'guide.js', 'counts.js',
         '.nojekyll', 'robots.txt', 'sitemap.xml', 'llms.txt') for p in files)
     assert not any('..' in p or p.endswith(('.dmg', '.zip', '.py', '.md')) for p in files - notices)
     urls = {x.text for x in ET.fromstring(z.read('sitemap.xml')).findall('.//{*}loc')}

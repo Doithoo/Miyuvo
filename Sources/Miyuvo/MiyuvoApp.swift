@@ -32,6 +32,10 @@ import SwiftUI
     events.resume()
   }
 
+  func applicationDidBecomeActive(_ notification: Notification) {
+    UsageCounts.shared.recordActivation()
+  }
+
   func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
   func applicationWillTerminate(_ notification: Notification) {
     pressure?.cancel()
@@ -227,6 +231,7 @@ import SwiftUI
         .background { MainWindowClose(player: player).frame(width: 0, height: 0) }
         .modifier(StatusMenuActions(lifecycle: lifecycle))
         .onChange(of: AppNetwork.shared.offline, initial: true) { _, offline in
+          if offline || NSApp.isActive { UsageCounts.shared.recordActivation() }
           if offline {
             if !library.downloads.jobs.isEmpty { library.downloads.pauseAll() }
             player.enterOffline()

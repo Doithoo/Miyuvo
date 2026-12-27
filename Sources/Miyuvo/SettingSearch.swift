@@ -18,6 +18,7 @@ enum Setting: CaseIterable {
   case focus
   case clear
   case history
+  case usageCounts
   case about
   case projectLinks
   case volume
@@ -87,6 +88,7 @@ enum Setting: CaseIterable {
     case .albums: (.general, "专辑", "侧边栏")
     case .menu: (.general, "在菜单栏显示播放器", "快捷控制")
     case .close: (.general, "点击主窗口关闭按钮时", "后台继续播放 退出 每次询问")
+    case .usageCounts: (.general, "参与匿名使用统计", "隐私 首次参与 活跃 回访 统计数据")
     case .offline: (.general, "离线播放", "断网")
     case .scope: (.general, "搜索范围", "曲库 综合搜索 我的音乐 网易云 酷我 酷狗 QQ音乐 Audius 搜索与浏览")
     case .browse: (.general, "浏览平台", "主页 歌单广场 排行榜 网易云 酷我 酷狗 QQ音乐 Audius")

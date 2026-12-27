@@ -17,6 +17,8 @@ CHAPTERS = [
          'Open the DMG, drag Miyuvo to Applications and eject the disk image. The welcome screen lets you add local music or explore the weekly Audius chart. Return to it anytime from Help → 欢迎使用 Miyuvo.'),
         ('升级时，在「设置 → 更新」检查新版本。仍在用 4.7.0 时，先关闭旧版的私有更新选项，或退出播放器后用新 DMG 替换原应用。',
          'Check for updates in 设置 → 更新. If you’re on 4.7.0, turn off the old private release option first, or quit Miyuvo and replace the app using the new DMG.'),
+        ('「设置 → 通用 → 隐私」中的匿名使用统计默认关闭。自愿开启后，每个 UTC 日最多发送一次首次参与、活跃或第 7、30 天回访计数。离线播放时暂停，不发送设备标识、曲目或搜索记录。',
+         'App counts are off by default in 设置 → 通用 → 隐私. If you opt in, Miyuvo sends at most one event per UTC day for first participation, activity or a return on day 7 or 30. Offline mode pauses counts. Events contain no device ID, tracks or searches.'),
         ('播放器代码采用 AGPL-3.0-only。在「帮助 → 开源许可与源码」离线阅读许可全文，或打开当前版本的源码。',
          'The player code uses AGPL-3.0-only. Open Help → 开源许可与源码 to read the license offline or view the source for the installed version.'),
     ]),
@@ -171,6 +173,9 @@ def render(source, site, repo, version, english):
                         f'{t("下载与校验文件", "Downloads and checksums")} ↗</a>')
             body.append(f'<a class="more" href="{repo}/tree/v{version}" target="_blank" rel="noopener noreferrer">'
                         f'{t("本版源码", "Source code")} ↗</a>')
+            body.append(f'<p>{t("官网和指南将页面、来源类别和安装包点击按天汇总到开发者的 Products Insights，不发送来源网址、Cookie 或访客标识。以下偏好保存在浏览器中，启用「请勿跟踪」或全局隐私控制后自动停止统计。", "The site and guide send page, source category and DMG click counts to the developer’s Products Insights without referring URLs, cookies or visitor IDs. Your preference stays in this browser. Do Not Track and Global Privacy Control disable counts.")}</p>')
+            body.append(f'<label class="site-counts" hidden><input type="checkbox" id="site-counts">'
+                        f'{t("允许此浏览器参与匿名网站统计", "Allow anonymous site counts in this browser")}</label>')
         if key == 'troubleshooting':
             body.append(f'<a class="more" href="{home}#feedback">{t("评价与反馈", "Reviews and feedback")} →</a>')
         if key == 'shortcuts':
@@ -205,6 +210,7 @@ def render(source, site, repo, version, english):
   <link rel="icon" type="image/svg+xml" sizes="any" href="assets/favicon.svg?v=2">
   <link rel="stylesheet" href="guide.css">
   <script defer src="guide.js"></script>
+  <script defer src="counts.js"></script>
 </head>
 <body id="top">
   <svg width="0" height="0" aria-hidden="true" class="defs">{symbol('brand')}{symbol('globe')}</svg>

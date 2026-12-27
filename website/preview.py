@@ -10,15 +10,15 @@ from guide import FILES
 from publish import public_files
 
 site = Path(__file__).resolve().parent
-dmg = site.parent / 'dist/4.7.3/Miyuvo-4.7.3-arm64.dmg'
-expected = 'bb61f3f6ab24355e86716923eed2a65b8006d9759d9cdd2a602b7244afdb0cb2'
+dmg = site.parent / 'dist/4.7.4/Miyuvo-4.7.4-arm64.dmg'
+expected = '4309861db462e23e9730134ce8396e2c4382b502495447fa6dcba840df505d21'
 
 class Preview(SimpleHTTPRequestHandler):
     def translate_path(self, path):
         route = unquote(urlsplit(path).path)
         if route == '/' + dmg.name:
             return str(dmg)
-        if route in ('/', '/index.html', '/site.js', '/scene.js', '/style.css', '/guide.css', '/guide.js') or route.startswith('/assets/'):
+        if route in ('/', '/index.html', '/site.js', '/scene.js', '/style.css', '/guide.css', '/guide.js', '/counts.js') or route.startswith('/assets/'):
             target = (site / route[1:]).resolve()
             if site in target.parents or target == site:
                 return str(target)
@@ -76,6 +76,6 @@ class Preview(SimpleHTTPRequestHandler):
 
 if __name__ == '__main__':
     if not dmg.is_file() or hashlib.sha256(dmg.read_bytes()).hexdigest() != expected:
-        raise SystemExit('Miyuvo 4.7.3 DMG missing or SHA-256 mismatch. Open index.html for a design preview.')
+        raise SystemExit('Miyuvo 4.7.4 DMG missing or SHA-256 mismatch. Open index.html for a design preview.')
     print('Miyuvo · http://127.0.0.1:4870/', flush=True)
     ThreadingHTTPServer(('127.0.0.1', 4870), Preview).serve_forever()

@@ -206,6 +206,16 @@ struct Preferences: View {
             .hoverHint("只保存已提交的搜索，关闭后清空历史。").setting(.history)
           if !library.history.isEmpty { Button("清空搜索历史") { library.clearSearchHistory() } }
         }
+        Section("隐私") {
+          Toggle(
+            Setting.usageCounts.title,
+            isOn: Binding(
+              get: { UsageCounts.shared.enabled },
+              set: { UsageCounts.shared.setEnabled($0) })
+          ).setting(.usageCounts)
+          Text("默认关闭。开启后，每个 UTC 日最多向开发者发送一次首次参与、活跃或第 7、30 天回访计数。不会发送设备标识、曲目或搜索记录。离线播放时暂停，可随时关闭。")
+            .font(.callout).foregroundStyle(.secondary)
+        }
         Section {
           LabeledContent(
             "Miyuvo · 觅悠",

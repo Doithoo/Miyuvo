@@ -9,7 +9,7 @@ from publish import public_files
 root = Path(__file__).resolve().parent
 output = root.parent / 'dist' / 'Miyuvo-Website.zip'
 files = [
-    'style.css', 'site.js', 'guide.css', 'guide.js', 'scene.js', 'assets/arm.svg', 'assets/vinyl.webp',
+    'style.css', 'site.js', 'guide.css', 'guide.js', 'counts.js', 'scene.js', 'assets/arm.svg', 'assets/vinyl.webp',
     'assets/haze.webp', 'assets/nocturne.webp', 'assets/app.png', 'assets/sessions.js',
     'assets/share.jpg', 'assets/share-en.jpg', 'assets/favicon.svg', 'assets/favicon-32.png',
 ]

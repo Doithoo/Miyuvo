@@ -5,13 +5,13 @@
 <p align="center">免费开源的 Mac 原生音乐播放器。<br>把唱片留在桌面，把喜欢的那一句留在歌里。</p>
 
 <p align="center">
-  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.3/Miyuvo-4.7.3-arm64.dmg">下载 Mac 版 ↓</a></strong> ·
+  <strong><a href="https://github.com/Doithoo/Miyuvo/releases/download/v4.7.4/Miyuvo-4.7.4-arm64.dmg">下载 Mac 版 ↓</a></strong> ·
   <a href="https://doithoo.github.io/Miyuvo/">在线试听 ↗</a> ·
   <a href="https://doithoo.github.io/Miyuvo/guide.html">使用指南</a> ·
   <a href="README.en.md">English</a>
 </p>
 
-<p align="center"><sub>4.7.3　·　Apple Silicon　·　macOS 14+　·　4.3 MiB</sub></p>
+<p align="center"><sub>4.7.4　·　Apple Silicon　·　macOS 14+　·　4.3 MiB</sub></p>
 
 ## 从一首歌开始
 
@@ -42,19 +42,19 @@
 ## 安装
 
 1. 在苹果菜单的「关于本机」确认是 **Apple 芯片、macOS 14 或更高版本**。当前安装包为 arm64，应用界面为简体中文。
-2. 从 [GitHub Releases 下载 4.7.3 DMG](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.3)。应用使用临时签名，**未经 Apple 公证**，首次打开可能受系统限制。请先确认来源和校验值。
+2. 从 [GitHub Releases 下载 4.7.4 DMG](https://github.com/Doithoo/Miyuvo/releases/tag/v4.7.4)。应用使用临时签名，**未经 Apple 公证**，首次打开可能受系统限制。请先确认来源和校验值。
 3. 打开 DMG，把 Miyuvo 拖到「应用程序」。升级前请先退出旧版。之后在「设置 → 更新」直接检查新版本，无需登录。
 
 <details>
-<summary>核对 4.7.3 安装包的 SHA-256</summary>
+<summary>核对 4.7.4 安装包的 SHA-256</summary>
 
-若安装包保存在默认下载目录，在终端运行以下命令，与 [发行页校验文件](https://github.com/Doithoo/Miyuvo/releases/download/v4.7.3/SHA256SUMS) 比对。校验不符请勿安装。
+若安装包保存在默认下载目录，在终端运行以下命令，与 [发行页校验文件](https://github.com/Doithoo/Miyuvo/releases/download/v4.7.4/SHA256SUMS) 比对。校验不符请勿安装。
 
 ```sh
-shasum -a 256 ~/Downloads/Miyuvo-4.7.3-arm64.dmg
+shasum -a 256 ~/Downloads/Miyuvo-4.7.4-arm64.dmg
 ```
 
-`bb61f3f6ab24355e86716923eed2a65b8006d9759d9cdd2a602b7244afdb0cb2`
+`4309861db462e23e9730134ce8396e2c4382b502495447fa6dcba840df505d21`
 
 </details>
 
@@ -83,7 +83,7 @@ shasum -a 256 ~/Downloads/Miyuvo-4.7.3-arm64.dmg
 
 </details>
 
-**隐私提示**　资料库和收听记录默认保存在这台 Mac 上。在线搜索会向所选平台发送关键词。音源脚本可以联网，测试取址、播放或下载时，相关服务可能收到曲目信息。[了解数据如何使用](docs/Guide.md#项目与数据)
+**隐私提示**　资料库和收听记录默认保存在这台 Mac 上。在线搜索会向所选平台发送关键词。音源脚本可以联网，测试取址、播放或下载时，相关服务可能收到曲目信息。匿名使用统计默认关闭，可在「设置 → 通用 → 隐私」自愿开启或随时关闭。[了解数据如何使用](docs/Guide.md#项目与数据)
 
 ## 听后感与反馈
 
@@ -111,7 +111,7 @@ Copyright © 2026 Miyuvo contributors
 
 播放器、辅助进程和网站代码采用 [GNU AGPL 第 3 版](LICENSE)（`AGPL-3.0-only`）。可免费使用、修改和商用。分发安装包须按许可提供对应源码。若修改版支持远程网络交互，须向通过网络与该版本交互的用户显著提供免费获取对应源码的途径。
 
-[4.7.3 对应源码](https://github.com/Doithoo/Miyuvo/tree/v4.7.3) · [构建说明](docs/Guide.md#开发与验证) · [贡献指南](CONTRIBUTING.md)
+[4.7.4 对应源码](https://github.com/Doithoo/Miyuvo/tree/v4.7.4) · [构建说明](docs/Guide.md#开发与验证) · [贡献指南](CONTRIBUTING.md)
 
 文档正文采用 [CC BY-SA 4.0](legal/CC-BY-SA-4.0.txt)。请查阅[素材与版权说明](RIGHTS.md)、[品牌使用规范](TRADEMARKS.md)和[第三方说明](THIRD_PARTY_NOTICES.md)。通过 AI 修改或重新打包时，仍须遵守所复用内容的许可。请从[官方仓库](https://github.com/Doithoo/Miyuvo)核对发行来源。
 

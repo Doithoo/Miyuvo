@@ -1,6 +1,6 @@
 # Miyuvo 觅悠使用指南
 
-读作 Mi–yu–vo，当前版本为 4.7.3。
+读作 Mi–yu–vo，当前版本为 4.7.4。
 
 [在线使用指南](https://doithoo.github.io/Miyuvo/guide.html) · [English user guide](https://doithoo.github.io/Miyuvo/guide-en.html)
 
@@ -202,6 +202,10 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 ## 项目与数据
 
+**匿名使用统计**　默认关闭。在「设置 → 通用 → 隐私」中选择是否参与。启用后，Miyuvo 在开启统计、进入前台或退出离线播放时，按 UTC 日期每天最多尝试一次。首次参与计为首次开启，第 7、30 天再次使用计为回访，其余日期计为活跃。首次参与和回访同时计入当天活跃。未使用的日期不补发。统计只覆盖自愿参与的样本。
+
+统计请求由本机直接发往开发者的 \`products-insights.pages.dev\`，使用固定事件名和空请求体，不附带设备标识、Cookie、音乐信息、搜索词或本地路径。服务按产品、日期和事件累计次数。网络服务在处理请求时可以看到 IP 地址。离线播放时暂停，关闭后停止发送。首次参与和最近尝试日期保留在本机偏好中，避免重复计数。
+
 - `Catalog.swift` 包含曲库请求、本地文件扫描和缩略图生成。电台播放前读取 SomaFM 的 PLS 文件。
 - `Discovery.swift` 和 `PlatformCatalog.swift` 负责推荐歌单、排行榜和详情请求。`ExploreView.swift` 显示主页、歌单广场和排行榜。
 - `Player.swift` 负责 AVPlayer、队列、定时暂停、系统媒体键和歌词。播放时间单独观察，避免每半秒刷新整张歌单。
@@ -254,7 +258,7 @@ MIYUVO_PROXY_TEST_PORT=7890 swift test --filter testManualStreaming
 
 ### 维护与分发
 
-播放器代码采用 [GNU AGPL 第 3 版](../LICENSE)（`AGPL-3.0-only`）。在「帮助 → 开源许可与源码」离线阅读许可全文，或打开[本版源码](https://github.com/Doithoo/Miyuvo/tree/v4.7.3)。分发修改版时需注明修改和日期，按许可提供对应源码。支持远程网络交互的修改版还须遵循第 13 条。参阅[版权与素材](../RIGHTS.md)、[品牌规范](../TRADEMARKS.md)、[第三方说明](../THIRD_PARTY_NOTICES.md)及[贡献指南](../CONTRIBUTING.md)。
+播放器代码采用 [GNU AGPL 第 3 版](../LICENSE)（`AGPL-3.0-only`）。在「帮助 → 开源许可与源码」离线阅读许可全文，或打开[本版源码](https://github.com/Doithoo/Miyuvo/tree/v4.7.4)。分发修改版时需注明修改和日期，按许可提供对应源码。支持远程网络交互的修改版还须遵循第 13 条。参阅[版权与素材](../RIGHTS.md)、[品牌规范](../TRADEMARKS.md)、[第三方说明](../THIRD_PARTY_NOTICES.md)及[贡献指南](../CONTRIBUTING.md)。
 
 维护者运行 `./scripts/release.sh`，打包时会自动挂载并核对 DMG 内容和应用签名。每个架构的发行包上传以下四项，发行说明首行直接链接 DMG。
 
